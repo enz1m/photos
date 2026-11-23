@@ -88,7 +88,13 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
     } else {
         bindings.push(binding(app, "photos-select-all", Message::SelectAll));
     }
-    let back = if app.viewer.is_none()
+    bindings.push(binding(app, "photos-back", back_message(app)));
+    bindings
+}
+
+/// What Escape (and the phone's Back) does: leave selection, cancel an edit, else close / go back
+pub(crate) fn back_message(app: &Photos) -> Message {
+    if app.viewer.is_none()
         && app.selection.mode() == enzui_iced_core::list_selection::SelectionMode::Selection
     {
         Message::SelectionMode(false)
@@ -96,9 +102,7 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
         Message::CancelEdit
     } else {
         Message::Back
-    };
-    bindings.push(binding(app, "photos-back", back));
-    bindings
+    }
 }
 
 fn binding(app: &Photos, id: &'static str, command: Message) -> ShortcutBinding<Message> {

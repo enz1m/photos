@@ -1660,6 +1660,12 @@ impl Photos {
         let iced::Event::Keyboard(event) = event else {
             return Task::none();
         };
+        if let iced::keyboard::Event::KeyPressed { key, modifiers, .. } = &event
+            && enzui_iced_widgets::phone::is_phone()
+            && enzui_iced_widgets::phone::is_back_key(key, *modifiers)
+        {
+            return self.phone_back();
+        }
         if status == iced::event::Status::Captured
             || self.dialog.is_some()
             || self.chooser.is_pending()
@@ -1671,6 +1677,30 @@ impl Photos {
         let bindings = super::shortcuts::catalog(self);
         enzui_iced_core::action::dispatch_shortcut_command(&bindings, &event, &())
             .map_or_else(Task::none, |command| self.update(command))
+    }
+
+    /// Phone Back: the top thing closes (a dialog, the photo, selection, search, a month filter),
+    /// then a section goes back to Library; at Library nothing happens and the system leaves the app
+    fn phone_back(&mut self) -> Task<Message> {
+        if self.dialog.is_some() {
+            return self.update(Message::DismissDialog);
+        }
+        if self.search_open {
+            return self.update(Message::CloseSearch);
+        }
+        let at_root = self.viewer.is_none()
+            && !self.cloud.open
+            && self.period_filter.is_none()
+            && self.selection.mode() != enzui_iced_core::list_selection::SelectionMode::Selection;
+        if !at_root {
+            let back = super::shortcuts::back_message(self);
+            return self.update(back);
+        }
+        match self.destination {
+            Destination::Library => Task::none(),
+            Destination::Album(_) => self.update(Message::Navigate(Destination::Albums)),
+            _ => self.update(Message::Navigate(Destination::Library)),
+        }
     }
 
     fn open_dialog(&mut self, dialog: Dialog) -> Task<Message> {

@@ -72,7 +72,7 @@ fn gallery(
             top: 0.0,
             right: 0.0,
             bottom: 0.0,
-            left: sp.sm(),
+            left: if enzui_iced_widgets::phone::is_phone() { 4.0 } else { sp.sm() },
         })
         .height(Length::Fill)
         .width(Length::Fill)
@@ -363,9 +363,18 @@ fn grid(
     app: &Photos,
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
-    let side =
-        [64.0, 88.0, 112.0, 144.0, 176.0, 224.0, 280.0, 352.0][usize::from(app.density.min(7))];
-    let grid = enzui_iced_core::virtual_grid::TileGrid::new(side, side).with_spacing(12.0, 16.0);
+    let (side, gap) = if enzui_iced_widgets::phone::is_phone() {
+        // phone (iOS / Google Photos): square tiles edge to edge, 2 px apart; +/- changes the columns
+        let cols = [7.0f32, 6.0, 5.0, 4.0, 3.0, 2.0, 2.0, 1.0][usize::from(app.density.min(7))];
+        // the pane's left inset and the scrollbar's hit strip are taken from the width first;
+        // the grid then stretches the tiles to fill the row
+        let w = (geometry.content_width - 4.0 - 16.0).max(1.0);
+        (((w - 2.0 * (cols - 1.0)) / cols).floor().max(40.0), 2.0)
+    } else {
+        ([64.0, 88.0, 112.0, 144.0, 176.0, 224.0, 280.0, 352.0][usize::from(app.density.min(7))], 12.0)
+    };
+    let grid = enzui_iced_core::virtual_grid::TileGrid::new(side, side)
+        .with_spacing(gap, if gap < 12.0 { gap } else { 16.0 });
     let source = &app.library;
     let selected_paths = OnceCell::new();
     let grid = tiles(app, source, geometry, grid, move |index, thumbnail| {

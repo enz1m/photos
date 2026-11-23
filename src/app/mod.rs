@@ -136,7 +136,8 @@ impl Photos {
             search_open: false,
             viewport_width: std::cell::Cell::new(iced::window::Settings::default().size.width),
             window_height: std::cell::Cell::new(iced::window::Settings::default().size.height),
-            density: 4,
+            // phone: 4 columns
+            density: if enzui_iced_widgets::phone::is_phone() { 3 } else { 4 },
             viewer: None,
             selection: Default::default(),
             load_generation: 0,

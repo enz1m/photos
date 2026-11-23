@@ -37,7 +37,12 @@ pub(super) fn view<'a>(
                 } else {
                     EnzImageFit::Cover
                 })
-                .radius(app.theme.theme().radius.step(app.theme.theme().shape.media))
+                .radius(if enzui_iced_widgets::phone::is_phone() {
+                    // phone grid: nearly square-cornered tiles, edge to edge
+                    3.0
+                } else {
+                    app.theme.theme().radius.step(app.theme.theme().shape.media)
+                })
                 .width(Length::Fill)
                 .height(Length::Fixed(tile.side))
                 .alt_text(tile.label.clone())
