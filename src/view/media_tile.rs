@@ -103,7 +103,8 @@ pub(super) fn view<'a>(
         tokens.pressed_color = iced::Color::WHITE;
         tokens.active_color = iced::Color::WHITE;
         tokens.active_background = iced::Color {
-            a: 0.38,
+            // phone: a solid check like a phone gallery's (a faint one reads as grey on a photo)
+            a: if enzui_iced_widgets::phone::is_phone() { 1.0 } else { 0.38 },
             ..app.theme.theme().palette.accent
         };
         tokens.hover_background = iced::Color::from_rgba(0.0, 0.0, 0.0, 0.22);
