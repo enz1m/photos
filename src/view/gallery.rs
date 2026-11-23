@@ -501,14 +501,26 @@ fn albums(
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
     if app.library.albums.is_empty() {
-        return container(
-            enz_text(if app.query.trim().is_empty() {
-                "Create an album to collect your favorite moments."
-            } else {
+        let searching = !app.query.trim().is_empty();
+        let mut empty = iced::widget::column![
+            enz_text(if searching {
                 "No matching albums. Try another name."
+            } else {
+                "Create an album to collect your favorite moments."
             })
-            .tone(TextTone::Muted),
-        )
+            .tone(TextTone::Muted)
+        ]
+        .spacing(16.0)
+        .align_x(Alignment::Center);
+        if !searching {
+            // the desktop sidebar's "New album" (a phone has no sidebar)
+            empty = empty.push(
+                enzui_iced_widgets::button::enz_button("New album", Message::Dialog(crate::app::Dialog::NewAlbum))
+                    .icon("plus")
+                    .into_element(),
+            );
+        }
+        return container(empty)
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .padding(24.0)
