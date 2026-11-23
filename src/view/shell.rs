@@ -317,11 +317,11 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
             enzui_iced_widgets::glass::enz_glass(
                 iced::widget::container(picker)
                     .width(84.0)
-                    .height(28.0)
+                    .height(enzui_iced_theme::control_scale::control_px(28.0))
                     .align_y(iced::Alignment::Center),
             )
             .style(enzui_iced_theme::MaterialStyle::Regular)
-            .radius(14.0)
+            .radius(enzui_iced_theme::control_scale::control_px(28.0) / 2.0)
             .into_element()
         };
         bar = bar.leading(grouping);
