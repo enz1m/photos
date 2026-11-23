@@ -38,7 +38,20 @@ impl Paths {
         let home = storage.home.clone();
         let photos = std::env::var_os("ENZ_PHOTOS_LIBRARY")
             .map(PathBuf::from)
-            .unwrap_or_else(|| storage.library());
+            .unwrap_or_else(|| {
+                // a phone keeps its photos where the camera puts them (DCIM, shared with Android)
+                let library = storage.library();
+                let dcim = home.join("DCIM");
+                if enzui_iced_widgets::phone::is_phone()
+                    && !library.exists()
+                    && !storage.legacy_library().exists()
+                    && dcim.is_dir()
+                {
+                    dcim
+                } else {
+                    library
+                }
+            });
         let state = std::env::var_os("ENZ_PHOTOS_STATE")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
