@@ -38,6 +38,15 @@ pub(crate) type Context = ContextMenu<Target, Message>;
 
 impl Photos {
     pub(crate) fn open_context(&mut self, target: Target, at: iced::Point) {
+        // phone: a long press on a photo selects it (as phone galleries do); the selection bar
+        // holds the actions, so no menu on top of it
+        if enzui_iced_widgets::phone::is_phone()
+            && let Target::Photo(id) = &target
+        {
+            self.selection.enter_selection_mode();
+            self.selection.insert(id.clone());
+            return;
+        }
         if let Target::Viewer(owner) = &target {
             if self.viewer_owner().as_ref() != Some(owner) {
                 return;
