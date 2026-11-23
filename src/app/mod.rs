@@ -320,6 +320,13 @@ impl Photos {
                         event,
                         iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { .. })
                     ))
+                    // phone Back reaches the app even when an open sheet or field took the key
+                    || matches!(
+                        &event,
+                        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
+                            if enzui_iced_widgets::phone::is_phone()
+                                && enzui_iced_widgets::phone::is_back_key(key, *modifiers)
+                    )
                 {
                     Some(Message::Event(event, status, window))
                 } else {
