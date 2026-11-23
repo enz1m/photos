@@ -1682,6 +1682,13 @@ impl Photos {
     /// Phone Back: the top thing closes (a dialog, the photo, selection, search, a month filter),
     /// then a section goes back to Library; at Library nothing happens and the system leaves the app
     fn phone_back(&mut self) -> Task<Message> {
+        // the in-app file chooser (Import…) closes first, as its Cancel
+        if self.chooser.is_fallback_open() {
+            return self.update(Message::ChooserFallback(
+                self.chooser_generation,
+                enzui_iced_widgets::file_chooser::fallback::FallbackEvent::Cancel,
+            ));
+        }
         if self.dialog.is_some() {
             return self.update(Message::DismissDialog);
         }
