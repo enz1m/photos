@@ -152,14 +152,9 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             chrome_inset + (super::controls::CHROME_HEIGHT - icon) / 2.0,
         );
     }
-    if enzui_iced_widgets::phone::is_phone() {
-        // the phone's bottom bar has the sidebar's places (albums under Albums)
-        shell = shell.sidebar_available(false);
-    }
     if searching {
         shell = shell.sidebar_available(
-            normal.sidebar == enzui_iced_widgets::nav_split::SidebarPresentation::Inline
-                && !enzui_iced_widgets::phone::is_phone(),
+            normal.sidebar == enzui_iced_widgets::nav_split::SidebarPresentation::Inline,
         );
     } else {
         shell = shell.titlebar_island(enzui_iced_theme::MaterialStyle::Regular, || {
