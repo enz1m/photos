@@ -365,7 +365,7 @@ fn grid(
 ) -> Element<'_, Message> {
     let (side, gap) = if enzui_iced_widgets::phone::is_phone() {
         // phone (iOS / Google Photos): square tiles edge to edge, 2 px apart; +/- changes the columns
-        let cols = [7.0f32, 6.0, 5.0, 4.0, 3.0, 2.0, 2.0, 1.0][usize::from(app.density.min(7))];
+        let cols = [8.0f32, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0][usize::from(app.density.min(7))];
         // the pane's left inset and the scrollbar's hit strip are taken from the width first;
         // the grid then stretches the tiles to fill the row
         let w = (geometry.content_width - 4.0 - 16.0).max(1.0);
