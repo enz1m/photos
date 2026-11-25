@@ -74,10 +74,28 @@ fn helper(
         32 * 1024,
         Duration::from_secs(40),
     )
-    .args([
-        "--as=1073741824",
-        "--cpu=35",
-        "--",
+    .args(["--as=1073741824", "--cpu=35", "--"]);
+    if !super::sandbox::available() {
+        // no namespaces here (see sandbox.rs): the helper on the real paths, same limits
+        let codecs = if raw {
+            let codecs = codec_dir()?;
+            anyhow::ensure!(
+                codecs.join("usr/bin/dcraw_emu").is_file(),
+                "camera RAW viewing requires LibRaw (dcraw_emu)"
+            );
+            request = request.env("LD_LIBRARY_PATH", codecs.join("usr/lib"));
+            Some(codecs)
+        } else {
+            None
+        };
+        request = request
+            .args(args.iter().map(|a| {
+                super::sandbox::real_path(a, &input, None, codecs.as_deref(), Some(&policy))
+            }))
+            .env("MAGICK_CONFIGURE_PATH", &policy)
+            .env("OMP_NUM_THREADS", "1");
+    } else {
+    request = request.args([
         "/usr/bin/bwrap",
         "--unshare-all",
         "--die-with-parent",
@@ -118,7 +136,8 @@ fn helper(
             .arg("/codecs")
             .env("LD_LIBRARY_PATH", "/codecs/usr/lib");
     }
-    let request = request.args(args);
+    request = request.args(args);
+    }
     let cancel = CancelToken::new();
     let finished = AtomicBool::new(false);
     let output = std::thread::scope(|scope| {

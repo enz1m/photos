@@ -12,6 +12,7 @@ pub(crate) mod import;
 pub(crate) mod library_root;
 pub(crate) mod persistence;
 pub(crate) mod remote;
+pub(crate) mod sandbox;
 #[cfg(test)]
 mod tests;
 pub(crate) mod thumbnail_cache;

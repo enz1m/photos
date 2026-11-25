@@ -72,8 +72,15 @@ fn run(
     .arg("--as=1073741824")
     .arg(format!("--fsize={file_limit}"))
     .arg(format!("--cpu={timeout}"))
-    .args([
-        "--",
+    .arg("--");
+    let sandboxed = super::sandbox::available();
+    if !sandboxed {
+        // no namespaces here (see sandbox.rs): the decoder on the real paths, same limits
+        request = request
+            .args(args.iter().map(|a| super::sandbox::real_path(a, path, output_dir, None, None)))
+            .env("OMP_NUM_THREADS", "1");
+    } else {
+    request = request.args([
         "/usr/bin/bwrap",
         "--unshare-all",
         "--die-with-parent",
@@ -101,6 +108,10 @@ fn run(
     if let Some(output) = output_dir {
         request = request.arg("--bind").arg(output).arg("/output");
     }
+    // The held descriptor prevents inode reuse; the in-namespace check rejects a swapped bind source.
+    request = request.args(["/usr/bin/sh", "-c", "test \"$(/usr/bin/stat -Lc '%d:%i' /input)\" = \"$1\" || exit 66; shift; exec \"$@\"", "photos-decoder"])
+        .arg(format!("{}:{}", identity.dev(), identity.ino())).args(args);
+    }
     let cancel = CancelToken::new();
     let finished = AtomicBool::new(false);
     let output = std::thread::scope(|scope| {
@@ -113,9 +124,6 @@ fn run(
                 std::thread::sleep(Duration::from_millis(10));
             }
         });
-        // The held descriptor prevents inode reuse; the in-namespace check rejects a swapped bind source.
-        let request = request.args(["/usr/bin/sh", "-c", "test \"$(/usr/bin/stat -Lc '%d:%i' /input)\" = \"$1\" || exit 66; shift; exec \"$@\"", "photos-decoder"])
-            .arg(format!("{}:{}", identity.dev(), identity.ino())).args(args);
         let result = enzui_services::process_transport::run(request, &cancel);
         finished.store(true, Ordering::Release);
         result
@@ -586,6 +594,26 @@ pub(crate) fn transform_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_real_video_is_probed_and_gives_a_frame() {
+        // needs ffmpeg; with or without bubblewrap
+        let dir = tempfile::tempdir().expect("dir");
+        let clip = dir.path().join("clip.mp4");
+        let made = std::process::Command::new("/usr/bin/ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=1", "-pix_fmt", "yuv420p"])
+            .arg(&clip)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("no ffmpeg: skipped");
+            return;
+        }
+        let info = probe(&clip, &|| false).expect("probe");
+        assert_eq!((info.width, info.height), (64, 48));
+        assert!(info.duration > 0.5);
+        let picture = frame(&clip, 0.2, Some(32), &|| false).expect("frame");
+        assert_eq!(picture.width(), 32);
+    }
 
     #[test]
     fn video_atomic_copy_streams_beyond_photo_limit_and_cancellation_leaves_no_file() {
