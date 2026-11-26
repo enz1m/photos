@@ -225,7 +225,7 @@ pub(crate) fn view<'a>(
             .content_corner_radii
             .into_iter()
             .fold(0.0_f32, f32::max);
-        enz_image_viewer(handle.clone(), viewer.transform)
+        let viewer_el = enz_image_viewer(handle.clone(), viewer.transform)
             .tokens(tokens)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -234,8 +234,14 @@ pub(crate) fn view<'a>(
                 app.selected_photo()
                     .map_or("Photo", |photo| photo.name.as_str()),
             )
-            .id(iced::advanced::widget::Id::new("photos-viewer"))
-            .into()
+            .id(iced::advanced::widget::Id::new("photos-viewer"));
+        // Phone: at fit, a sideways swipe goes to the previous / next photo (zoomed in, one
+        // finger pans the photo instead)
+        if enzui_iced_widgets::phone::is_phone() && viewer.transform.scale() <= 1.001 {
+            enzui_iced_widgets::phone::enz_swipe_pages(viewer_el, Some(Message::Next(-1)), Some(Message::Next(1)))
+        } else {
+            viewer_el.into()
+        }
     } else if let Some(error) = &viewer.load_error {
         container(
             column![
