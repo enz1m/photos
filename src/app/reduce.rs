@@ -701,6 +701,28 @@ impl Photos {
                 return Task::batch([self.reset_gallery_scroll(), self.schedule_thumbnails()]);
             }
             Message::Ignore => {}
+            Message::Pinch(event) => {
+                use enzui_iced_widgets::pinch::PinchEvent;
+                thread_local! {
+                    static LAST: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+                }
+                match event {
+                    PinchEvent::Start => LAST.set(Some(1.0)),
+                    PinchEvent::End => LAST.set(None),
+                    PinchEvent::Change { scale, .. } => {
+                        let Some(last) = LAST.get() else { return Task::none() };
+                        let step = if scale >= last * 1.3 {
+                            1
+                        } else if scale <= last / 1.3 {
+                            -1
+                        } else {
+                            return Task::none();
+                        };
+                        LAST.set(Some(scale));
+                        return self.update(Message::Density(step));
+                    }
+                }
+            }
             Message::Density(direction) => {
                 let density = self.density.saturating_add_signed(direction).min(7);
                 if density == self.density {

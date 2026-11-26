@@ -88,6 +88,9 @@ fn gallery(
     if show_periods || app.destination == Destination::Albums {
         return body;
     }
+    // Phone: two fingers resize the thumbnails (as in Google / Apple Photos), no floating buttons
+    let phone = enzui_iced_widgets::phone::is_phone();
+    let body = if phone { enzui_iced_widgets::pinch::enz_pinch_area(body, Message::Pinch) } else { body };
     let controls: Element<'_, Message> = if count == 0 {
         Space::new().into()
     } else {
@@ -149,7 +152,7 @@ fn gallery(
         })
         .into()
     };
-    let density: Element<'_, Message> = if app.selection.is_empty() {
+    let density: Element<'_, Message> = if app.selection.is_empty() && !phone {
         container(
             iced::widget::mouse_area(controls)
                 .on_press(Message::Ignore)

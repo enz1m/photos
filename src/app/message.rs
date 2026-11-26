@@ -112,6 +112,8 @@ pub(crate) enum Message {
     ClearPeriod,
     Ignore,
     Density(i8),
+    /// Phone: a two-finger pinch on the grid (spread: larger thumbnails)
+    Pinch(enzui_iced_widgets::pinch::PinchEvent),
     SettingsPage(String),
     /// Back from a settings page to the page list (narrow windows).
     SettingsBack,
