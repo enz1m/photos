@@ -505,13 +505,19 @@ fn albums(
 ) -> Element<'_, Message> {
     if app.library.albums.is_empty() {
         let searching = !app.query.trim().is_empty();
+        // the same empty page as the other sections: icon, heading, line, action
         let mut empty = iced::widget::column![
+            enz_icon("album").size(48.0),
+            enz_text(if searching { "No matching albums" } else { "No albums yet" })
+                .size(TextSize::Title2)
+                .align(enzui_iced_widgets::text::TextAlign::Center),
             enz_text(if searching {
-                "No matching albums. Try another name."
+                "Try another name."
             } else {
                 "Create an album to collect your favorite moments."
             })
             .tone(TextTone::Muted)
+            .align(enzui_iced_widgets::text::TextAlign::Center)
         ]
         .spacing(16.0)
         .align_x(Alignment::Center);

@@ -330,6 +330,9 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
             }
         };
         bar = bar.leading(grouping);
+    } else if enzui_iced_widgets::phone::is_phone() {
+        // a phone's Albums page has no grouping picker: its title, as the app bar has it
+        bar = bar.title(text("photos-albums"));
     }
     bar.id("photos-window").into_element()
 }
