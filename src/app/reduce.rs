@@ -1711,11 +1711,45 @@ impl Photos {
                 enzui_iced_widgets::file_chooser::fallback::FallbackEvent::Cancel,
             ));
         }
+        // a context menu or the overflow menu closes first
+        if self.context.is_open() {
+            self.context.close();
+            return Task::none();
+        }
+        if self.overflow_open {
+            return self.update(Message::CloseOverflow);
+        }
         if self.dialog.is_some() {
+            // a settings dropdown closes first, then a settings page goes back to the page list
+            if self.settings_menu.is_some() {
+                return self.update(Message::SettingsMenu(None));
+            }
+            if matches!(self.dialog, Some(Dialog::Settings)) && self.settings_page_open {
+                return self.update(Message::SettingsBack);
+            }
             return self.update(Message::DismissDialog);
+        }
+        // the video editor closes (cancelling its edits) before the viewer
+        if self
+            .viewer
+            .as_ref()
+            .is_some_and(|viewer| viewer.video_editor.is_some())
+        {
+            return self.update(Message::VideoClose(true));
         }
         if self.search_open {
             return self.update(Message::CloseSearch);
+        }
+        // the cloud page walks back like Escape (search, a photo, an album, selection, then
+        // closes); a cloud video in the player goes back through Back below
+        if self.cloud.open && self.viewer.is_none() {
+            use super::cloud::Event;
+            let back = if self.cloud.busy && self.cloud.cancellable() {
+                Event::Cancel
+            } else {
+                Event::Back
+            };
+            return self.update(Message::Cloud(back));
         }
         let at_root = self.viewer.is_none()
             && !self.cloud.open
