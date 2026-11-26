@@ -676,7 +676,7 @@ pub(crate) fn view<'a>(
             .push(enz_text(format!("{} selected", state.selection.len())));
     }
     let selection: Element<'a, Message> = if !state.selection.is_empty() {
-        container(super::controls::glass_chrome(overlay))
+        container(super::controls::floating_chrome(overlay))
             .center_x(Length::Fill)
             .align_bottom(Length::Fill)
             .padding(16.0)
@@ -687,7 +687,7 @@ pub(crate) fn view<'a>(
     let density: Element<'a, Message> = if state.busy {
         Space::new().into()
     } else {
-        container(super::controls::glass_chrome(
+        container(super::controls::floating_chrome(
             row![
                 enz_toolbar_icon("minus", Message::Density(-1))
                     .aria_label("Smaller thumbnails")

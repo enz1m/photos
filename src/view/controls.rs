@@ -91,6 +91,18 @@ pub(crate) const CHROME_HEIGHT: f32 =
     enzui_iced_widgets::window_controls::DEFAULT_CONTROL_SIZE + 8.0;
 
 pub(crate) fn glass_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    // Phone: a plain app bar (Material); the glass capsules are the desktop's look
+    if enzui_iced_widgets::phone::is_phone() {
+        return iced::widget::container(content)
+            .height(CHROME_HEIGHT)
+            .align_y(iced::Alignment::Center)
+            .into();
+    }
+    floating_chrome(content)
+}
+
+/// Glass chrome floating over the photos (a selection bar, the size buttons): glass everywhere
+pub(crate) fn floating_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     enzui_iced_widgets::glass::enz_glass(
         iced::widget::container(content)
             .height(CHROME_HEIGHT)

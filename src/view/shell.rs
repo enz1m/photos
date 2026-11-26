@@ -120,6 +120,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     shell = shell.titlebar_background_with_geometry(move |geometry| {
         if geometry.sidebar != enzui_iced_widgets::nav_split::SidebarPresentation::Hidden
             || !geometry.shows_toggle
+            || enzui_iced_widgets::phone::is_phone()
         {
             return Space::new().into();
         }
@@ -314,15 +315,19 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                         .step(app.theme.theme().shape.button_group),
                 )
                 .width(84.0);
-            enzui_iced_widgets::glass::enz_glass(
-                iced::widget::container(picker)
-                    .width(84.0)
-                    .height(enzui_iced_theme::control_scale::control_px(28.0))
-                    .align_y(iced::Alignment::Center),
-            )
-            .style(enzui_iced_theme::MaterialStyle::Regular)
-            .radius(enzui_iced_theme::control_scale::control_px(28.0) / 2.0)
-            .into_element()
+            let picker = iced::widget::container(picker)
+                .width(84.0)
+                .height(enzui_iced_theme::control_scale::control_px(28.0))
+                .align_y(iced::Alignment::Center);
+            // a phone's app bar is plain, the glass capsule is the desktop's look
+            if enzui_iced_widgets::phone::is_phone() {
+                picker.into()
+            } else {
+                enzui_iced_widgets::glass::enz_glass(picker)
+                    .style(enzui_iced_theme::MaterialStyle::Regular)
+                    .radius(enzui_iced_theme::control_scale::control_px(28.0) / 2.0)
+                    .into_element()
+            }
         };
         bar = bar.leading(grouping);
     }
