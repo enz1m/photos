@@ -307,7 +307,12 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                 .id_prefix("photos-grouping")
                 .aria_label("Library grouping")
                 .size(enzui_iced_widgets::text_field::TextFieldSize::Sm)
-                .variant(enzui_iced_widgets::tokens::FieldVariant::Outlined)
+                // a phone's app bar: a plain "All ⌄" (text and chevron), not a boxed field
+                .variant(if enzui_iced_widgets::phone::is_phone() {
+                    enzui_iced_widgets::tokens::FieldVariant::Inline
+                } else {
+                    enzui_iced_widgets::tokens::FieldVariant::Outlined
+                })
                 .radius(
                     app.theme
                         .theme()
