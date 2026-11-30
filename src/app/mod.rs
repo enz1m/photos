@@ -7,6 +7,7 @@ mod folder_browse;
 mod import_activity;
 mod message;
 mod native_drop;
+mod phone;
 mod reduce;
 #[cfg(test)]
 mod render_tests;
