@@ -339,6 +339,13 @@ impl Photos {
         let Some(path) = self.selected_photo().map(|p| p.path.clone()) else {
             return Task::none();
         };
+        if let Some(problem) = destination
+            .parent()
+            .and_then(|folder| self.unsaved_location(folder))
+        {
+            self.notice(problem, true);
+            return Task::none();
+        }
         let edit = self.video_edit;
         self.busy = true;
         if let Some(editor) = self.viewer.as_mut().and_then(|v| v.video_editor.as_mut()) {

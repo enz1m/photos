@@ -34,6 +34,8 @@ impl Photos {
                 position > 0,
                 position + 1 < page.assets.len() || page.next.is_some(),
             )
+        } else if let Some((position, order)) = self.folder_position() {
+            (position > 0, position + 1 < order.len())
         } else {
             let position = self
                 .viewer

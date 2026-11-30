@@ -127,3 +127,9 @@ photos-discard = Verwerfen
 photos-save = Speichern
 
 photos-close-search = Suche schließen
+
+photos-library-moved-kept = Fotos aus { $old } bleiben in Ihrer Mediathek. Neue Importe werden in { $new } gespeichert.
+photos-folder-read-only = { $folder } ist für Fotos schreibgeschützt. Wählen Sie einen Ordner, in dem gespeichert werden kann.
+photos-folder-not-kept = In { $folder } gespeicherte Dateien gehen verloren, wenn Fotos geschlossen wird. Wählen Sie einen Ordner in { $pictures }.
+photos-folder-browse-unavailable = Fotos kann nur durch andere Dateien in Ihren Ordnern „Bilder“ und „Videos“ blättern.
+photos-export-save-dialog-hint = Dateiname und Ordner wählen Sie im nächsten Schritt.

@@ -126,3 +126,9 @@ photos-photo-count = { $count ->
 photos-discard = Verwerpen
 photos-save = Opslaan
 photos-close-search = Zoeken sluiten
+
+photos-library-moved-kept = Foto’s uit { $old } blijven in je bibliotheek. Nieuwe imports gaan naar { $new }.
+photos-folder-read-only = { $folder } is alleen-lezen voor Foto’s. Kies een map waarin opgeslagen kan worden.
+photos-folder-not-kept = Bestanden die in { $folder } worden opgeslagen, gaan verloren wanneer Foto’s sluit. Kies een map in { $pictures }.
+photos-folder-browse-unavailable = Foto’s kan alleen door andere bestanden in je mappen Afbeeldingen en Video’s bladeren.
+photos-export-save-dialog-hint = Je kiest de bestandsnaam en map in de volgende stap.

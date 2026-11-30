@@ -1,9 +1,14 @@
 use std::path::PathBuf;
 
+mod storage;
+
+pub(crate) use storage::{Persistence, Storage, document_id, host_path};
+
 #[derive(Debug, Clone)]
 pub(crate) struct Paths {
     pub photos: PathBuf,
     pub catalog: PathBuf,
+    pub storage: Storage,
 }
 
 impl Paths {
@@ -26,10 +31,11 @@ impl Paths {
         }
     }
     pub fn discover() -> Self {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let storage = Storage::detect();
+        let home = storage.home.clone();
         let photos = std::env::var_os("ENZ_PHOTOS_LIBRARY")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join("Photos"));
+            .unwrap_or_else(|| storage.library());
         let state = std::env::var_os("ENZ_PHOTOS_STATE")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
@@ -40,6 +46,7 @@ impl Paths {
         Self {
             photos,
             catalog: state,
+            storage,
         }
     }
 }

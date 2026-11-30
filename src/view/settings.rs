@@ -110,7 +110,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         for folder in &app.catalog.sources { if !folders.contains(folder) { folders.push(folder.clone()); } }
         if !folders.iter().any(|path| path == app.import_destination()) { folders.push(app.import_destination().to_owned()); }
         let label = |path: &std::path::Path| {
-            if path == app.paths.photos { return "Home / Photos".to_owned(); }
+            if path == app.paths.photos { return app.paths.storage.label(path); }
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             if folders.iter().filter(|folder| *folder != &app.paths.photos && folder.file_name() == path.file_name()).count() > 1 { format!("{name} · {}", path.parent().unwrap_or(path).display()) } else { name.into_owned() }
         };

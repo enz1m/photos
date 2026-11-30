@@ -126,3 +126,9 @@ photos-photo-count = { $count ->
 photos-discard = Ignorer
 photos-save = Enregistrer
 photos-close-search = Fermer la recherche
+
+photos-library-moved-kept = Les photos de { $old } restent dans votre photothèque. Les nouvelles importations vont dans { $new }.
+photos-folder-read-only = { $folder } est en lecture seule pour Photos. Choisissez un dossier où l’enregistrement est possible.
+photos-folder-not-kept = Les fichiers enregistrés dans { $folder } seraient perdus à la fermeture de Photos. Choisissez un dossier dans { $pictures }.
+photos-folder-browse-unavailable = Photos ne peut parcourir les autres fichiers que dans vos dossiers Images et Vidéos.
+photos-export-save-dialog-hint = Vous choisirez le nom et le dossier du fichier à l’étape suivante.

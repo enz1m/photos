@@ -41,7 +41,9 @@ impl Photos {
             .iter()
             .enumerate()
             .filter_map(|(index, photo)| {
-                if self.catalog.hidden.contains(&photo.id) {
+                if self.catalog.hidden.contains(&photo.id)
+                    || self.folder.transient.contains(&photo.id)
+                {
                     return None;
                 }
                 let matches = match &self.destination {

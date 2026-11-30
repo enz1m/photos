@@ -11,6 +11,7 @@ const MAX_CATALOG_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) struct CatalogSession {
     pub catalog: Catalog,
     pub authority: Arc<Mutex<enzui_iced_core::state_authority::StateAuthority>>,
+    pub migration: super::library_root::Migration,
 }
 
 pub(crate) fn open(path: &Path) -> Result<CatalogSession> {
@@ -36,6 +37,7 @@ pub(crate) fn open(path: &Path) -> Result<CatalogSession> {
     Ok(CatalogSession {
         catalog,
         authority: Arc::new(Mutex::new(authority)),
+        migration: Default::default(),
     })
 }
 
@@ -113,6 +115,13 @@ fn parse(body: &str) -> Result<Catalog> {
             .len()
             == catalog.sources.len(),
         "catalog contains duplicate source folders"
+    );
+    anyhow::ensure!(
+        catalog
+            .library_root
+            .as_ref()
+            .is_none_or(|root| root.is_absolute()),
+        "catalog contains a relative library folder"
     );
     for recipe in catalog.edits.values() {
         recipe.validate()?;

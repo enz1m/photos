@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "enz-photos"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1023,6 +1023,7 @@ dependencies = [
  "enzui-theme",
  "enzui-wayland",
  "enzui-widgets",
+ "gstreamer",
  "iced",
  "iced_runtime",
  "iced_test",
@@ -1037,6 +1038,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "zbus",
 ]
 
 [[package]]

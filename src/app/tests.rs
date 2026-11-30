@@ -11,6 +11,7 @@ fn app() -> (Photos, tempfile::TempDir) {
     let paths = crate::platform::Paths {
         photos: sandbox.path().join("Photos"),
         catalog: sandbox.path().join("state/catalog.json"),
+        storage: crate::platform::Storage::new(sandbox.path().to_owned(), "", None),
     };
     std::fs::create_dir_all(&paths.photos).expect("photos");
     RgbaImage::from_pixel(12, 8, Rgba([40, 80, 100, 255]))
@@ -826,4 +827,111 @@ fn routing_unavailable_portal_falls_back_and_retires_location_events_on_close() 
         Message::ChooserFallback(current, FallbackEvent::Cancel),
     );
     assert!(!app.chooser.is_pending());
+}
+
+fn folder_fixture(storage: Option<&str>) -> (Photos, tempfile::TempDir, Vec<std::path::PathBuf>) {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let folder = sandbox.path().join("qa");
+    std::fs::create_dir(&folder).expect("folder");
+    let files: Vec<_> = ["photo1.png", "photo2.png", "photo10.png"]
+        .iter()
+        .map(|name| {
+            let path = folder.join(name);
+            RgbaImage::from_pixel(6, 4, Rgba([90, 30, 10, 255]))
+                .save(&path)
+                .expect("sibling");
+            std::fs::canonicalize(path).expect("canonical")
+        })
+        .collect();
+    let paths = crate::platform::Paths {
+        photos: sandbox.path().join("Pictures/Photos"),
+        catalog: sandbox.path().join("state/catalog.json"),
+        storage: crate::platform::Storage::new(sandbox.path().to_owned(), "", storage),
+    };
+    let (app, _startup) = Photos::new_launch(
+        paths,
+        crate::platform::Launch {
+            file: Some(files[1].clone()),
+            ..Default::default()
+        },
+    );
+    (app, sandbox, files)
+}
+
+fn open_direct(app: &mut Photos, path: &std::path::Path) {
+    let photo = photos_library::scan::inspect_file(path).expect("inspect");
+    let media = Arc::new(crate::services::load_photo(path, || false).expect("load"));
+    dispatch(app, Message::FileOpened(0, Ok((photo, media))));
+}
+
+#[test]
+fn folder_browse_steps_through_siblings_without_adding_them_to_the_gallery() {
+    let (mut app, _sandbox, files) = folder_fixture(None);
+    open_direct(&mut app, &files[1]);
+    let current = |app: &Photos| app.selected_photo().expect("viewer").path.clone();
+    assert_eq!(current(&app), files[1]);
+    assert_eq!(app.viewer_neighbours(), (true, true));
+    dispatch(&mut app, Message::Next(1));
+    assert_eq!(current(&app), files[2]);
+    assert_eq!(app.viewer_neighbours(), (true, false));
+    dispatch(&mut app, Message::Next(1));
+    assert_eq!(current(&app), files[2]);
+    dispatch(&mut app, Message::Next(-1));
+    dispatch(&mut app, Message::Next(-1));
+    assert_eq!(current(&app), files[0]);
+    assert!(
+        app.library
+            .visible
+            .iter()
+            .all(|index| app.library.photos[*index].path == files[1])
+    );
+    let session = crate::services::persistence::open(&app.paths.catalog).expect("session");
+    dispatch(&mut app, Message::CatalogLoaded(Ok(session)));
+    dispatch(&mut app, Message::Back);
+    assert!(
+        app.library
+            .photos
+            .iter()
+            .all(|photo| photo.path != files[0] && photo.path != files[2])
+    );
+}
+
+#[test]
+fn folder_browse_in_flatpak_explains_unreadable_folders_and_keeps_writes_persistent() {
+    let info = "[Application]\nname=org.enzimos.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
+    let (mut app, sandbox, files) = folder_fixture(Some(info));
+    open_direct(&mut app, &files[1]);
+    assert!(app.folder_unavailable());
+    assert_eq!(app.viewer_neighbours(), (false, false));
+    dispatch(&mut app, Message::Next(1));
+    assert_eq!(app.selected_photo().expect("viewer").path, files[1]);
+    assert!(
+        app.notice
+            .as_ref()
+            .is_some_and(|(text, error)| !error && text.contains("Pictures and Videos"))
+    );
+    let lost = sandbox.path().join("Photos/photo2-edited.png");
+    dispatch(
+        &mut app,
+        Message::FolderChosen(PickPurpose::Export, lost.clone()),
+    );
+    assert!(!lost.exists());
+    assert!(
+        app.notice
+            .as_ref()
+            .is_some_and(|(text, error)| *error && text.contains("lost when Photos closes"))
+    );
+    let videos = sandbox.path().join("Videos");
+    dispatch(
+        &mut app,
+        Message::FolderChosen(PickPurpose::ImportDestination, videos),
+    );
+    assert_eq!(app.catalog.settings.import_destination, None);
+    let kept = sandbox.path().join("Pictures/photo2-edited.png");
+    std::fs::create_dir_all(kept.parent().expect("parent")).expect("pictures");
+    dispatch(
+        &mut app,
+        Message::FolderChosen(PickPurpose::Export, kept.clone()),
+    );
+    assert!(image::open(&kept).is_ok());
 }

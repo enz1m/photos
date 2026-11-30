@@ -9,6 +9,7 @@ use photos_library::{metadata, raster, scan};
 
 pub(crate) mod formats;
 pub(crate) mod import;
+pub(crate) mod library_root;
 pub(crate) mod persistence;
 pub(crate) mod remote;
 #[cfg(test)]
@@ -352,13 +353,33 @@ fn export_encoded(
         _ => anyhow::bail!("choose a .png, .jpg, or .webp destination"),
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
-    enzui_iced_core::user_file::save(
-        path,
-        enzui_iced_core::user_file::SavePolicy::CreateNew,
-        &bytes,
-    )
-    .context("could not create export; existing files are never overwritten")?;
+    save_new(path, &bytes)
+        .context("could not create export; existing files are never overwritten")?;
     Ok(path.to_owned())
+}
+
+/// Creates a new file; document-portal files are written in place because the portal
+/// filesystem cannot stage an unnamed inode.
+fn save_new(path: &Path, bytes: &[u8]) -> Result<()> {
+    if crate::platform::document_id(path).is_none() {
+        enzui_iced_core::user_file::save(
+            path,
+            enzui_iced_core::user_file::SavePolicy::CreateNew,
+            bytes,
+        )?;
+        return Ok(());
+    }
+    use std::io::Write as _;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 pub(crate) fn roots(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {

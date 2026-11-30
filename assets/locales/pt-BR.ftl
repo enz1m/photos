@@ -126,3 +126,9 @@ photos-photo-count = { $count ->
 photos-discard = Descartar
 photos-save = Salvar
 photos-close-search = Fechar busca
+
+photos-library-moved-kept = As fotos de { $old } continuam na sua biblioteca. As novas importações vão para { $new }.
+photos-folder-read-only = { $folder } é somente leitura para o Fotos. Escolha uma pasta em que seja possível salvar.
+photos-folder-not-kept = Arquivos salvos em { $folder } seriam perdidos quando o Fotos fechar. Escolha uma pasta em { $pictures }.
+photos-folder-browse-unavailable = O Fotos só consegue navegar por outros arquivos nas suas pastas Imagens e Vídeos.
+photos-export-save-dialog-hint = Você escolhe o nome e a pasta do arquivo na próxima etapa.

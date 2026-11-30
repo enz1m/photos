@@ -537,7 +537,11 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             Destination::Imports,
             text("photos-imports"),
             "import",
-            app.catalog.imported.len(),
+            app.library
+                .photos
+                .iter()
+                .filter(|photo| app.catalog.imported.contains(&photo.id))
+                .count(),
         ),
         (
             Destination::Albums,
@@ -623,7 +627,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
     sidebar = sidebar.push(super::folder_target(
         app,
         enz_sidebar_row(
-            "Home / Photos",
+            app.paths.storage.label(&app.paths.photos),
             Message::Navigate(Destination::Source(app.paths.photos.clone())),
         )
         .id(iced::advanced::widget::Id::new("photos-nav-home"))

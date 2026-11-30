@@ -133,9 +133,19 @@ pub(super) fn view<'a>(
                 .height(Length::Fixed(tile.side))
         ];
         if tile.video {
+            let badge = container(enz_icon("play").size(12.0).tint(iced::Color::WHITE))
+                .center_x(Length::Fixed(24.0))
+                .center_y(Length::Fixed(24.0))
+                .style(|_| iced::widget::container::Style {
+                    background: Some(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.55).into()),
+                    border: iced::Border::default().rounded(12.0),
+                    ..Default::default()
+                });
             layers = layers.push(
-                container(enz_icon("play").size(18.0))
-                    .padding(8.0)
+                container(badge)
+                    .padding(6.0)
+                    .width(Length::Fill)
+                    .height(Length::Fixed(tile.side))
                     .align_bottom(Length::Fixed(tile.side))
                     .align_right(Length::Fill),
             );

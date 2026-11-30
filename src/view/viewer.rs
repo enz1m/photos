@@ -51,21 +51,30 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
         bar = bar.leading(super::controls::glass_chrome(leading));
     } else {
         let (previous, next) = app.viewer_neighbours();
+        let unavailable = app
+            .folder_unavailable()
+            .then(|| text("photos-folder-browse-unavailable"));
         let navigation = enzui_iced_widgets::titlebar_icon_group::enz_titlebar_icon_group(vec![
             enz_toolbar_icon("arrow-left", Message::Back)
                 .id(iced::advanced::widget::Id::new("photos-back"))
                 .aria_label(text("photos-back-to-library"))
                 .into_element(),
-            enz_toolbar_icon("chevron-left", Message::Next(-1))
-                .id(iced::advanced::widget::Id::new("photos-previous"))
-                .aria_label(text("photos-previous-photo"))
-                .enabled(previous)
-                .into_element(),
-            enz_toolbar_icon("chevron-right", Message::Next(1))
-                .id(iced::advanced::widget::Id::new("photos-next"))
-                .aria_label(text("photos-next-photo"))
-                .enabled(next)
-                .into_element(),
+            step_button(
+                "chevron-left",
+                -1,
+                "photos-previous",
+                "photos-previous-photo",
+                previous,
+                unavailable.as_deref(),
+            ),
+            step_button(
+                "chevron-right",
+                1,
+                "photos-next",
+                "photos-next-photo",
+                next,
+                unavailable.as_deref(),
+            ),
         ]);
         bar = bar.leading(super::controls::glass_chrome(navigation));
     }
@@ -437,7 +446,7 @@ fn info(app: &Photos, compact: bool) -> Element<'_, Message> {
                 .tone(TextTone::Muted),
             )
             .push(
-                enz_text(photo.path.to_string_lossy())
+                enz_text(app.display_path(&photo.path).to_string_lossy().into_owned())
                     .size(TextSize::Footnote)
                     .tone(TextTone::Muted),
             );
@@ -545,5 +554,25 @@ fn media_time(seconds: f32) -> String {
         )
     } else {
         format!("{}:{:02}", seconds / 60, seconds % 60)
+    }
+}
+
+fn step_button<'a>(
+    icon: &'static str,
+    direction: i8,
+    id: &'static str,
+    label: &str,
+    enabled: bool,
+    unavailable: Option<&str>,
+) -> Element<'a, Message> {
+    let button = enz_toolbar_icon(icon, Message::Next(direction))
+        .id(iced::advanced::widget::Id::new(id))
+        .enabled(enabled);
+    match unavailable {
+        Some(reason) => button
+            .aria_label(format!("{}. {reason}", text(label)))
+            .tooltip(reason.to_owned())
+            .into_element(),
+        None => button.aria_label(text(label)).into_element(),
     }
 }

@@ -2,6 +2,7 @@ mod chooser;
 pub(crate) mod cloud;
 pub(crate) mod cloud_sync;
 pub(crate) mod context;
+mod folder_browse;
 mod import_activity;
 mod message;
 mod native_drop;
@@ -72,19 +73,27 @@ impl Photos {
             paths.thumbnail_cache(),
         ));
         let catalog_path = paths.catalog.clone();
+        let library = paths.photos.clone();
+        let storage = paths.storage.clone();
         let add_folder = launch.add_folder.clone();
         let load = workers.submit(0, move |_| {
             (|| -> anyhow::Result<_> {
                 let mut session = crate::services::persistence::open(&catalog_path)?;
+                session.migration = crate::services::library_root::migrate(
+                    &mut session.catalog,
+                    &library,
+                    &storage,
+                )?;
+                let mut changed = session.migration.changed;
                 if let Some(path) = add_folder {
                     let folder = crate::services::validate_source(&path)?;
                     if !session.catalog.sources.contains(&folder) {
                         session.catalog.sources.push(folder);
-                        crate::services::persistence::publish(
-                            &session.authority,
-                            &session.catalog,
-                        )?;
+                        changed = true;
                     }
+                }
+                if changed {
+                    crate::services::persistence::publish(&session.authority, &session.catalog)?;
                 }
                 Ok(session)
             })()
@@ -170,6 +179,8 @@ impl Photos {
             close_requested: false,
             pending_navigation: None,
             native_drops: Vec::new(),
+            folder: Default::default(),
+            display_paths: Default::default(),
         };
         let load = Task::perform(load, |settled| {
             Message::CatalogLoaded(

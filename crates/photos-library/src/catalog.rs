@@ -163,6 +163,8 @@ pub struct Catalog {
     pub service_sync: BTreeMap<u64, ServiceSync>,
     pub transfer_rules: BTreeMap<u64, TransferRule>,
     pub next_transfer_rule: u64,
+    /// Library folder this catalog was last opened with; absent in catalogs from before it was recorded.
+    pub library_root: Option<PathBuf>,
 }
 
 impl Default for Catalog {
@@ -183,6 +185,7 @@ impl Default for Catalog {
             service_sync: BTreeMap::new(),
             transfer_rules: BTreeMap::new(),
             next_transfer_rule: 1,
+            library_root: None,
         }
     }
 }

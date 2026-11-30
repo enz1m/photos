@@ -126,3 +126,9 @@ photos-photo-count = { $count ->
 photos-discard = Förkasta
 photos-save = Spara
 photos-close-search = Stäng sökningen
+
+photos-library-moved-kept = Foton från { $old } finns kvar i ditt bibliotek. Nya importer hamnar i { $new }.
+photos-folder-read-only = { $folder } är skrivskyddad för Foton. Välj en mapp där det går att spara.
+photos-folder-not-kept = Filer som sparas i { $folder } skulle försvinna när Foton stängs. Välj en mapp i { $pictures }.
+photos-folder-browse-unavailable = Foton kan bara bläddra mellan andra filer i dina mappar Bilder och Videor.
+photos-export-save-dialog-hint = Du väljer filnamn och mapp i nästa steg.

@@ -131,3 +131,9 @@ photos-discard = تجاهل
 photos-save = حفظ
 
 photos-close-search = إغلاق البحث
+
+photos-library-moved-kept = تبقى الصور من { $old } في مكتبتك. تُحفظ عمليات الاستيراد الجديدة في { $new }.
+photos-folder-read-only = المجلد { $folder } للقراءة فقط بالنسبة إلى الصور. اختر مجلدًا يمكن الحفظ فيه.
+photos-folder-not-kept = ستُفقد الملفات المحفوظة في { $folder } عند إغلاق الصور. اختر مجلدًا داخل { $pictures }.
+photos-folder-browse-unavailable = لا يمكن للصور التنقل إلا بين الملفات الأخرى في مجلدي الصور والفيديو.
+photos-export-save-dialog-hint = اختر اسم الملف ومجلده في الخطوة التالية.

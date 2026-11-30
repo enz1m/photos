@@ -38,6 +38,8 @@ pub(crate) enum Message {
         u64,
         Result<(photos_library::catalog::Photo, Arc<LoadedPhoto>), String>,
     ),
+    HostPathResolved(u64, PathBuf, Option<PathBuf>),
+    FolderListed(u64, Result<Vec<photos_library::catalog::Photo>, String>),
     VideoWake(u64),
     VideoReady(u64, enzui_iced_widgets::video::ReadyFrame),
     PreviewControl(

@@ -126,3 +126,9 @@ photos-photo-count = { $count ->
 photos-discard = Elvetés
 photos-save = Mentés
 photos-close-search = Keresés bezárása
+
+photos-library-moved-kept = A(z) { $old } mappában lévő fotók a könyvtárban maradnak. Az új importálások ide kerülnek: { $new }.
+photos-folder-read-only = A(z) { $folder } mappa a Fotók számára csak olvasható. Válasszon egy mappát, ahová menteni lehet.
+photos-folder-not-kept = A(z) { $folder } mappába mentett fájlok elvesznének a Fotók bezárásakor. Válasszon mappát ezen belül: { $pictures }.
+photos-folder-browse-unavailable = A Fotók csak a Képek és Videók mappában lévő többi fájl között tud lapozni.
+photos-export-save-dialog-hint = A fájl nevét és mappáját a következő lépésben választhatja ki.

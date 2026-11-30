@@ -1,6 +1,6 @@
 [package]
 name = "enz-photos"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -38,6 +38,8 @@ sha2 = "0.10"
 rustix = { version = "1.1", features = ["fs"] }
 tempfile = "3"
 moxcms = "0.8"
+gstreamer = "0.23"
+zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
 enzui-parent-lease = { git = "https://github.com/enz1m/enzui.git", rev = "1adde90b952e1a3d3afbbd52728f0faf1007382e" }
 
 [dev-dependencies]

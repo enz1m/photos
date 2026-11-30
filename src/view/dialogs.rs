@@ -260,13 +260,22 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                     );
                 }
             }
-            content = content.push(path_field(app)).push(
-                enz_button(text("photos-browse"), Message::Pick(purpose))
-                    .id(iced::advanced::widget::Id::new("photos-dialog-browse"))
-                    .icon("folder-open")
-                    .kind(ButtonKind::Quiet)
-                    .size(ButtonSize::Sm),
-            );
+            content = content.push(path_field(app));
+            if purpose == PickPurpose::Import {
+                content = content.push(
+                    enz_button(text("photos-browse"), Message::Pick(purpose))
+                        .id(iced::advanced::widget::Id::new("photos-dialog-browse"))
+                        .icon("folder-open")
+                        .kind(ButtonKind::Quiet)
+                        .size(ButtonSize::Sm),
+                );
+            } else {
+                content = content.push(
+                    enz_text(text("photos-export-save-dialog-hint"))
+                        .size(TextSize::Footnote)
+                        .tone(TextTone::Muted),
+                );
+            }
         }
         Dialog::Help
         | Dialog::DeleteAlbum(_)
@@ -294,14 +303,8 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             "Add folder",
             Message::FolderChosen(PickPurpose::Source, PathBuf::from(&app.dialog_text)),
         )),
-        Dialog::Export => Some((
-            "Export copy",
-            Message::FolderChosen(PickPurpose::Export, PathBuf::from(&app.dialog_text)),
-        )),
-        Dialog::CleanMetadata => Some((
-            "Save clean copy",
-            Message::FolderChosen(PickPurpose::Clean, PathBuf::from(&app.dialog_text)),
-        )),
+        Dialog::Export => Some(("Export copy", Message::Pick(PickPurpose::Export))),
+        Dialog::CleanMetadata => Some(("Save clean copy", Message::Pick(PickPurpose::Clean))),
         Dialog::DeleteAlbum(id) => Some(("Remove album", Message::DeleteAlbum(*id))),
         Dialog::Help | Dialog::AddToAlbum | Dialog::Settings | Dialog::VideoEdit => None,
         Dialog::CloseEdits => Some(("Save", Message::SaveAndClose)),

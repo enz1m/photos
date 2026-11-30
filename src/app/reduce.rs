@@ -464,13 +464,16 @@ impl Photos {
                     Ok((photo, loaded)) => {
                         self.launch.file = Some(photo.path.clone());
                         let id = photo.id.clone();
-                        self.library.photos = vec![photo];
+                        self.end_folder_browse();
+                        self.library.photos = vec![photo.clone()];
                         self.refresh_folder_counts();
                         self.refresh_projection();
+                        let browse = self.start_folder_browse(&photo);
                         if let Some((_, generation, opening)) = self.prepare_photo(id) {
                             return Task::batch([
                                 opening,
                                 self.update(Message::Loaded(generation, Ok(loaded))),
+                                browse,
                             ]);
                         }
                     }
@@ -478,10 +481,26 @@ impl Photos {
                 }
                 return self.finish_file_open();
             }
+            Message::HostPathResolved(generation, document, host) => {
+                return self.host_path_resolved(generation, document, host);
+            }
+            Message::FolderListed(generation, result) => self.folder_listed(generation, result),
             Message::CatalogLoaded(result) => {
                 match result {
                     Ok(session) => {
                         self.catalog = session.catalog;
+                        if let Some(folder) = &session.migration.adopted {
+                            let old = self.paths.storage.label(folder);
+                            let new = self.paths.storage.label(&self.paths.photos);
+                            self.notice(
+                                enzui_iced_core::localized!(
+                                    "photos-library-moved-kept",
+                                    "old" => old,
+                                    "new" => new
+                                ),
+                                false,
+                            );
+                        }
                         match super::shortcuts::restore(&self.catalog.settings.shortcut_overrides) {
                             Ok(shortcuts) => self.shortcuts = shortcuts,
                             Err(error) => {
@@ -555,11 +574,17 @@ impl Photos {
                         .find(|photo| &photo.path == path)
                         .cloned()
                 });
+                let siblings = self.folder_photos_missing_from(&report.photos);
                 self.library.photos = report.photos.clone();
                 if let Some(photo) = direct
                     && !self.library.photos.iter().any(|item| item.id == photo.id)
                 {
                     self.library.photos.push(photo);
+                }
+                for photo in siblings {
+                    if !self.library.photos.iter().any(|item| item.id == photo.id) {
+                        self.library.photos.push(photo);
+                    }
                 }
                 self.refresh_folder_counts();
                 self.refresh_projection();
@@ -752,6 +777,7 @@ impl Photos {
             }
             Message::Open(id) => {
                 self.cloud.playback_service = false;
+                self.end_folder_browse();
                 return self.open_photo(id);
             }
             Message::DragSelection(generation, ids) => {
@@ -879,6 +905,7 @@ impl Photos {
                     return self.update(Message::ClearPeriod);
                 }
                 self.retire_viewer();
+                self.end_folder_browse();
                 return Task::batch([self.finish_file_open(), self.schedule_thumbnails()]);
             }
             Message::ViewerCommand(owner, command) => {
@@ -915,24 +942,26 @@ impl Photos {
                     return self.cloud_event(super::cloud::Event::Step(i32::from(direction)));
                 }
 
-                if let Some(viewer) = self.viewer.as_ref() {
-                    if viewer.editing {
-                        return Task::none();
-                    }
-                    if let Some(position) = self
+                if self.viewer.as_ref().is_some_and(|viewer| viewer.editing) {
+                    return Task::none();
+                }
+                if let Some(task) = self.step_folder(direction) {
+                    return task;
+                }
+                if let Some(viewer) = self.viewer.as_ref()
+                    && let Some(position) = self
                         .library
                         .visible
                         .iter()
                         .position(|index| self.library.photos[*index].id == viewer.id)
-                    {
-                        let next = position
-                            .saturating_add_signed(isize::from(direction))
-                            .min(self.library.visible.len().saturating_sub(1));
-                        if next != position {
-                            return self.open_photo(
-                                self.library.photos[self.library.visible[next]].id.clone(),
-                            );
-                        }
+                {
+                    let next = position
+                        .saturating_add_signed(isize::from(direction))
+                        .min(self.library.visible.len().saturating_sub(1));
+                    if next != position {
+                        return self.open_photo(
+                            self.library.photos[self.library.visible[next]].id.clone(),
+                        );
                     }
                 }
             }
@@ -1661,7 +1690,8 @@ impl Photos {
             Dialog::Export | Dialog::CleanMetadata => {
                 self.selected_photo().map_or_else(String::new, |p| {
                     self.paths
-                        .photos
+                        .storage
+                        .pictures()
                         .join(format!(
                             "{}-{}.png",
                             p.path.file_stem().unwrap_or_default().to_string_lossy(),
@@ -1805,12 +1835,16 @@ impl Photos {
                 | PickPurpose::VideoExport
                 | PickPurpose::RemoteCopy
         ) {
+            let suggested = PathBuf::from(&self.dialog_text);
             options = options.current_name(
-                PathBuf::from(&self.dialog_text)
+                suggested
                     .file_name()
                     .and_then(|name| name.to_str())
                     .unwrap_or("photo-copy.png"),
             );
+            if let Some(folder) = suggested.parent().filter(|folder| folder.is_absolute()) {
+                options = options.current_folder(folder);
+            }
         }
         self.chooser_generation = self.chooser_generation.saturating_add(1);
         let request = super::state::PickRequest {
@@ -1828,6 +1862,19 @@ impl Photos {
         }
         if !path.is_absolute() {
             self.notice("Enter an absolute local path.", true);
+            return Task::none();
+        }
+        let written = match purpose {
+            PickPurpose::Import => Some(self.import_destination().to_owned()),
+            PickPurpose::ImportDestination => Some(path.clone()),
+            PickPurpose::Export
+            | PickPurpose::Clean
+            | PickPurpose::VideoExport
+            | PickPurpose::RemoteCopy => path.parent().map(PathBuf::from),
+            PickPurpose::Source => None,
+        };
+        if let Some(problem) = written.and_then(|folder| self.unsaved_location(&folder)) {
+            self.notice(problem, true);
             return Task::none();
         }
         match purpose {
@@ -1928,6 +1975,23 @@ impl Photos {
             }
         }
     }
+    /// Explains why media written to `folder` would not be kept, or `None` when it would be.
+    pub(crate) fn unsaved_location(&self, folder: &std::path::Path) -> Option<String> {
+        use crate::platform::Persistence;
+        match self.paths.storage.persistence(folder) {
+            Persistence::Writable => None,
+            Persistence::ReadOnly => Some(enzui_iced_core::localized!(
+                "photos-folder-read-only",
+                "folder" => self.paths.storage.label(folder)
+            )),
+            Persistence::SandboxOnly => Some(enzui_iced_core::localized!(
+                "photos-folder-not-kept",
+                "folder" => self.paths.storage.label(folder),
+                "pictures" => self.paths.storage.label(&self.paths.storage.pictures())
+            )),
+        }
+    }
+
     pub(crate) fn import_destination(&self) -> &std::path::Path {
         self.catalog
             .settings

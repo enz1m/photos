@@ -127,3 +127,9 @@ photos-discard = Discard
 photos-save = Save
 
 photos-close-search = Close search
+
+photos-library-moved-kept = Photos from { $old } stay in your library. New imports go to { $new }.
+photos-folder-read-only = { $folder } is read-only for Photos. Choose a folder you can save to.
+photos-folder-not-kept = Files saved in { $folder } would be lost when Photos closes. Choose a folder in { $pictures }.
+photos-folder-browse-unavailable = Photos can only step through other files in your Pictures and Videos folders.
+photos-export-save-dialog-hint = Choose the file name and folder in the next step.

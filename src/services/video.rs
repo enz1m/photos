@@ -132,7 +132,26 @@ fn run(
     Ok(output.stdout)
 }
 
+/// Whether the bubblewrap-confined FFmpeg tools can run; a Flatpak cannot nest that sandbox.
+fn confined_tools_available() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        !Path::new("/.flatpak-info").exists()
+            && [
+                "/usr/bin/prlimit",
+                "/usr/bin/bwrap",
+                "/usr/bin/ffmpeg",
+                "/usr/bin/ffprobe",
+            ]
+            .iter()
+            .all(|tool| Path::new(tool).is_file())
+    })
+}
+
 pub(crate) fn probe(path: &Path, cancelled: &(impl Fn() -> bool + Sync)) -> Result<VideoInfo> {
+    if !confined_tools_available() {
+        return gst_still(path, 0.0, cancelled).map(|(_, info)| info);
+    }
     let args = [
         "/usr/bin/ffprobe",
         "-v",
@@ -183,6 +202,20 @@ pub(crate) fn frame(
     limit: Option<u32>,
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<RgbaImage> {
+    if !confined_tools_available() {
+        let (pixels, _) = gst_still(path, seconds, cancelled)?;
+        return Ok(match limit {
+            Some(limit) if pixels.width().max(pixels.height()) > limit => {
+                let scale = f64::from(limit) / f64::from(pixels.width().max(pixels.height()));
+                image::imageops::thumbnail(
+                    &pixels,
+                    ((f64::from(pixels.width()) * scale).round() as u32).max(1),
+                    ((f64::from(pixels.height()) * scale).round() as u32).max(1),
+                )
+            }
+            _ => pixels,
+        });
+    }
     probe(path, cancelled)?;
     let mut args: Vec<OsString> = [
         "/usr/bin/ffmpeg",
@@ -214,6 +247,123 @@ pub(crate) fn frame(
         cancelled,
     )?;
     Ok(raster::decode(&bytes, cancelled)?)
+}
+
+/// Decodes one frame and the stream facts in-process with GStreamer.
+///
+/// This path serves sandboxes where the confined FFmpeg helper cannot start; the Flatpak sandbox
+/// is then the decoder's confinement.
+fn gst_still(
+    path: &Path,
+    seconds: f32,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<(RgbaImage, VideoInfo)> {
+    use gstreamer as gst;
+    use gstreamer::prelude::*;
+
+    anyhow::ensure!(!cancelled(), "video operation cancelled");
+    gst::init()?;
+    let uri = url::Url::from_file_path(path)
+        .map_err(|()| anyhow::anyhow!("video path is not absolute"))?;
+    let playbin = gst::ElementFactory::make("playbin")
+        .property("uri", uri.as_str())
+        .property(
+            "video-sink",
+            gst::ElementFactory::make("fakesink")
+                .property("sync", false)
+                .build()?,
+        )
+        .build()?;
+    playbin.set_property_from_str("flags", "video");
+    struct Teardown(gst::Element);
+    impl Drop for Teardown {
+        fn drop(&mut self) {
+            let _ = self.0.set_state(gst::State::Null);
+        }
+    }
+    let playbin = Teardown(playbin);
+    let bus = playbin.0.bus().context("video pipeline has no bus")?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let settle = || -> Result<()> {
+        loop {
+            anyhow::ensure!(!cancelled(), "video operation cancelled");
+            anyhow::ensure!(
+                std::time::Instant::now() < deadline,
+                "video decoder timed out"
+            );
+            let Some(message) = bus.timed_pop_filtered(
+                gst::ClockTime::from_mseconds(100),
+                &[
+                    gst::MessageType::AsyncDone,
+                    gst::MessageType::Error,
+                    gst::MessageType::Eos,
+                ],
+            ) else {
+                continue;
+            };
+            match message.view() {
+                gst::MessageView::AsyncDone(_) => return Ok(()),
+                gst::MessageView::Error(error) => {
+                    anyhow::bail!("video decoder: {}", error.error())
+                }
+                _ => anyhow::bail!("video ended before a frame was decoded"),
+            }
+        }
+    };
+    playbin.0.set_state(gst::State::Paused)?;
+    settle()?;
+    let duration = playbin
+        .0
+        .query_duration::<gst::ClockTime>()
+        .map_or(0.0, |duration| duration.nseconds() as f32 / 1e9);
+    if seconds > 0.0 {
+        let target = if duration > 0.0 {
+            seconds.min(duration)
+        } else {
+            seconds
+        };
+        playbin.0.seek_simple(
+            gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
+            gst::ClockTime::from_nseconds((f64::from(target) * 1e9) as u64),
+        )?;
+        settle()?;
+    }
+    let caps = gst::Caps::builder("video/x-raw")
+        .field("format", "RGBA")
+        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+        .build();
+    let sample = playbin
+        .0
+        .emit_by_name::<Option<gst::Sample>>("convert-sample", &[&caps])
+        .context("the video has no decodable picture")?;
+    let structure = sample
+        .caps()
+        .and_then(|caps| caps.structure(0))
+        .context("decoded frame has no format")?;
+    let width = u32::try_from(structure.get::<i32>("width")?)?;
+    let height = u32::try_from(structure.get::<i32>("height")?)?;
+    anyhow::ensure!(
+        width > 0 && height > 0 && u64::from(width) * u64::from(height) <= raster::MAX_PIXELS,
+        "video exceeds the 64 megapixel frame limit"
+    );
+    let buffer = sample.buffer().context("decoded frame has no pixels")?;
+    let map = buffer.map_readable()?;
+    let row = width as usize * 4;
+    let stride = map.len() / height as usize;
+    anyhow::ensure!(stride >= row, "decoded frame is truncated");
+    let mut pixels = Vec::with_capacity(row * height as usize);
+    for line in map.chunks(stride).take(height as usize) {
+        pixels.extend_from_slice(&line[..row]);
+    }
+    let image = RgbaImage::from_raw(width, height, pixels).context("decoded frame is truncated")?;
+    Ok((
+        image,
+        VideoInfo {
+            width,
+            height,
+            duration,
+        },
+    ))
 }
 
 pub(crate) fn extract_edited_frame(
@@ -461,5 +611,46 @@ mod tests {
             raster::MAX_ENCODED_BYTES + 100
         );
         assert!(copy_atomic(&source, &destination, &|| false).is_err());
+    }
+
+    #[test]
+    fn video_gstreamer_still_matches_the_confined_decoder_frame() {
+        let sandbox = tempfile::tempdir().expect("sandbox");
+        let clip = sandbox.path().join("clip.mp4");
+        assert!(
+            std::process::Command::new("ffmpeg")
+                .args([
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=red:size=320x180:rate=10:duration=1,drawbox=x=0:y=0:w=160:h=180:color=blue:t=fill",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                ])
+                .arg(&clip)
+                .status()
+                .expect("ffmpeg")
+                .success()
+        );
+        let (still, info) = gst_still(&clip, 0.5, &|| false).expect("gstreamer still");
+        assert_eq!((info.width, info.height), (320, 180));
+        assert!((info.duration - 1.0).abs() < 0.2, "{}", info.duration);
+        let left = still.get_pixel(40, 90);
+        let right = still.get_pixel(280, 90);
+        assert!(left[2] > 200 && left[0] < 60, "{left:?}");
+        assert!(right[0] > 200 && right[2] < 60, "{right:?}");
+        if confined_tools_available() {
+            let confined = frame(&clip, 0.5, None, &|| false).expect("confined frame");
+            assert_eq!(confined.dimensions(), still.dimensions());
+        }
+        assert!(gst_still(&clip, 0.0, &|| true).is_err());
+        let text = sandbox.path().join("not-video.mp4");
+        std::fs::write(&text, b"plain text").expect("text");
+        assert!(gst_still(&text, 0.0, &|| false).is_err());
     }
 }
