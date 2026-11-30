@@ -846,7 +846,11 @@ fn folder_fixture(storage: Option<&str>) -> (Photos, tempfile::TempDir, Vec<std:
     let paths = crate::platform::Paths {
         photos: sandbox.path().join("Pictures/Photos"),
         catalog: sandbox.path().join("state/catalog.json"),
-        storage: crate::platform::Storage::new(sandbox.path().to_owned(), "", storage),
+        storage: crate::platform::Storage::new(
+            sandbox.path().to_owned(),
+            crate::platform::DEFAULT_USER_DIRS,
+            storage,
+        ),
     };
     let (app, _startup) = Photos::new_launch(
         paths,

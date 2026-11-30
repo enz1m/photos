@@ -14,7 +14,7 @@
     "--share=network",
     "--socket=pulseaudio",
     "--talk-name=org.freedesktop.secrets",
-    "--filesystem=xdg-pictures",
+    "--filesystem=xdg-pictures:create",
     "--filesystem=xdg-videos:ro",
     "--filesystem=xdg-run/enzui-activity:ro"
   ],

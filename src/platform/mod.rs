@@ -2,6 +2,9 @@ use std::path::PathBuf;
 
 mod storage;
 
+#[cfg(test)]
+pub(crate) use storage::DEFAULT_USER_DIRS;
+
 pub(crate) use storage::{Persistence, Storage, document_id, host_path};
 
 #[derive(Debug, Clone)]

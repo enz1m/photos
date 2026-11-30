@@ -57,18 +57,30 @@ impl Storage {
         }
     }
 
-    fn user_dir(&self, key: &str, fallback: &str) -> PathBuf {
+    fn configured_user_dir(&self, key: &str) -> Option<PathBuf> {
         self.user_dirs
             .iter()
             .find(|(name, _)| name == key)
-            .map_or_else(|| self.home.join(fallback), |(_, path)| path.clone())
+            .map(|(_, path)| path.clone())
     }
 
     pub(crate) fn pictures(&self) -> PathBuf {
-        self.user_dir("PICTURES", "Pictures")
+        let pictures = self
+            .configured_user_dir("PICTURES")
+            .unwrap_or_else(|| self.home.join("Pictures"));
+        if self.persistence(&pictures) != Persistence::Writable
+            && let Some(sandbox) = &self.sandbox
+        {
+            return self.app_home(sandbox).join("data");
+        }
+        pictures
     }
 
-    /// The default library and import folder: a `Photos` folder inside the XDG Pictures folder.
+    fn app_home(&self, sandbox: &Sandbox) -> PathBuf {
+        self.home.join(".var/app").join(&sandbox.app_id)
+    }
+
+    /// The library and import folder in Pictures when available, or app data.
     pub(crate) fn library(&self) -> PathBuf {
         self.pictures().join("Photos")
     }
@@ -83,9 +95,7 @@ impl Storage {
             return Persistence::Writable;
         };
         let path = normalized(path);
-        if document_id(&path).is_some()
-            || path.starts_with(self.home.join(".var/app").join(&sandbox.app_id))
-        {
+        if document_id(&path).is_some() || path.starts_with(self.app_home(sandbox)) {
             return Persistence::Writable;
         }
         let mut best: Option<(usize, bool)> = None;
@@ -116,14 +126,14 @@ impl Storage {
             "host" => PathBuf::from("/"),
             "home" | "~" => self.home.clone(),
             "" => PathBuf::from("/"),
-            "xdg-desktop" => self.user_dir("DESKTOP", "Desktop"),
-            "xdg-documents" => self.user_dir("DOCUMENTS", "Documents"),
-            "xdg-download" => self.user_dir("DOWNLOAD", "Downloads"),
-            "xdg-music" => self.user_dir("MUSIC", "Music"),
-            "xdg-pictures" => self.pictures(),
-            "xdg-public-share" => self.user_dir("PUBLICSHARE", "Public"),
-            "xdg-templates" => self.user_dir("TEMPLATES", "Templates"),
-            "xdg-videos" => self.user_dir("VIDEOS", "Videos"),
+            "xdg-desktop" => self.configured_user_dir("DESKTOP")?,
+            "xdg-documents" => self.configured_user_dir("DOCUMENTS")?,
+            "xdg-download" => self.configured_user_dir("DOWNLOAD")?,
+            "xdg-music" => self.configured_user_dir("MUSIC")?,
+            "xdg-pictures" => self.configured_user_dir("PICTURES")?,
+            "xdg-public-share" => self.configured_user_dir("PUBLICSHARE")?,
+            "xdg-templates" => self.configured_user_dir("TEMPLATES")?,
+            "xdg-videos" => self.configured_user_dir("VIDEOS")?,
             "xdg-config" => self.home.join(".config"),
             "xdg-data" => self.home.join(".local/share"),
             "xdg-cache" => self.home.join(".cache"),
@@ -274,6 +284,10 @@ fn decode_host_path(bytes: &[u8]) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
+pub(crate) const DEFAULT_USER_DIRS: &str =
+    "XDG_PICTURES_DIR=\"$HOME/Pictures\"\nXDG_VIDEOS_DIR=\"$HOME/Videos\"\n";
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -287,13 +301,10 @@ mod tests {
         assert_eq!(storage.pictures(), home.join("Képek"));
         assert_eq!(storage.library(), home.join("Képek/Photos"));
         assert_eq!(
-            storage.user_dir("VIDEOS", "Videos"),
-            PathBuf::from("/media/videos")
+            storage.configured_user_dir("VIDEOS"),
+            Some(PathBuf::from("/media/videos"))
         );
-        assert_eq!(
-            storage.user_dir("TEMPLATES", "Templates"),
-            home.join("Templates")
-        );
+        assert_eq!(storage.configured_user_dir("TEMPLATES"), None);
         let bare = Storage::new(home.clone(), "", None);
         assert_eq!(bare.library(), home.join("Pictures/Photos"));
         assert_eq!(bare.legacy_library(), home.join("Photos"));
@@ -309,7 +320,7 @@ mod tests {
             native.persistence(&home.join("Photos")),
             Persistence::Writable
         );
-        let flatpak = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
+        let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
         assert_eq!(
             flatpak.sandbox.as_ref().map(|s| s.app_id.as_str()),
             Some("org.enzimos.Photos")
@@ -359,6 +370,24 @@ mod tests {
     }
 
     #[test]
+    fn flatpak_without_an_xdg_pictures_grant_uses_persistent_app_data() {
+        let home = PathBuf::from("/home/qa");
+        let storage = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
+        assert_eq!(
+            storage.persistence(&home.join("Pictures")),
+            Persistence::SandboxOnly
+        );
+        assert_eq!(
+            storage.library(),
+            home.join(".var/app/org.enzimos.Photos/data/Photos")
+        );
+        assert_eq!(
+            storage.persistence(&storage.library()),
+            Persistence::Writable
+        );
+    }
+
+    #[test]
     fn storage_document_portal_paths_resolve_ids_and_are_not_browsable() {
         assert_eq!(
             document_id(Path::new(
@@ -378,7 +407,7 @@ mod tests {
         );
         assert_eq!(decode_host_path(b"relative\0"), None);
         let home = PathBuf::from("/home/qa");
-        let flatpak = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
+        let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
         assert!(!flatpak.can_browse(Path::new("/run/flatpak/doc/X1")));
         assert!(!flatpak.can_browse(&home.join("qa")));
         assert!(flatpak.can_browse(&home.join("Pictures/Trip")));

@@ -222,7 +222,11 @@ mod tests {
         let home = sandbox.path().to_owned();
         std::fs::create_dir_all(home.join("Photos")).expect("sandbox-only copy");
         std::fs::write(home.join("Photos/a.jpg"), b"legacy media").expect("media");
-        let storage = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
+        let storage = Storage::new(
+            home.clone(),
+            crate::platform::DEFAULT_USER_DIRS,
+            Some(FLATPAK_INFO),
+        );
         let current = storage.library();
         let mut catalog = legacy_catalog(&home);
         catalog.transfer_rules.insert(

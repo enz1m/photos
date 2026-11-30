@@ -295,7 +295,11 @@ mod tests {
             plan(&home.join("qa/photo1.jpg"), &native),
             BrowsePlan::List(home.join("qa"))
         );
-        let flatpak = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
+        let flatpak = Storage::new(
+            home.clone(),
+            crate::platform::DEFAULT_USER_DIRS,
+            Some(FLATPAK_INFO),
+        );
         assert_eq!(
             plan(&home.join("Pictures/Trip/a.jpg"), &flatpak),
             BrowsePlan::List(home.join("Pictures/Trip"))
