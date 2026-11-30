@@ -2,7 +2,7 @@
   "app-id": "org.enzimos.Photos",
   "branch": "stable",
   "runtime": "org.freedesktop.Platform",
-  "runtime-version": "26.08",
+  "runtime-version": "25.08",
   "sdk": "org.freedesktop.Sdk",
   "sdk-extensions": [
     "org.freedesktop.Sdk.Extension.rust-stable"
@@ -45,8 +45,8 @@
         },
         {
           "type": "archive",
-          "url": "https://github.com/enz1m/photos/releases/download/v0.1.4/photos-cargo-vendor-0.1.4.tar.xz",
-          "sha256": "479e3261453dfb08e227c8347cda9f5d8e1355c048a5f021057146ce57942f3c",
+          "url": "https://github.com/enz1m/photos/releases/download/v0.1.5/photos-cargo-vendor-0.1.5.tar.xz",
+          "sha256": "87e2e8324ce09c6a076d49cbb4d88b01560f00eec96b5b90b4e520bf99a282c4",
           "strip-components": 1
         },
         {
