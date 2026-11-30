@@ -162,6 +162,10 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             action_island(app)
         });
     }
+    // a phone's photo viewer is a page of its own: Back, no drawer button beside it
+    if enzui_iced_widgets::phone::is_phone() && app.viewer.is_some() {
+        shell = shell.sidebar_available(false);
+    }
     shell.into_element()
 }
 

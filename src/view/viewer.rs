@@ -54,11 +54,16 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
         let unavailable = app
             .folder_unavailable()
             .then(|| text("photos-folder-browse-unavailable"));
+        let back = enz_toolbar_icon("arrow-left", Message::Back)
+            .id(iced::advanced::widget::Id::new("photos-back"))
+            .aria_label(text("photos-back-to-library"))
+            .into_element();
+        // a phone moves between photos with a sideways swipe: the arrows would only crowd the bar
+        if enzui_iced_widgets::phone::is_phone() {
+            return bar.leading(back).id("photos-window").into_element();
+        }
         let navigation = enzui_iced_widgets::titlebar_icon_group::enz_titlebar_icon_group(vec![
-            enz_toolbar_icon("arrow-left", Message::Back)
-                .id(iced::advanced::widget::Id::new("photos-back"))
-                .aria_label(text("photos-back-to-library"))
-                .into_element(),
+            back,
             step_button(
                 "chevron-left",
                 -1,
