@@ -6,7 +6,7 @@ use image::{Rgba, RgbaImage};
 
 use super::*;
 
-fn app() -> (Photos, tempfile::TempDir) {
+fn fixture() -> (crate::platform::Paths, tempfile::TempDir) {
     let sandbox = tempfile::tempdir().expect("sandbox");
     let paths = crate::platform::Paths {
         photos: sandbox.path().join("Photos"),
@@ -20,6 +20,11 @@ fn app() -> (Photos, tempfile::TempDir) {
     RgbaImage::from_pixel(10, 6, Rgba([140, 80, 20, 255]))
         .save(paths.photos.join("second.png"))
         .expect("photo");
+    (paths, sandbox)
+}
+
+fn app() -> (Photos, tempfile::TempDir) {
+    let (paths, sandbox) = fixture();
     let (app, _startup) = Photos::new_at(paths);
     (app, sandbox)
 }
@@ -66,9 +71,9 @@ pub(super) fn settle(app: &mut Photos, task: iced::Task<Message>) {
 }
 
 pub(super) fn loaded() -> (Photos, tempfile::TempDir) {
-    let (mut app, sandbox) = app();
-    let session = crate::services::persistence::open(&app.paths.catalog).expect("catalog session");
-    dispatch(&mut app, Message::CatalogLoaded(Ok(session)));
+    let (paths, sandbox) = fixture();
+    let (mut app, startup) = Photos::new_at(paths);
+    settle(&mut app, startup);
     assert_eq!(app.library.photos.len(), 2);
     (app, sandbox)
 }
