@@ -17,13 +17,48 @@ pub(crate) fn view(
     app: &Photos,
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
+    let gallery = gallery(app, geometry);
+    if !app.catalog.settings.description_search
+        || app.query.trim().is_empty()
+        || app.destination == Destination::Albums
+    {
+        return gallery;
+    }
+    let control = if app.ai.running() {
+        enz_button("Cancel AI search", Message::AiCancel)
+    } else {
+        enz_button(
+            "Search by description",
+            Message::Ai(crate::app::ai::Action::Search),
+        )
+    };
+    let mut controls = column![control.kind(ButtonKind::Quiet).size(ButtonSize::Sm)].spacing(4);
+    if let Some(hint) = app.ai.settings_hint {
+        controls = controls.push(super::ai_settings_hint(hint));
+    }
+    iced::widget::stack![
+        gallery,
+        container(super::controls::glass_chrome(controls))
+            .align_left(Length::Fill)
+            .align_bottom(Length::Fill)
+            .padding(CONTROLS_INSET)
+    ]
+    .into()
+}
+
+fn gallery(
+    app: &Photos,
+    geometry: enzui_iced_widgets::app_shell::ShellGeometry,
+) -> Element<'_, Message> {
     let sp = app.theme.theme().spacing;
     let count = app.library.visible.len();
+    let show_periods =
+        app.ai.matches.is_none() && app.grouping != Grouping::All && app.period_filter.is_none();
     let content = if app.destination == Destination::Albums {
         albums(app, geometry)
     } else if count == 0 {
         empty(app)
-    } else if app.grouping != Grouping::All && app.period_filter.is_none() {
+    } else if show_periods {
         periods(app, geometry)
     } else {
         grid(app, geometry)
@@ -47,9 +82,7 @@ pub(crate) fn view(
             _ => None,
         },
     );
-    if (app.grouping != Grouping::All && app.period_filter.is_none())
-        || app.destination == Destination::Albums
-    {
+    if show_periods || app.destination == Destination::Albums {
         return body;
     }
     let controls: Element<'_, Message> = if count == 0 {
@@ -403,7 +436,7 @@ fn empty(app: &Photos) -> Element<'_, Message> {
     let (heading, body) = if !app.query.is_empty() {
         (
             "No matching photos",
-            "Try a different filename, folder, or camera.",
+            "Try a different filename, folder, camera, or object label.",
         )
     } else {
         match app.destination {

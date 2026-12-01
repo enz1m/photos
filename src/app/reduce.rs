@@ -27,6 +27,7 @@ impl Photos {
                     | Message::Shortcut(_)
                     | Message::GallerySections(_)
                     | Message::OldestFirst(_)
+                    | Message::DescriptionSearch(_)
                     | Message::ContainThumbnails(_)
                     | Message::ThumbnailCacheLimit(_)
                     | Message::ShowNames(_)
@@ -85,7 +86,35 @@ impl Photos {
             );
             return Task::none();
         }
+        if matches!(
+            message,
+            Message::Search(_)
+                | Message::CloseSearch
+                | Message::BeginEdit
+                | Message::Period(..)
+                | Message::ClearPeriod
+                | Message::Grouping(_)
+        ) {
+            self.ai.cancel();
+            self.ai.settings_hint = None;
+        }
         match message {
+            Message::Ai(action) => return self.start_ai(action),
+            Message::AiDone(generation, result) => return self.finish_ai(generation, result),
+            Message::AiCancel => self.ai.cancel(),
+            Message::AiOpenSettings => return self.open_ai_settings(),
+            Message::AiSettingsOpened(Ok(())) => {}
+            Message::AiSettingsOpened(Err(())) => self.notice(
+                "Could not open Settings. Open AI services from Settings to continue.",
+                true,
+            ),
+            Message::DescriptionSearch(enabled) => {
+                self.catalog.settings.description_search = enabled;
+                self.ai.cancel();
+                self.ai.matches = None;
+                self.ai.settings_hint = None;
+                return self.gallery_settings_changed();
+            }
             Message::FilesDropped(album, folder, drop) => {
                 return self.files_dropped(album, folder, drop);
             }
@@ -591,6 +620,7 @@ impl Photos {
                 return self.schedule_thumbnails();
             }
             Message::Navigate(destination) => {
+                self.ai.matches = None;
                 self.cloud.retire();
                 self.cloud.open = false;
                 self.cloud.playback_service = false;
@@ -608,6 +638,7 @@ impl Photos {
             }
             Message::Search(query) => {
                 self.query = query;
+                self.ai.matches = None;
                 self.refresh_projection();
                 return Task::batch([self.reset_gallery_scroll(), self.schedule_thumbnails()]);
             }
@@ -656,12 +687,14 @@ impl Photos {
                 ]);
             }
             Message::Period(start, end, label) => {
+                self.ai.matches = None;
                 self.selection.leave_selection_mode();
                 self.period_filter = Some((start, end, label));
                 self.refresh_projection();
                 return Task::batch([self.reset_gallery_scroll(), self.schedule_thumbnails()]);
             }
             Message::ClearPeriod => {
+                self.ai.matches = None;
                 self.selection.leave_selection_mode();
                 self.period_filter = None;
                 self.refresh_projection();
@@ -1687,7 +1720,7 @@ impl Photos {
                     .to_string_lossy()
                     .into_owned()
             }),
-            Dialog::Export | Dialog::CleanMetadata => {
+            Dialog::Export | Dialog::CleanMetadata | Dialog::Cutout => {
                 self.selected_photo().map_or_else(String::new, |p| {
                     self.paths
                         .storage
@@ -1695,10 +1728,10 @@ impl Photos {
                         .join(format!(
                             "{}-{}.png",
                             p.path.file_stem().unwrap_or_default().to_string_lossy(),
-                            if matches!(dialog, Dialog::CleanMetadata) {
-                                "clean"
-                            } else {
-                                "edited"
+                            match dialog {
+                                Dialog::CleanMetadata => "clean",
+                                Dialog::Cutout => "cutout",
+                                _ => "edited",
                             }
                         ))
                         .to_string_lossy()
@@ -1761,6 +1794,7 @@ impl Photos {
             self.close_requested = true;
             return self.cloud_event(super::cloud::Event::Cancel);
         }
+        self.ai.cancel();
         self.cloud.sync.cancel();
         self.cloud.retire();
         self.cancel_chooser();
@@ -1822,6 +1856,7 @@ impl Photos {
                 "Choose where imported photos are saved",
             ),
             PickPurpose::VideoExport => (PortalOperation::SaveFile, "Save a video copy"),
+            PickPurpose::Cutout => (PortalOperation::SaveFile, "Save transparent PNG"),
             PickPurpose::RemoteCopy => (PortalOperation::SaveFile, "Save an original copy"),
             PickPurpose::Export | PickPurpose::Clean => {
                 (PortalOperation::SaveFile, "Save a photo copy")
@@ -1834,6 +1869,7 @@ impl Photos {
                 | PickPurpose::Clean
                 | PickPurpose::VideoExport
                 | PickPurpose::RemoteCopy
+                | PickPurpose::Cutout
         ) {
             let suggested = PathBuf::from(&self.dialog_text);
             options = options.current_name(
@@ -1870,7 +1906,8 @@ impl Photos {
             PickPurpose::Export
             | PickPurpose::Clean
             | PickPurpose::VideoExport
-            | PickPurpose::RemoteCopy => path.parent().map(PathBuf::from),
+            | PickPurpose::RemoteCopy
+            | PickPurpose::Cutout => path.parent().map(PathBuf::from),
             PickPurpose::Source => None,
         };
         if let Some(problem) = written.and_then(|folder| self.unsaved_location(&folder)) {
@@ -1880,6 +1917,10 @@ impl Photos {
         match purpose {
             PickPurpose::RemoteCopy => self.cloud_event(super::cloud::Event::SaveCopy(path)),
             PickPurpose::VideoExport => self.export_video(path),
+            PickPurpose::Cutout => Task::batch([
+                self.dismiss_dialog(),
+                self.start_ai(super::ai::Action::Save(path.with_extension("png"))),
+            ]),
             PickPurpose::ImportDestination => {
                 self.catalog.settings.import_destination = Some(path);
                 self.changed()

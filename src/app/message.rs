@@ -15,6 +15,12 @@ use crate::services::{LoadedPhoto, import::ImportReport};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
+    Ai(super::ai::Action),
+    AiDone(u64, Result<super::ai::Output, super::ai::Failure>),
+    AiCancel,
+    AiOpenSettings,
+    AiSettingsOpened(Result<(), ()>),
+    DescriptionSearch(bool),
     Cloud(super::cloud::Event),
     InstanceWake,
     OpenExternal(PathBuf),

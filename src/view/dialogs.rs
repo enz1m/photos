@@ -48,6 +48,10 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             text("photos-export-a-copy"),
             text("photos-save-your-edits-as-a-new-image"),
         ),
+        Dialog::Cutout => (
+            "Remove background".into(),
+            "Save the subject as a transparent PNG.".into(),
+        ),
         Dialog::CleanMetadata => (
             text("photos-create-a-clean-copy"),
             text("photos-remove-exif-gps-camera-and-text-metadata-by-r"),
@@ -153,10 +157,11 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                 .size(ButtonSize::Sm),
             );
         }
-        Dialog::Import | Dialog::Export | Dialog::CleanMetadata => {
+        Dialog::Import | Dialog::Export | Dialog::CleanMetadata | Dialog::Cutout => {
             let purpose = match dialog {
                 Dialog::Import => PickPurpose::Import,
                 Dialog::CleanMetadata => PickPurpose::Clean,
+                Dialog::Cutout => PickPurpose::Cutout,
                 _ => PickPurpose::Export,
             };
             if matches!(dialog, Dialog::Export) {
@@ -261,7 +266,7 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                 }
             }
             content = content.push(path_field(app));
-            if purpose == PickPurpose::Import {
+            if matches!(purpose, PickPurpose::Import | PickPurpose::Cutout) {
                 content = content.push(
                     enz_button(text("photos-browse"), Message::Pick(purpose))
                         .id(iced::advanced::widget::Id::new("photos-dialog-browse"))
@@ -304,6 +309,10 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             Message::FolderChosen(PickPurpose::Source, PathBuf::from(&app.dialog_text)),
         )),
         Dialog::Export => Some(("Export copy", Message::Pick(PickPurpose::Export))),
+        Dialog::Cutout => Some((
+            "Save PNG",
+            Message::FolderChosen(PickPurpose::Cutout, PathBuf::from(&app.dialog_text)),
+        )),
         Dialog::CleanMetadata => Some(("Save clean copy", Message::Pick(PickPurpose::Clean))),
         Dialog::DeleteAlbum(id) => Some(("Remove album", Message::DeleteAlbum(*id))),
         Dialog::Help | Dialog::AddToAlbum | Dialog::Settings | Dialog::VideoEdit => None,

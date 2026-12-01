@@ -29,6 +29,32 @@ impl Photos {
         self.library.folder_counts.get(path).copied().unwrap_or(0)
     }
 
+    pub(super) fn photo_in_scope(&self, photo: &photos_library::catalog::Photo) -> bool {
+        if self.catalog.hidden.contains(&photo.id) || self.folder.transient.contains(&photo.id) {
+            return false;
+        }
+        let destination_matches = match &self.destination {
+            Destination::Library | Destination::Albums => true,
+            Destination::Favorites => self.catalog.favorites.contains(&photo.id),
+            Destination::Imports => self.catalog.imported.contains(&photo.id),
+            Destination::Album(id) => self
+                .catalog
+                .albums
+                .iter()
+                .find(|album| album.id == *id)
+                .is_some_and(|album| album.photos.contains(&photo.id)),
+            Destination::Source(path) => photo.path.starts_with(if path == &self.paths.photos {
+                self.canonical_home.as_ref().unwrap_or(path)
+            } else {
+                path
+            }),
+        };
+        destination_matches
+            && self.period_filter.as_ref().is_none_or(|(start, end, _)| {
+                photo.captured_at >= *start && photo.captured_at < *end
+            })
+    }
+
     pub(crate) fn refresh_projection(&mut self) {
         self.gallery_generation = self.gallery_generation.wrapping_add(1);
         self.context.close();
@@ -41,45 +67,37 @@ impl Photos {
             .iter()
             .enumerate()
             .filter_map(|(index, photo)| {
-                if self.catalog.hidden.contains(&photo.id)
-                    || self.folder.transient.contains(&photo.id)
-                {
+                if !self.photo_in_scope(photo) {
                     return None;
                 }
-                let matches = match &self.destination {
-                    Destination::Library | Destination::Albums => true,
-                    Destination::Favorites => self.catalog.favorites.contains(&photo.id),
-                    Destination::Imports => self.catalog.imported.contains(&photo.id),
-                    Destination::Album(id) => self
-                        .catalog
-                        .albums
-                        .iter()
-                        .find(|album| album.id == *id)
-                        .is_some_and(|album| album.photos.contains(&photo.id)),
-                    Destination::Source(path) => {
-                        photo.path.starts_with(if path == &self.paths.photos {
-                            self.canonical_home.as_ref().unwrap_or(path)
-                        } else {
-                            path
+                let text_matches = if let Some(matches) = &self.ai.matches {
+                    matches.contains_key(&photo.id) && self.catalog.labels_for(photo).is_some()
+                } else {
+                    query.is_empty()
+                        || photo.name.to_lowercase().contains(&query)
+                        || photo.path.to_string_lossy().to_lowercase().contains(&query)
+                        || photo
+                            .camera
+                            .as_ref()
+                            .is_some_and(|camera| camera.to_lowercase().contains(&query))
+                        || self.catalog.labels_for(photo).is_some_and(|labels| {
+                            labels
+                                .iter()
+                                .any(|label| label.to_lowercase().contains(&query))
                         })
-                    }
                 };
-                let text_matches = query.is_empty()
-                    || photo.name.to_lowercase().contains(&query)
-                    || photo.path.to_string_lossy().to_lowercase().contains(&query)
-                    || photo
-                        .camera
-                        .as_ref()
-                        .is_some_and(|camera| camera.to_lowercase().contains(&query));
-                let date_matches = self.period_filter.as_ref().is_none_or(|(start, end, _)| {
-                    photo.captured_at >= *start && photo.captured_at < *end
-                });
-                (matches && text_matches && date_matches).then_some(index)
+                text_matches.then_some(index)
             })
             .collect();
         self.library.visible.sort_by(|a, b| {
             let a = &self.library.photos[*a];
             let b = &self.library.photos[*b];
+            if let Some(matches) = &self.ai.matches {
+                let score_order = matches[&b.id].total_cmp(&matches[&a.id]);
+                if !score_order.is_eq() {
+                    return score_order;
+                }
+            }
             let order = a.captured_at.cmp(&b.captured_at);
             if self.catalog.settings.oldest_first {
                 order
@@ -614,6 +632,8 @@ impl Photos {
 
     pub(crate) fn retire_viewer(&mut self) {
         self.search_open = false;
+        self.ai.cancel();
+        self.ai.settings_hint = None;
         self.cancel_chooser();
         self.after_load = None;
         if let Some(viewer) = self.viewer.take() {

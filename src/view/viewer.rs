@@ -451,6 +451,41 @@ fn info(app: &Photos, compact: bool) -> Element<'_, Message> {
                     .tone(TextTone::Muted),
             );
     }
+    if app.photo_ai_available() {
+        use crate::app::ai::Action;
+        if let Some(labels) = app
+            .selected_photo()
+            .and_then(|photo| app.catalog.labels_for(photo))
+        {
+            content = content.push(
+                enz_text(if labels.is_empty() {
+                    "No objects detected".into()
+                } else {
+                    format!("Object labels · {}", labels.join(", "))
+                })
+                .size(TextSize::Footnote),
+            );
+        }
+        if app.ai.running() {
+            content = content
+                .push(enz_button("Cancel AI request", Message::AiCancel).kind(ButtonKind::Quiet));
+        } else {
+            for (label, action) in [
+                ("Detect objects", Action::Detect),
+                ("Remove background…", Action::RemoveBackground),
+                ("Copy subject", Action::Copy),
+            ] {
+                content = content.push(
+                    enz_button(label, Message::Ai(action))
+                        .kind(ButtonKind::Quiet)
+                        .size(ButtonSize::Sm),
+                );
+            }
+        }
+        if let Some(hint) = app.ai.settings_hint {
+            content = content.push(super::ai_settings_hint(hint));
+        }
+    }
     if let Some(photo) = app
         .selected_photo()
         .filter(|photo| crate::services::formats::rendered_copy(&photo.path))

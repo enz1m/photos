@@ -1,3 +1,4 @@
+pub(crate) mod ai;
 mod chooser;
 pub(crate) mod cloud;
 pub(crate) mod cloud_sync;
@@ -131,6 +132,7 @@ impl Photos {
             grouping: Grouping::All,
             period_filter: None,
             query: String::new(),
+            ai: ai::State::default(),
             search_open: false,
             viewport_width: std::cell::Cell::new(iced::window::Settings::default().size.width),
             window_height: std::cell::Cell::new(iced::window::Settings::default().size.height),

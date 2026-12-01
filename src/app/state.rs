@@ -104,6 +104,7 @@ pub(crate) enum Dialog {
     Sources,
     Export,
     CleanMetadata,
+    Cutout,
     DeleteAlbum(u64),
     RenameAlbum(u64),
     CloseEdits,
@@ -119,6 +120,7 @@ pub(crate) enum PickPurpose {
     Source,
     Export,
     Clean,
+    Cutout,
     VideoExport,
     RemoteCopy,
 }
@@ -311,6 +313,7 @@ pub(crate) struct Photos {
     pub grouping: Grouping,
     pub period_filter: Option<(i64, i64, String)>,
     pub query: String,
+    pub ai: super::ai::State,
     pub search_open: bool,
     /// Window height, beside `viewport_width`: settings choose a bottom sheet in a small window.
     pub window_height: Cell<f32>,

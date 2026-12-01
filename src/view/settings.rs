@@ -99,6 +99,9 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .accessory_width(32.0).label_min_width(100.0).id(iced::widget::Id::new("photos-cache-usage"));
         let general = column![
             section("Library", "Date separators group photo rows. Sorting changes their chronological order.", column![sections, sorting].into()),
+            section("Local AI", "Search by description compares your query with previously detected object labels on this device.",
+                enz_preferences_row("Search by description").switch(prefs.description_search, Message::DescriptionSearch)
+                    .id(iced::widget::Id::new("photos-setting-description-search")).into()),
             section("Previews", "Local thumbnail previews are saved on disk between launches. Clearing this cache never removes photos. Recent remote thumbnails are kept separately in memory.", column![cache, usage].into()),
             section("Display", "Full thumbnails fit the whole photo inside each tile. The information panel setting is remembered when reopening Photos.", column![
                 enz_preferences_row("Show full thumbnails").switch(prefs.contain_thumbnails, Message::ContainThumbnails).id(iced::widget::Id::new("photos-setting-contain")),

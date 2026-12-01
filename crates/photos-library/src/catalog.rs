@@ -76,6 +76,7 @@ pub struct PhotoSettings {
     pub thumbnail_cache_mb: u32,
     pub import_destination: Option<PathBuf>,
     pub import_layout: ImportLayout,
+    pub description_search: bool,
 }
 
 impl Default for PhotoSettings {
@@ -90,6 +91,7 @@ impl Default for PhotoSettings {
             thumbnail_cache_mb: 30,
             import_destination: None,
             import_layout: ImportLayout::Flat,
+            description_search: false,
         }
     }
 }
@@ -144,6 +146,13 @@ pub enum ServiceProvider {
     Immich,
 }
 
+/// Object labels for one revision of a photo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectLabels {
+    pub modified_ns: u128,
+    pub labels: Vec<String>,
+}
+
 /// Durable user choices, separate from disposable filesystem discovery.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -153,6 +162,7 @@ pub struct Catalog {
     pub settings: PhotoSettings,
     pub sources: Vec<PathBuf>,
     pub favorites: BTreeSet<PhotoId>,
+    pub object_labels: BTreeMap<PhotoId, ObjectLabels>,
     pub albums: Vec<Album>,
     pub edits: BTreeMap<PhotoId, EditRecipe>,
     pub imported: BTreeSet<PhotoId>,
@@ -175,6 +185,7 @@ impl Default for Catalog {
             settings: PhotoSettings::default(),
             sources: Vec::new(),
             favorites: BTreeSet::new(),
+            object_labels: BTreeMap::new(),
             albums: Vec::new(),
             edits: BTreeMap::new(),
             imported: BTreeSet::new(),
@@ -191,6 +202,15 @@ impl Default for Catalog {
 }
 
 impl Catalog {
+    /// Returns the object labels for the currently discovered revision.
+    #[must_use]
+    pub fn labels_for(&self, photo: &Photo) -> Option<&[String]> {
+        self.object_labels
+            .get(&photo.id)
+            .filter(|entry| entry.modified_ns == photo.modified_ns)
+            .map(|entry| entry.labels.as_slice())
+    }
+
     /// Adds a nonempty album name; duplicate names are permitted and identities are unique.
     ///
     /// # Errors

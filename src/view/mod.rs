@@ -20,6 +20,19 @@ use iced::Element;
 use crate::app::{Message, Photos};
 mod cloud;
 
+fn ai_settings_hint(hint: &str) -> iced::Element<'_, Message> {
+    use enzui_iced_widgets::button::{ButtonKind, ButtonSize, enz_button};
+    use enzui_iced_widgets::text::{TextSize, enz_text};
+    iced::widget::column![
+        enz_text(hint).size(TextSize::Footnote),
+        enz_button("Open AI Settings", Message::AiOpenSettings)
+            .kind(ButtonKind::Quiet)
+            .size(ButtonSize::Sm),
+    ]
+    .spacing(4)
+    .into()
+}
+
 pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     let shell = app
         .context
