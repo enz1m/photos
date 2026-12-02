@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.10" date="2026-12-02">
+      <description><p>Local AI controls and notices use the app's selected language.</p></description>
+    </release>
     <release version="0.1.9" date="2026-12-02">
       <description><p>Photos and thumbnails load more smoothly in large libraries.</p></description>
     </release>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10 — 2026-12-02
+
+- Local AI controls and notices use the app's selected language.
+
 ## 0.1.9 — 2026-12-02
 
 - Photos and thumbnails load more smoothly in large libraries.
