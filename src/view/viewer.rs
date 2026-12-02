@@ -459,24 +459,25 @@ fn info(app: &Photos, compact: bool) -> Element<'_, Message> {
         {
             content = content.push(
                 enz_text(if labels.is_empty() {
-                    "No objects detected".into()
+                    text("photos-ai-no-objects")
                 } else {
-                    format!("Object labels · {}", labels.join(", "))
+                    enzui_iced_core::localized!("photos-ai-objects", "labels" => labels.join(", "))
                 })
                 .size(TextSize::Footnote),
             );
         }
         if app.ai.running() {
-            content = content
-                .push(enz_button("Cancel AI request", Message::AiCancel).kind(ButtonKind::Quiet));
+            content = content.push(
+                enz_button(text("photos-ai-cancel"), Message::AiCancel).kind(ButtonKind::Quiet),
+            );
         } else {
             for (label, action) in [
-                ("Detect objects", Action::Detect),
-                ("Remove background…", Action::RemoveBackground),
-                ("Copy subject", Action::Copy),
+                ("photos-ai-detect", Action::Detect),
+                ("photos-ai-remove-background", Action::RemoveBackground),
+                ("photos-ai-copy-subject", Action::Copy),
             ] {
                 content = content.push(
-                    enz_button(label, Message::Ai(action))
+                    enz_button(text(label), Message::Ai(action))
                         .kind(ButtonKind::Quiet)
                         .size(ButtonSize::Sm),
                 );

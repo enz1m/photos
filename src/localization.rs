@@ -26,3 +26,18 @@ pub(crate) fn catalog() -> Localizer {
         "en-US".parse().expect("valid locale"),
     )
 }
+
+#[cfg(test)]
+#[test]
+fn local_ai_messages_resolve_in_the_active_locale() {
+    let localizer = catalog();
+    localizer.select(vec!["de".parse().expect("locale")]);
+    localizer.scope(|| {
+        use enzui_iced_core::localization::text;
+        assert_eq!(text("photos-ai-search"), "Nach Beschreibung suchen");
+        assert_eq!(text("photos-ai-copy-subject"), "Motiv kopieren");
+        assert_eq!(text("photos-ai-save-png"), "PNG speichern");
+        let labels = enzui_iced_core::localized!("photos-ai-objects", "labels" => "Katze");
+        assert!(labels.contains("Katze"));
+    });
+}

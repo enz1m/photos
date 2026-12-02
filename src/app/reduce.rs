@@ -105,7 +105,7 @@ impl Photos {
             Message::AiOpenSettings => return self.open_ai_settings(),
             Message::AiSettingsOpened(Ok(())) => {}
             Message::AiSettingsOpened(Err(())) => self.notice(
-                "Could not open Settings. Open AI services from Settings to continue.",
+                enzui_iced_core::localization::text("photos-ai-open-settings-failed"),
                 true,
             ),
             Message::DescriptionSearch(enabled) => {
@@ -1845,21 +1845,27 @@ impl Photos {
         if self.chooser.is_pending() || self.chooser_request.is_some() {
             return Task::none();
         }
-        let (operation, title) = match purpose {
+        let (operation, title): (_, String) = match purpose {
             PickPurpose::Import => (
                 PortalOperation::OpenDirectory,
-                "Import photos and videos from a folder",
+                "Import photos and videos from a folder".into(),
             ),
-            PickPurpose::Source => (PortalOperation::OpenDirectory, "Add a photo source folder"),
+            PickPurpose::Source => (
+                PortalOperation::OpenDirectory,
+                "Add a photo source folder".into(),
+            ),
             PickPurpose::ImportDestination => (
                 PortalOperation::OpenDirectory,
-                "Choose where imported photos are saved",
+                "Choose where imported photos are saved".into(),
             ),
-            PickPurpose::VideoExport => (PortalOperation::SaveFile, "Save a video copy"),
-            PickPurpose::Cutout => (PortalOperation::SaveFile, "Save transparent PNG"),
-            PickPurpose::RemoteCopy => (PortalOperation::SaveFile, "Save an original copy"),
+            PickPurpose::VideoExport => (PortalOperation::SaveFile, "Save a video copy".into()),
+            PickPurpose::Cutout => (
+                PortalOperation::SaveFile,
+                enzui_iced_core::localization::text("photos-ai-choose-png"),
+            ),
+            PickPurpose::RemoteCopy => (PortalOperation::SaveFile, "Save an original copy".into()),
             PickPurpose::Export | PickPurpose::Clean => {
-                (PortalOperation::SaveFile, "Save a photo copy")
+                (PortalOperation::SaveFile, "Save a photo copy".into())
             }
         };
         let mut options = ChooserOptions::new().title(title);

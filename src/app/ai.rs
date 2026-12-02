@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use enzui_ai::{Client, Error, Image, Options, PixelFormat};
+use enzui_iced_core::localization::text;
 use enzui_iced_core::portal::cancel::PortalCancel;
 use enzui_iced_core::portal::parent::ParentHandle;
 use enzui_iced_core::user_file::{self, SavePolicy};
@@ -34,6 +35,9 @@ pub(crate) enum Output {
 #[derive(Debug, Clone)]
 pub(crate) enum Failure {
     Settings(&'static str),
+    Message(&'static str),
+    Busy(Duration),
+    Service(String),
     Status(String),
     Cancelled,
 }
@@ -41,20 +45,13 @@ pub(crate) enum Failure {
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         match error {
-            Error::NotInstalled { .. } => {
-                Self::Settings("The AI model for this action is not installed.")
-            }
-            Error::Disabled => Self::Settings("This local AI service is turned off."),
-            Error::Unavailable => Self::Settings("Local AI is unavailable."),
-            Error::Busy { retry_after } => {
-                let seconds = retry_after.as_secs_f64().ceil().max(1.0);
-                Self::Status(format!(
-                    "Local AI is busy. Try again in {seconds:.0} seconds."
-                ))
-            }
-            Error::Denied => Self::Status("Access to local AI was declined.".into()),
+            Error::NotInstalled { .. } => Self::Settings("photos-ai-model-missing"),
+            Error::Disabled => Self::Settings("photos-ai-disabled"),
+            Error::Unavailable => Self::Settings("photos-ai-unavailable"),
+            Error::Busy { retry_after } => Self::Busy(retry_after),
+            Error::Denied => Self::Message("photos-ai-denied"),
             Error::Cancelled => Self::Cancelled,
-            error => Self::Status(format!("Local AI could not finish: {error}")),
+            error => Self::Service(error.to_string()),
         }
     }
 }
@@ -162,10 +159,7 @@ impl Photos {
                     }
                 }
                 if documents.is_empty() {
-                    self.notice(
-                        "Detect objects on a photo before searching by description.",
-                        false,
-                    );
+                    self.notice(text("photos-ai-detect-first"), false);
                     return Task::none();
                 }
                 Job::Search {
@@ -280,7 +274,7 @@ impl Photos {
                     return self.changed();
                 }
             }
-            Ok(Output::Labels(..)) => self.notice("The photo catalog is unavailable.", true),
+            Ok(Output::Labels(..)) => self.notice(text("photos-ai-catalog-unavailable"), true),
             Ok(Output::Clipboard(image)) => {
                 let generation = self.load_generation;
                 return iced::clipboard::write(image).map(move |result| {
@@ -321,13 +315,31 @@ impl Photos {
                 self.ai.task = Some(handle.abort_on_drop());
                 return task;
             }
-            Ok(Output::Saved(path)) => self.notice(format!("Saved {}", path.display()), false),
+            Ok(Output::Saved(path)) => self.notice(
+                enzui_iced_core::localized!(
+                    "photos-ai-saved",
+                    "path" => path.to_string_lossy(),
+                ),
+                false,
+            ),
             Ok(Output::Matches(matches)) => {
                 self.ai.matches = Some(matches);
                 self.refresh_projection();
                 return Task::batch([self.reset_gallery_scroll(), self.schedule_thumbnails()]);
             }
             Err(Failure::Settings(hint)) => self.ai.settings_hint = Some(hint),
+            Err(Failure::Message(id)) => self.notice(text(id), true),
+            Err(Failure::Busy(retry_after)) => self.notice(
+                enzui_iced_core::localized!(
+                    "photos-ai-busy",
+                    "seconds" => retry_after.as_secs_f64().ceil().max(1.0) as u64,
+                ),
+                true,
+            ),
+            Err(Failure::Service(error)) => self.notice(
+                enzui_iced_core::localized!("photos-ai-failed", "error" => error),
+                true,
+            ),
             Err(Failure::Status(message)) => self.notice(message, true),
             Err(Failure::Cancelled) => {}
         }
@@ -338,9 +350,7 @@ impl Photos {
 fn parent_failed(generation: u64) -> Task<Message> {
     Task::done(Message::AiDone(
         generation,
-        Err(Failure::Status(
-            "Could not open the AI permission prompt for this window.".into(),
-        )),
+        Err(Failure::Message("photos-ai-prompt-failed")),
     ))
 }
 
@@ -414,9 +424,7 @@ fn run_job(
                         .result()
                         .await?;
                     if cutout.subject.width == 0 || cutout.subject.height == 0 {
-                        return Err(Failure::Status(
-                            "No subject was detected in this photo.".into(),
-                        ));
+                        return Err(Failure::Message("photos-ai-no-subject"));
                     }
                     workers
                         .submit(generation, move |_| {
@@ -429,9 +437,7 @@ fn run_job(
                                         image::ImageFormat::Png,
                                     )
                                     .map_err(|_| {
-                                        Failure::Status(
-                                            "The AI service returned an invalid PNG.".into(),
-                                        )
+                                        Failure::Message("photos-ai-invalid-png")
                                     })?
                                     .into_rgba8();
                                     Ok(Output::Clipboard(iced::clipboard::Image {
@@ -453,9 +459,7 @@ fn run_job(
                         .result()
                         .await?;
                     let Some(query_vector) = needle.vectors.first() else {
-                        return Err(Failure::Status(
-                            "The AI service returned no search vector.".into(),
-                        ));
+                        return Err(Failure::Message("photos-ai-missing-vector"));
                     };
                     let entries: Vec<_> = documents.iter().collect();
                     let mut ranked = Vec::new();
@@ -470,9 +474,7 @@ fn run_job(
                             || embedded.dimensions != needle.dimensions
                             || embedded.vectors.len() != chunk.len()
                         {
-                            return Err(Failure::Status(
-                                "The embedding model changed. Search again.".into(),
-                            ));
+                            return Err(Failure::Message("photos-ai-model-changed"));
                         }
                         for ((_, ids), vector) in chunk.iter().zip(&embedded.vectors) {
                             let score = vector

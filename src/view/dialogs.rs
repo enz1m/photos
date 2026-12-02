@@ -49,8 +49,8 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             text("photos-save-your-edits-as-a-new-image"),
         ),
         Dialog::Cutout => (
-            "Remove background".into(),
-            "Save the subject as a transparent PNG.".into(),
+            text("photos-ai-cutout"),
+            text("photos-ai-cutout-help"),
         ),
         Dialog::CleanMetadata => (
             text("photos-create-a-clean-copy"),
@@ -297,27 +297,27 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                 .size(TextSize::Footnote),
         );
     }
-    let confirm = match dialog {
-        Dialog::NewAlbum => Some(("Create album", Message::CreateAlbum)),
-        Dialog::RenameAlbum(id) => Some(("Rename album", Message::RenameAlbum(*id))),
+    let confirm: Option<(String, Message)> = match dialog {
+        Dialog::NewAlbum => Some(("Create album".into(), Message::CreateAlbum)),
+        Dialog::RenameAlbum(id) => Some(("Rename album".into(), Message::RenameAlbum(*id))),
         Dialog::Import => Some((
-            "Import photos",
+            "Import photos".into(),
             Message::FolderChosen(PickPurpose::Import, PathBuf::from(&app.dialog_text)),
         )),
         Dialog::Sources => Some((
-            "Add folder",
+            "Add folder".into(),
             Message::FolderChosen(PickPurpose::Source, PathBuf::from(&app.dialog_text)),
         )),
-        Dialog::Export => Some(("Export copy", Message::Pick(PickPurpose::Export))),
+        Dialog::Export => Some(("Export copy".into(), Message::Pick(PickPurpose::Export))),
         Dialog::Cutout => Some((
-            "Save PNG",
+            text("photos-ai-save-png"),
             Message::FolderChosen(PickPurpose::Cutout, PathBuf::from(&app.dialog_text)),
         )),
-        Dialog::CleanMetadata => Some(("Save clean copy", Message::Pick(PickPurpose::Clean))),
-        Dialog::DeleteAlbum(id) => Some(("Remove album", Message::DeleteAlbum(*id))),
+        Dialog::CleanMetadata => Some(("Save clean copy".into(), Message::Pick(PickPurpose::Clean))),
+        Dialog::DeleteAlbum(id) => Some(("Remove album".into(), Message::DeleteAlbum(*id))),
         Dialog::Help | Dialog::AddToAlbum | Dialog::Settings | Dialog::VideoEdit => None,
-        Dialog::CloseEdits => Some(("Save", Message::SaveAndClose)),
-        Dialog::LeaveEdits => Some(("Save", Message::SaveAndContinue)),
+        Dialog::CloseEdits => Some((text("photos-save"), Message::SaveAndClose)),
+        Dialog::LeaveEdits => Some((text("photos-save"), Message::SaveAndContinue)),
     };
     let mut buttons = row![
         Space::new().width(Length::Fill),
@@ -346,14 +346,7 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
     }
     if let Some((label, message)) = confirm {
         buttons = buttons.push(
-            enz_button(
-                if matches!(dialog, Dialog::CloseEdits | Dialog::LeaveEdits) {
-                    text("photos-save")
-                } else {
-                    label.into()
-                },
-                message,
-            )
+            enz_button(label, message)
             .kind(if matches!(dialog, Dialog::DeleteAlbum(_)) {
                 ButtonKind::Destructive
             } else {

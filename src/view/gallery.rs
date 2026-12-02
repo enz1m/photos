@@ -25,10 +25,10 @@ pub(crate) fn view(
         return gallery;
     }
     let control = if app.ai.running() {
-        enz_button("Cancel AI search", Message::AiCancel)
+        enz_button(text("photos-ai-cancel-search"), Message::AiCancel)
     } else {
         enz_button(
-            "Search by description",
+            text("photos-ai-search"),
             Message::Ai(crate::app::ai::Action::Search),
         )
     };
@@ -436,25 +436,25 @@ fn empty(app: &Photos) -> Element<'_, Message> {
     let (heading, body) = if !app.query.is_empty() {
         (
             "No matching photos",
-            "Try a different filename, folder, camera, or object label.",
+            text("photos-ai-no-search-results"),
         )
     } else {
         match app.destination {
             Destination::Favorites => (
                 "Your favorites, all together",
-                "Open a photo and choose the heart to keep it here.",
+                "Open a photo and choose the heart to keep it here.".into(),
             ),
             Destination::Album(_) => (
                 "This album is ready for photos",
-                "Open any photo and use Add to album to collect it here.",
+                "Open any photo and use Add to album to collect it here.".into(),
             ),
             Destination::Imports => (
                 "Bring your photos home",
-                "Import a folder to copy its photos into your home Photos folder.",
+                "Import a folder to copy its photos into your home Photos folder.".into(),
             ),
             _ => (
                 "A home for your photos",
-                "Photos reads your home Photos folder. Import pictures or add a folder to get started.",
+                "Photos reads your home Photos folder. Import pictures or add a folder to get started.".into(),
             ),
         }
     };

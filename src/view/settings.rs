@@ -13,7 +13,10 @@ use crate::app::{Message, Photos};
 pub(super) fn info(id: &str, title: &str, explanation: &str) -> Element<'static, Message> {
     enz_toolbar_icon("info", Message::Ignore)
         .id(iced::widget::Id::from(format!("photos-settings-info-{id}")))
-        .aria_label(format!("About {title}"))
+        .aria_label(enzui_iced_core::localized!(
+            "enzui-about-dialog-about",
+            "name" => title,
+        ))
         .tooltip(explanation.to_owned())
         .into_element()
 }
@@ -60,18 +63,19 @@ pub(super) fn choice<'a>(
         .into_element()
 }
 
-fn section<'a>(title: &str, explanation: &str, body: Element<'a, Message>) -> Element<'a, Message> {
+fn section<'a>(
+    title: &str,
+    id: &str,
+    explanation: &str,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
     enz_preferences_group(
         column![
-            container(heading(
-                title,
-                &title.to_lowercase().replace(' ', "-"),
-                explanation,
-                None
-            ))
-            .padding(iced::Padding::ZERO.left(
-                enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x
-            )),
+            container(heading(title, id, explanation, None)).padding(
+                iced::Padding::ZERO.left(
+                    enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x
+                )
+            ),
             body
         ]
         .spacing(4.0),
@@ -97,12 +101,12 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .control(enz_toolbar_icon("trash-2", Message::ClearThumbnailCache).aria_label(text("photos-clear-cache")).tooltip("Clear thumbnail cache").id(iced::widget::Id::new("photos-clear-thumbnail-cache")))
             .accessory_width(32.0).label_min_width(100.0).id(iced::widget::Id::new("photos-cache-usage"));
         let general = column![
-            section("Library", "Date separators group photo rows. Sorting changes their chronological order.", column![sections, sorting].into()),
-            section("Local AI", "Search by description compares your query with previously detected object labels on this device.",
-                enz_preferences_row("Search by description").switch(prefs.description_search, Message::DescriptionSearch)
+            section("Library", "library", "Date separators group photo rows. Sorting changes their chronological order.", column![sections, sorting].into()),
+            section(&text("photos-ai-title"), "local-ai", &text("photos-ai-search-help"),
+                enz_preferences_row(text("photos-ai-search")).switch(prefs.description_search, Message::DescriptionSearch)
                     .id(iced::widget::Id::new("photos-setting-description-search")).into()),
-            section("Previews", "Local thumbnail previews are saved on disk between launches. Clearing this cache never removes photos. Recent remote thumbnails are kept separately in memory.", column![cache, usage].into()),
-            section("Display", "Full thumbnails fit the whole photo inside each tile. The information panel setting is remembered when reopening Photos.", column![
+            section("Previews", "previews", "Local thumbnail previews are saved on disk between launches. Clearing this cache never removes photos. Recent remote thumbnails are kept separately in memory.", column![cache, usage].into()),
+            section("Display", "display", "Full thumbnails fit the whole photo inside each tile. The information panel setting is remembered when reopening Photos.", column![
                 enz_preferences_row("Show full thumbnails").switch(prefs.contain_thumbnails, Message::ContainThumbnails).id(iced::widget::Id::new("photos-setting-contain")),
                 enz_preferences_row("Show names on hover").switch(prefs.show_names, Message::ShowNames).id(iced::widget::Id::new("photos-setting-names")),
                 enz_preferences_row("Show photo information").switch(app.catalog.viewer_info, |_| Message::ToggleInfo).id(iced::widget::Id::new("photos-setting-info")),
@@ -122,7 +126,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         ]);
         let example = match prefs.import_layout { ImportLayout::Flat => "Photos / IMG_0001.jpg", ImportLayout::PerImport => "Photos / 2026-10-09 143000 Camera / IMG_0001.jpg", ImportLayout::YearMonth => "Photos / 2026 / 10 / IMG_0001.jpg" };
         let import_help = format!("Imports create new copies and never replace originals. Add destination folders from the library sidebar. Current destination: {}. Example layout: {example}. Year/month uses the capture date, falling back to the file date.", app.import_destination().display());
-        let import = section("Import copies", &import_help, column![destination, layout].into());
+        let import = section("Import copies", "import-copies", &import_help, column![destination, layout].into());
         let shortcuts = column![
             container(heading("Keyboard shortcuts", "shortcuts", "Click a shortcut to record a replacement. Escape cancels recording; Backspace restores its default. Reset all shortcuts restores every default.", None))
                 .padding(iced::Padding::ZERO.left(enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x)),
