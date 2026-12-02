@@ -1,9 +1,11 @@
 use std::rc::Rc;
 
 use enzui_iced_core::virtual_grid::TileGrid;
-use enzui_iced_core::virtual_sequence::{ItemProvider, KeyedProvider, SequenceKey};
+use enzui_iced_core::virtual_sequence::{
+    ItemProvider, KeyedProvider, SequenceKey, VariableHeightModel,
+};
 use enzui_iced_widgets::text::{TextSize, enz_text};
-use enzui_iced_widgets::virtual_list::enz_virtual_list_variable;
+use enzui_iced_widgets::virtual_list::enz_virtual_list_with_geometry;
 use iced::widget::{Row, Space, container, image, responsive};
 use iced::{Element, Length};
 use photos_library::catalog::GallerySections;
@@ -30,16 +32,67 @@ struct RowItem {
 
 struct Rows<'a, P> {
     source: &'a P,
-    plan: Vec<RowKind>,
+    layout: Rc<GalleryLayout>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct LayoutKey {
+    length: usize,
+    columns: usize,
+    sections: GallerySections,
+    pitch: f32,
+}
+
+pub(crate) struct GalleryLayout {
+    key: LayoutKey,
+    rows: Vec<RowKind>,
+    heights: Rc<VariableHeightModel>,
+    pub(crate) tile_rows: Vec<(f32, usize, usize)>,
+}
+
+impl GalleryLayout {
+    fn new(app: &Photos, key: LayoutKey) -> Self {
+        let rows = plan(app, key.length, key.columns, key.sections);
+        let mut y = 0.0;
+        let mut tile_rows = Vec::new();
+        let heights = VariableHeightModel::new(rows.iter().map(|kind| {
+            let height = match kind {
+                RowKind::Inset => TOP_INSET,
+                RowKind::Heading(_) => HEADER_HEIGHT,
+                RowKind::Tiles { start, count } => {
+                    tile_rows.push((y, *start, *count));
+                    key.pitch
+                }
+            };
+            y += height;
+            height
+        }));
+        Self {
+            key,
+            rows,
+            heights: Rc::new(heights),
+            tile_rows,
+        }
+    }
+
+    fn for_grid(app: &Photos, key: LayoutKey) -> Rc<Self> {
+        let mut cached = app.library.gallery_layout.borrow_mut();
+        if let Some(layout) = cached.as_ref().filter(|layout| layout.key == key) {
+            return Rc::clone(layout);
+        }
+        let layout = Rc::new(Self::new(app, key));
+        *cached = Some(Rc::clone(&layout));
+        layout
+    }
 }
 
 impl<P: KeyedProvider<Tile>> ItemProvider<RowItem> for Rows<'_, P> {
     fn len(&self) -> u64 {
-        self.plan.len() as u64
+        self.layout.rows.len() as u64
     }
 
     fn item(&self, index: u64) -> Option<RowItem> {
-        let kind = self.plan.get(index as usize)?.clone();
+        let kind = self.layout.rows.get(index as usize)?.clone();
         let tiles = if let RowKind::Tiles { start, count } = &kind {
             (*start..*start + *count)
                 .filter_map(|index| {
@@ -57,7 +110,7 @@ impl<P: KeyedProvider<Tile>> ItemProvider<RowItem> for Rows<'_, P> {
 
 impl<P: KeyedProvider<Tile>> KeyedProvider<RowItem> for Rows<'_, P> {
     fn key(&self, index: u64) -> Option<SequenceKey> {
-        match self.plan.get(index as usize)? {
+        match self.layout.rows.get(index as usize)? {
             RowKind::Inset => Some(SequenceKey::new("gallery-top-inset")),
             RowKind::Heading(label) => Some(SequenceKey::new(format!("gallery-date-{label}"))),
             RowKind::Tiles { start, .. } => self.source.key(*start as u64),
@@ -85,12 +138,7 @@ fn section_label(timestamp: i64, sections: GallerySections) -> String {
     )
 }
 
-fn plan(app: &Photos, length: usize, columns: usize) -> Vec<RowKind> {
-    let sections = if app.grouping == Grouping::All && app.destination != Destination::Albums {
-        app.catalog.settings.sections
-    } else {
-        GallerySections::None
-    };
+fn plan(app: &Photos, length: usize, columns: usize, sections: GallerySections) -> Vec<RowKind> {
     let mut rows = vec![RowKind::Inset];
     let mut start = 0;
     while start < length {
@@ -145,29 +193,25 @@ where
     responsive(move |size| {
         let geometry = grid.stretch_for_width((size.width - scrollbar.hit_width).max(1.0));
         app.library.geometry.set(geometry);
-        let plan = plan(app, source.len() as usize, geometry.columns.max(1));
         let pitch = geometry.tile_height + geometry.gap_y;
-        let mut y = 0.0;
-        let mut tile_rows = Vec::new();
-        let heights: Vec<_> = plan
-            .iter()
-            .map(|kind| {
-                let height = match kind {
-                    RowKind::Inset => TOP_INSET,
-                    RowKind::Heading(_) => HEADER_HEIGHT,
-                    RowKind::Tiles { start, count } => {
-                        tile_rows.push((y, *start, *count));
-                        pitch
-                    }
-                };
-                y += height;
-                height
-            })
-            .collect();
-        *app.library.tile_rows.borrow_mut() = tile_rows;
-        let source = Rc::new(Rows { source, plan });
+        let sections = if app.grouping == Grouping::All && app.destination != Destination::Albums {
+            app.catalog.settings.sections
+        } else {
+            GallerySections::None
+        };
+        let layout = GalleryLayout::for_grid(
+            app,
+            LayoutKey {
+                length: source.len() as usize,
+                columns: geometry.columns.max(1),
+                sections,
+                pitch,
+            },
+        );
+        let heights = Rc::clone(&layout.heights);
+        let source = Rc::new(Rows { source, layout });
         let build = Rc::clone(&build);
-        enz_virtual_list_variable(source, heights, move |_, item| match &item.kind {
+        enz_virtual_list_with_geometry(source, heights, move |_, item| match &item.kind {
             RowKind::Inset => Space::new().height(TOP_INSET).into(),
             RowKind::Heading(label) => container(
                 enz_text(label)

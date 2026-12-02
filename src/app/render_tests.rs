@@ -136,3 +136,41 @@ fn gallery_marquee_starts_on_empty_space_and_preserves_tile_gestures() {
         }
     }
 }
+
+#[test]
+fn gallery_reuses_geometry_then_rebuilds_after_resize_and_projection_change() {
+    use std::rc::Rc;
+
+    fn layout(app: &Photos, width: f32) -> Rc<crate::view::gallery_scroll::GalleryLayout> {
+        drop(simulator(app, width, 720.0));
+        app.library
+            .gallery_layout
+            .borrow()
+            .clone()
+            .expect("gallery layout")
+    }
+
+    let (mut app, _sandbox) = super::tests::loaded();
+    app.catalog.settings.sections = photos_library::catalog::GallerySections::Month;
+
+    let first = layout(&app, 1200.0);
+    assert!(Rc::ptr_eq(&first, &layout(&app, 1200.0)));
+    let wide_column_count = app.library.geometry.get().columns;
+    let narrow = layout(&app, 450.0);
+    assert!(app.library.geometry.get().columns < wide_column_count);
+    assert!(!Rc::ptr_eq(&first, &narrow));
+
+    app.catalog.settings.oldest_first = !app.catalog.settings.oldest_first;
+    app.refresh_projection();
+    let reversed = layout(&app, 450.0);
+    assert!(!Rc::ptr_eq(&narrow, &reversed));
+    assert_eq!(narrow.tile_rows, reversed.tile_rows);
+
+    let matching = &app.library.photos[app.library.visible[0]];
+    app.query = matching.name.clone();
+    app.refresh_projection();
+    assert!(app.library.gallery_layout.borrow().is_none());
+    let filtered = layout(&app, 450.0);
+    assert_eq!(filtered.tile_rows.iter().map(|row| row.2).sum::<usize>(), 1);
+    assert!(!Rc::ptr_eq(&reversed, &filtered));
+}

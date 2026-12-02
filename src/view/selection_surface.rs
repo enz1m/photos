@@ -117,10 +117,11 @@ impl Widget<Message, iced::Theme, iced::Renderer> for SelectionSurface<'_> {
                     ))
                 {
                     let geometry = self.app.library.geometry.get();
-                    let rows = self.app.library.tile_rows.borrow();
+                    let gallery = self.app.library.gallery_layout.borrow();
                     let order = self.app.library.click_model.order();
-                    let covered: Vec<_> = rows
+                    let covered: Vec<_> = gallery
                         .iter()
+                        .flat_map(|layout| &layout.tile_rows)
                         .flat_map(|(y, start, count)| {
                             (*start..*start + *count).filter_map(move |index| {
                                 order

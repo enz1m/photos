@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use enzui_iced_core::blocking_task::{BlockingTaskCancellation, BlockingTaskOwner};
@@ -217,7 +218,7 @@ pub(crate) struct Library {
     pub inflight: HashSet<String>,
     pub failed: HashSet<String>,
     pub geometry: Cell<ResolvedTileGrid>,
-    pub tile_rows: RefCell<Vec<(f32, usize, usize)>>,
+    pub gallery_layout: RefCell<Option<Rc<crate::view::gallery_scroll::GalleryLayout>>>,
     pub scroll: ScrollTranslation,
     pub scroll_top: f32,
     pub viewport_height: f32,
@@ -237,7 +238,7 @@ impl Default for Library {
             inflight: HashSet::new(),
             failed: HashSet::new(),
             geometry: Cell::new(ResolvedTileGrid::default()),
-            tile_rows: RefCell::new(Vec::new()),
+            gallery_layout: RefCell::default(),
             scroll: ScrollTranslation::default(),
             scroll_top: 0.0,
             viewport_height: 800.0,

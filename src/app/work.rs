@@ -58,7 +58,7 @@ impl Photos {
     pub(crate) fn refresh_projection(&mut self) {
         self.gallery_generation = self.gallery_generation.wrapping_add(1);
         self.context.close();
-        self.library.tile_rows.borrow_mut().clear();
+        *self.library.gallery_layout.get_mut() = None;
         self.library.recipes.clone_from(&self.catalog.edits);
         let query = self.query.trim().to_lowercase();
         self.library.visible = self
@@ -234,7 +234,10 @@ impl Photos {
                 .filter_map(|album| album.cover)
                 .collect()
         } else if self.grouping == super::Grouping::All || self.period_filter.is_some() {
-            let rows = self.library.tile_rows.borrow();
+            let layout = self.library.gallery_layout.borrow();
+            let rows = layout
+                .as_ref()
+                .map_or(&[][..], |layout| layout.tile_rows.as_slice());
             if rows.is_empty() {
                 self.library
                     .visible
