@@ -43,14 +43,12 @@ pub fn read_bounded(path: &Path) -> Result<Vec<u8>, RasterError> {
     Ok(bytes)
 }
 
-pub(crate) fn read_prefix(path: &Path, limit: u64) -> Result<Vec<u8>, RasterError> {
+pub(crate) fn open_still(path: &Path) -> Result<File, RasterError> {
     let file = open_regular(path)?;
     if file.metadata()?.len() > MAX_ENCODED_BYTES {
         return Err(RasterError::TooLarge);
     }
-    let mut bytes = Vec::new();
-    file.take(limit).read_to_end(&mut bytes)?;
-    Ok(bytes)
+    Ok(file)
 }
 
 /// Opens a regular media file without following a final symlink or buffering its contents.

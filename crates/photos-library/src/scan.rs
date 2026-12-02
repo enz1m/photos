@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fs;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -291,6 +292,51 @@ pub fn inspect_file(path: &Path) -> Result<Photo, Box<dyn std::error::Error>> {
     photo(&path, &metadata)
 }
 
+const DISCOVERY_PREFIX: u64 = 4 * 1024 * 1024;
+const JPEG_HEADER_PROBE: u64 = 64 * 1024;
+
+fn still_dimensions(prefix: &[u8], extension: &str) -> image::ImageResult<(u32, u32)> {
+    if prefix.get(4..8) == Some(b"ftyp") || matches!(extension, "jxl" | "psd" | "psb" | "tga") {
+        Ok((0, 0))
+    } else {
+        image::ImageReader::new(Cursor::new(prefix))
+            .with_guessed_format()?
+            .into_dimensions()
+    }
+}
+
+fn still_properties(
+    path: &Path,
+    extension: &str,
+) -> Result<((u32, u32), metadata::Metadata), Box<dyn std::error::Error>> {
+    let file = crate::raster::open_still(path)?;
+    let mut prefix = Vec::new();
+    let mut reader = file.take(DISCOVERY_PREFIX);
+    if matches!(extension, "jpg" | "jpeg" | "jpe") {
+        (&mut reader)
+            .take(JPEG_HEADER_PROBE)
+            .read_to_end(&mut prefix)?;
+        if prefix.len() == JPEG_HEADER_PROBE as usize
+            && image::guess_format(&prefix).ok() == Some(image::ImageFormat::Jpeg)
+        {
+            let exif = metadata::inspect(&prefix);
+            // EXIF or a frame header past the probe falls back to the full prefix.
+            if exif.has_exif
+                && let Ok(dimensions) = still_dimensions(&prefix, extension)
+            {
+                return Ok((dimensions, exif));
+            }
+        }
+    }
+    reader.read_to_end(&mut prefix)?;
+    let dimensions = if is_camera_raw(path) {
+        (0, 0)
+    } else {
+        still_dimensions(&prefix, extension)?
+    };
+    Ok((dimensions, metadata::inspect(&prefix)))
+}
+
 fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::Error>> {
     if meta.len()
         > if is_video_path(path) {
@@ -301,28 +347,16 @@ fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::
     {
         return Err("photo is too large".into());
     }
-    let prefix = if is_video_path(path) {
-        Vec::new()
-    } else {
-        crate::raster::read_prefix(path, 4 * 1024 * 1024)?
-    };
     let extension = path
         .extension()
-        .and_then(|s| s.to_str())
+        .and_then(|ext| ext.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let (mut width, mut height) = if is_video_path(path)
-        || prefix.get(4..8) == Some(b"ftyp")
-        || is_camera_raw(path)
-        || matches!(extension.as_str(), "jxl" | "psd" | "psb" | "tga")
-    {
-        (0, 0)
+    let ((mut width, mut height), exif) = if is_video_path(path) {
+        ((0, 0), metadata::Metadata::default())
     } else {
-        image::ImageReader::new(std::io::Cursor::new(&prefix))
-            .with_guessed_format()?
-            .into_dimensions()?
+        still_properties(path, &extension)?
     };
-    let exif = metadata::inspect(&prefix);
     if exif
         .orientation
         .is_some_and(|orientation| matches!(orientation, 5..=8))
@@ -358,6 +392,40 @@ fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::
 mod tests {
     use super::*;
     use image::{Rgba, RgbaImage};
+
+    #[test]
+    fn jpeg_discovery_preserves_dimensions_and_exif_beyond_the_probe() {
+        let sandbox = tempfile::tempdir().expect("photo library");
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode(&[80; 12 * 8 * 3], 12, 8, image::ExtendedColorType::Rgb8)
+            .expect("encode JPEG");
+        let orientation = exif::Field {
+            tag: exif::Tag::Orientation,
+            ifd_num: exif::In::PRIMARY,
+            value: exif::Value::Short(vec![6]),
+        };
+        let mut tiff = Cursor::new(Vec::new());
+        let mut writer = exif::experimental::Writer::new();
+        writer.push_field(&orientation);
+        writer.write(&mut tiff, false).expect("encode EXIF");
+        let mut exif_segment = vec![0xff, 0xe1];
+        let length = 8 + u16::try_from(tiff.get_ref().len()).expect("EXIF length");
+        exif_segment.extend(length.to_be_bytes());
+        exif_segment.extend(b"Exif\0\0");
+        exif_segment.extend(tiff.into_inner());
+
+        let mut padding = vec![0xff, 0xe2, 0xff, 0xff];
+        padding.resize(65_537, 0);
+        let before_probe = [&jpeg[..2], &exif_segment, &jpeg[2..], &padding].concat();
+        let beyond_probe = [&jpeg[..2], &padding, &exif_segment, &jpeg[2..]].concat();
+        for (name, bytes) in [("early.jpg", before_probe), ("late.jpg", beyond_probe)] {
+            let path = sandbox.path().join(name);
+            std::fs::write(&path, bytes).expect("write fixture");
+            let discovered = photo(&path, &path.metadata().expect("file")).expect("scan JPEG");
+            assert_eq!((discovered.width, discovered.height), (8, 12));
+        }
+    }
 
     fn seed(path: &Path) {
         RgbaImage::from_pixel(9, 7, Rgba([120, 80, 30, 255]))
