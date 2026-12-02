@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.11" date="2026-12-02">
+      <description><p>Large galleries scroll and discover JPEG photos faster. Pinch to zoom and drag to pan photos on a touch screen.</p></description>
+    </release>
     <release version="0.1.10" date="2026-12-02">
       <description><p>Local AI controls and notices use the app's selected language.</p></description>
     </release>

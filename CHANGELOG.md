@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11 — 2026-12-02
+
+- Large galleries scroll and discover JPEG photos faster. Pinch to zoom and drag to pan photos on a touch screen.
+
 ## 0.1.10 — 2026-12-02
 
 - Local AI controls and notices use the app's selected language.
