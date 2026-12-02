@@ -173,7 +173,7 @@ pub struct Catalog {
     pub service_sync: BTreeMap<u64, ServiceSync>,
     pub transfer_rules: BTreeMap<u64, TransferRule>,
     pub next_transfer_rule: u64,
-    /// Library folder this catalog was last opened with; absent in catalogs from before it was recorded.
+    /// The selected library root, if stored in the catalog.
     pub library_root: Option<PathBuf>,
 }
 

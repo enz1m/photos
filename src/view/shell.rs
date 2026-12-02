@@ -741,8 +741,7 @@ fn titlebar_fade<'a>(
         .into()
 }
 
-/// A sidebar count label, empty (no chip) for zero: a column of zeros is
-/// noise, as Mail and macOS Photos show by leaving empty collections bare.
+// Zero-count collections have no badge.
 fn nonzero_count(n: impl Into<usize>) -> String {
     let n = n.into();
     if n == 0 { String::new() } else { n.to_string() }

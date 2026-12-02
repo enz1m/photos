@@ -17,8 +17,6 @@
     </clipPath>
   </defs>
 
-  <!-- landscape keyline; frame 92 x 72 (18..110 x 28..100), picture inset 7; sheet turned -7 deg;
-       peaks r 4 with 45 deg flanks: back apex (50 58), front apex (80 68) -->
   <g filter="url(#enz-photos-drop)">
     <rect x="18" y="28" width="92" height="72" rx="9" fill="#F2648F" transform="rotate(-7 64 64)"/>
     <rect x="18" y="28" width="92" height="72" rx="9" fill="#FFFFFF"/>

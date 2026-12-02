@@ -36,8 +36,6 @@ pub(crate) fn glass_tabs<'a>(
     .id(iced::advanced::widget::Id::from(format!(
         "photos-tabs-{name}"
     )));
-    // The selected pill sits inset in the track by an even gap, with
-    // concentric corners (see `neutral_tab_tokens`).
     enzui_iced_widgets::glass::enz_glass(iced::widget::container(tabs).padding(TRACK_INSET).width(
         if stretch {
             Length::Fill

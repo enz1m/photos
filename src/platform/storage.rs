@@ -85,7 +85,7 @@ impl Storage {
         self.pictures().join("Photos")
     }
 
-    /// The library root used before the library moved into Pictures.
+    /// The legacy library root retained for migration and recovery.
     pub(crate) fn legacy_library(&self) -> PathBuf {
         self.home.join("Photos")
     }

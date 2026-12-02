@@ -63,7 +63,6 @@ pub(super) fn choice<'a>(
 fn section<'a>(title: &str, explanation: &str, body: Element<'a, Message>) -> Element<'a, Message> {
     enz_preferences_group(
         column![
-            // On the rows' label edge, as the framework's group titles are.
             container(heading(
                 title,
                 &title.to_lowercase().replace(' ', "-"),
@@ -128,12 +127,9 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             container(heading("Keyboard shortcuts", "shortcuts", "Click a shortcut to record a replacement. Escape cancels recording; Backspace restores its default. Reset all shortcuts restores every default.", None))
                 .padding(iced::Padding::ZERO.left(enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x)),
             enzui_iced_widgets::editable_shortcuts::enz_editable_shortcuts(&app.shortcuts, app.shortcut_capture.as_deref(), Message::Shortcut)
-                // The heading above already titles the page, with its reset-all control.
                 .heading(false)
                 .feedback(app.shortcut_feedback.as_ref().map(|(action, reason)| (action.as_str(), reason.as_str()))).into_element(),
         ].spacing(8.0);
-        // Four framework pages: tabs on a desktop window, a page list with
-        // Back on a narrow one, and a sheet from the bottom edge when small.
         let selected = match app.settings_page.as_str() {
             "imports" | "shortcuts" | "services" => app.settings_page.as_str(),
             _ => "gallery",
@@ -150,8 +146,6 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .on_select(Message::SettingsPage)
             .stacked_navigation(app.settings_page_open, Message::SettingsBack)
             .on_done(Message::DismissDialog);
-        // The shortcuts page's reset sits in the dialog's footer, under a
-        // divider, as in Mail, Messages and Terminal, while the page is shown.
         let shortcuts_shown = selected == "shortcuts"
             && (app.settings_page_open
                 || builder.resolved_nav() != enzui_iced_widgets::settings_dialog::SettingsNav::Stacked);

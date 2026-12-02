@@ -125,7 +125,6 @@ pub(crate) struct State {
     pub album: Option<RemoteAlbum>,
     pub sync: super::cloud_sync::State,
     key_edit_target: Option<u64>,
-    // The plain-HTTP URL beyond the LAN the user was warned about, and the one they accepted.
     pub insecure_url: Option<String>,
     insecure_accepted: Option<String>,
     playback: Option<Arc<tempfile::TempDir>>,

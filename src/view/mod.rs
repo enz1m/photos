@@ -45,8 +45,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         Message::Modal,
         |dialog, host| {
             let host = host.label(text("photos-photos-dialog"));
-            // Settings is a sheet against the bottom edge in a small window, as in
-            // every app; the centred host would pad it like a dialog.
+            // Use the sheet host so compact Settings reaches the bottom edge.
             match dialog {
                 crate::app::Dialog::Settings | crate::app::Dialog::Help
                     if enzui_iced_widgets::settings_dialog::enz_settings_presentation_for(
@@ -63,9 +62,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     let host = app.chooser.view(host, move |event| {
         Message::ChooserFallback(generation, event)
     });
-    // Notifications sit in the bottom-right corner, above the gallery's zoom
-    // control. The import's progress is a notice (Cancel, and a close that
-    // only hides it); status toasts come from the framework host.
+    // Keep overlay notices above the gallery's zoom control.
     let progress = app
         .import_progress
         .filter(|_| !app.import_progress_hidden)

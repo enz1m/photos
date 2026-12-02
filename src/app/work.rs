@@ -607,7 +607,6 @@ impl Photos {
         let text = text.into();
         self.toasts.push(
             enzui_iced_widgets::toast_host::ToastSpec::new(&text)
-                // An error stays until it is closed; a success expires.
                 .tone(if error {
                     enzui_iced_widgets::toast::ToastTone::Error
                 } else {
