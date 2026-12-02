@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9 — 2026-12-02
+
+- Photos and thumbnails load more smoothly in large libraries.
+
 ## 0.1.5 — 2026-11-30
 
 - Translate the app into the supported desktop languages.

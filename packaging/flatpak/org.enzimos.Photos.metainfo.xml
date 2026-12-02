@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.9" date="2026-12-02">
+      <description><p>Photos and thumbnails load more smoothly in large libraries.</p></description>
+    </release>
     <release version="0.1.8" date="2026-12-01">
       <description><p>Find photos by what they show, add labels and remove a photo’s background.</p></description>
     </release>
