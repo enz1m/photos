@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::rc::Rc;
+
 use crate::app::{Message, Photos};
 use enzui_iced_widgets::icon::enz_icon;
 use enzui_iced_widgets::image::{EnzImageFit, enz_image_handle};
@@ -7,10 +10,10 @@ use enzui_iced_widgets::toolbar_icon::enz_toolbar_icon;
 use iced::widget::{container, image::Handle};
 use iced::{Element, Length};
 
-pub(super) struct Tile {
+pub(super) struct Tile<'a> {
     pub key: String,
     pub label: String,
-    pub paths: Vec<std::path::PathBuf>,
+    pub paths: Rc<[&'a Path]>,
     pub thumbnail: Option<Handle>,
     pub loading: bool,
     pub side: f32,
@@ -22,10 +25,10 @@ pub(super) struct Tile {
 
 pub(super) fn view<'a>(
     app: &'a Photos,
-    tile: Tile,
+    tile: Tile<'a>,
     activate: impl Fn(iced::keyboard::Modifiers) -> Message + 'a,
 ) -> Element<'a, Message> {
-    let activate = std::rc::Rc::new(activate);
+    let activate = Rc::new(activate);
     enzui_iced_widgets::hover_group::enz_hover_group_with(move |hovered| -> Element<'a, Message> {
         let picture: Element<'a, Message> = if let Some(handle) = &tile.thumbnail {
             enz_image_handle(handle.clone())
@@ -153,10 +156,13 @@ pub(super) fn view<'a>(
         if hovered || tile.selected {
             layers = layers.push(container(check).padding(4.0));
         }
-        enzui_iced_widgets::file_drag::enz_file_drag_source(layers, tile.paths.clone())
-            .key(&tile.key)
-            .allows_captured_press(true)
-            .into()
+        enzui_iced_widgets::file_drag::enz_file_drag_source(
+            layers,
+            tile.paths.iter().map(|path| path.to_path_buf()),
+        )
+        .key(&tile.key)
+        .allows_captured_press(true)
+        .into()
     })
     .style(|_, _| enzui_iced_widgets::hover_group::HoverGroupStyle::NONE)
     .into()

@@ -822,7 +822,7 @@ fn library_grid<'a>(
                         let tile = super::media_tile::view(
                             app,
                             super::media_tile::Tile {
-                                paths: vec![],
+                                paths: Default::default(),
                                 key: format!("remote-{}", asset.id),
                                 label: asset.label(),
                                 thumbnail: thumbnail.clone(),

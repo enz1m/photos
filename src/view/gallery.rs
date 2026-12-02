@@ -1,3 +1,6 @@
+use std::cell::OnceCell;
+use std::rc::Rc;
+
 use super::gallery_scroll::tiles;
 use enzui_iced_core::localization::text;
 use enzui_iced_widgets::button::{ButtonKind, ButtonSize, enz_button};
@@ -364,6 +367,7 @@ fn grid(
         [64.0, 88.0, 112.0, 144.0, 176.0, 224.0, 280.0, 352.0][usize::from(app.density.min(7))];
     let grid = enzui_iced_core::virtual_grid::TileGrid::new(side, side).with_spacing(12.0, 16.0);
     let source = &app.library;
+    let selected_paths = OnceCell::new();
     let grid = tiles(app, source, geometry, grid, move |index, thumbnail| {
         let Some(photo) = app
             .library
@@ -379,14 +383,16 @@ fn grid(
             app,
             super::media_tile::Tile {
                 paths: if selected {
-                    app.library
-                        .photos
-                        .iter()
-                        .filter(|photo| app.selection.contains(&photo.id))
-                        .map(|photo| photo.path.clone())
-                        .collect()
+                    Rc::clone(selected_paths.get_or_init(|| {
+                        app.library
+                            .photos
+                            .iter()
+                            .filter(|photo| app.selection.contains(&photo.id))
+                            .map(|photo| photo.path.as_path())
+                            .collect()
+                    }))
                 } else {
-                    vec![photo.path.clone()]
+                    [photo.path.as_path()].into()
                 },
                 key: photo.id.0.clone(),
                 label: photo.name.clone(),
