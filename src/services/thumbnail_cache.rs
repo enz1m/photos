@@ -3,8 +3,8 @@ use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
@@ -30,7 +30,7 @@ pub(crate) struct Cache {
     index: Mutex<Option<Index>>,
 }
 struct Entry {
-    path: PathBuf,
+    path: Arc<Path>,
     bytes: u64,
     used: SystemTime,
 }
@@ -122,7 +122,7 @@ impl Cache {
                 entries.insert(
                     stem.to_owned(),
                     Entry {
-                        path,
+                        path: path.into(),
                         bytes: charge(meta.len()),
                         used: meta.modified().unwrap_or(UNIX_EPOCH),
                     },
@@ -180,48 +180,38 @@ impl Cache {
         self.with_index(|index| Ok(usage(index)))
     }
     fn get(&self, key: &str) -> Result<Option<Handle>> {
-        self.with_index(|index| {
-            let key = name(key);
+        let key = name(key);
+        let hit = self.with_index(|index| {
             let Some(entry) = index.entries.get_mut(&key) else {
                 return Ok(None);
             };
-            let result = (|| -> Result<Handle> {
-                let mut bytes = Vec::new();
-                photos_library::raster::open_media(&entry.path)?
-                    .take(MAX_ENTRY + 1)
-                    .read_to_end(&mut bytes)?;
-                anyhow::ensure!(
-                    bytes.len() as u64 <= MAX_ENTRY,
-                    "cached thumbnail is too large"
-                );
-                let decoder = image::ImageReader::new(Cursor::new(&bytes))
-                    .with_guessed_format()?
-                    .into_decoder()?;
-                use image::ImageDecoder;
-                let (width, height) = decoder.dimensions();
-                anyhow::ensure!(
-                    width > 0 && height > 0 && width <= 512 && height <= 512,
-                    "cached thumbnail dimensions are invalid"
-                );
-                let pixels = image::DynamicImage::from_decoder(decoder)?.into_rgba8();
-                Ok(super::handle(pixels))
-            })();
-            match result {
-                Ok(handle) => {
-                    entry.used = SystemTime::now();
-                    if let Ok(file) = photos_library::raster::open_media(&entry.path) {
-                        let _ = file.set_modified(entry.used);
-                    }
-                    Ok(Some(handle))
-                }
-                Err(_) => {
-                    if let Some(entry) = index.entries.remove(&key) {
-                        index.bytes = index.bytes.saturating_sub(entry.bytes);
-                        let _ = std::fs::remove_file(entry.path);
-                    }
-                    Ok(None)
-                }
+            let file = photos_library::raster::open_media(&entry.path);
+            if let Ok(file) = &file {
+                entry.used = SystemTime::now();
+                let _ = file.set_modified(entry.used);
             }
+            Ok(Some((Arc::clone(&entry.path), file)))
+        })?;
+        let Some((path, file)) = hit else {
+            return Ok(None);
+        };
+
+        if let Ok(handle) = file.map_err(anyhow::Error::from).and_then(decode_thumbnail) {
+            return Ok(Some(handle));
+        }
+
+        self.with_index(|index| {
+            // Eviction can replace the entry while the old descriptor is decoding.
+            if index
+                .entries
+                .get(&key)
+                .is_some_and(|entry| Arc::ptr_eq(&entry.path, &path))
+                && let Some(entry) = index.entries.remove(&key)
+            {
+                index.bytes = index.bytes.saturating_sub(entry.bytes);
+                let _ = std::fs::remove_file(&entry.path);
+            }
+            Ok(None)
         })
     }
     fn put(&self, key: &str, handle: &Handle, generation: u64) -> Result<()> {
@@ -249,7 +239,7 @@ impl Cache {
             index.entries.insert(
                 key,
                 Entry {
-                    path,
+                    path: path.into(),
                     bytes: charge(bytes.len() as u64),
                     used: SystemTime::now(),
                 },
@@ -287,6 +277,26 @@ impl Cache {
         Ok(handle)
     }
 }
+fn decode_thumbnail(file: File) -> Result<Handle> {
+    let mut bytes = Vec::new();
+    file.take(MAX_ENTRY + 1).read_to_end(&mut bytes)?;
+    anyhow::ensure!(
+        bytes.len() as u64 <= MAX_ENTRY,
+        "cached thumbnail is too large"
+    );
+    let decoder = image::ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()?
+        .into_decoder()?;
+    use image::ImageDecoder;
+    let (width, height) = decoder.dimensions();
+    anyhow::ensure!(
+        width > 0 && height > 0 && width <= 512 && height <= 512,
+        "cached thumbnail dimensions are invalid"
+    );
+    let pixels = image::DynamicImage::from_decoder(decoder)?.into_rgba8();
+    Ok(super::handle(pixels))
+}
+
 fn charge(bytes: u64) -> u64 {
     bytes.div_ceil(4096) * 4096
 }
