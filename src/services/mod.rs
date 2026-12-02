@@ -147,7 +147,7 @@ fn pixels_from_handle(handle: Handle) -> Result<RgbaImage> {
             height,
             pixels,
             ..
-        } => RgbaImage::from_raw(width, height, pixels.as_ref().to_vec())
+        } => RgbaImage::from_raw(width, height, pixels.into())
             .context("decoder returned invalid pixels"),
         _ => anyhow::bail!("decoder returned an unsupported image handle"),
     }
