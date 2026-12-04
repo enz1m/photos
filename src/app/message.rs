@@ -145,6 +145,10 @@ pub(crate) enum Message {
     ViewerCommand(super::viewer_actions::Owner, Box<Message>),
     CopyImage,
     SaveCopy,
+    /// Mobile: the open photo or video to the phone's share sheet (org.enzui.Share1), and
+    /// whether it could
+    Share,
+    Shared(Result<(), String>),
     CopyPrepared(u64, Result<iced::clipboard::Image, String>),
     CopyFinished(u64, Result<(), String>),
     Favorite(PhotoId),

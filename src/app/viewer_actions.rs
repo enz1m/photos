@@ -168,6 +168,10 @@ impl Photos {
             ),
             Item::separator(),
         ];
+        if !remote {
+            // (the phone's share sheet: people, apps, Android apps)
+            items.push(item("Share…", "share-2", Message::Share, ready && !editing));
+        }
         if !video {
             items.push(item("Copy image", "copy", Message::CopyImage, ready));
         }

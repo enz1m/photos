@@ -13,6 +13,7 @@ pub(crate) mod library_root;
 pub(crate) mod persistence;
 pub(crate) mod remote;
 pub(crate) mod sandbox;
+pub(crate) mod share;
 #[cfg(test)]
 mod tests;
 pub(crate) mod thumbnail_cache;

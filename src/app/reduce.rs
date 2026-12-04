@@ -949,6 +949,18 @@ impl Photos {
             }
             Message::CopyImage => return self.copy_image(),
             Message::SaveCopy => return self.save_copy(),
+            Message::Share => {
+                let Some(photo) = self.selected_photo() else {
+                    return Task::none();
+                };
+                let path = photo.path.to_string_lossy().into_owned();
+                return Task::perform(crate::services::share::share_files(vec![path]), Message::Shared);
+            }
+            Message::Shared(result) => {
+                if let Err(error) = result {
+                    self.notice(format!("Could not share: {error}"), true);
+                }
+            }
             Message::CopyPrepared(generation, result) => {
                 if generation == self.load_generation && self.viewer.is_some() && !self.cloud.open {
                     match result {
