@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.14" date="2026-12-04">
+      <description><p>Smart tools select subjects and objects with clean outlines, copy or save them as transparent images, and find text in photos. AI requests show progress and can be cancelled.</p></description>
+    </release>
     <release version="0.1.13" date="2026-12-02">
       <description><p>The Flatpak follows your system theme.</p></description>
     </release>

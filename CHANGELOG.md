@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.14 — 2026-12-04
+
+- Smart tools: open them from the sparkle button or by right-clicking a photo. Select the main subject, find objects and tap anything to outline it, then copy it or save it as a transparent PNG. Find text in a photo and copy it.
+- AI requests show their progress, can be cancelled, and wait briefly when the AI service is busy instead of failing.
+
 ## 0.1.11 — 2026-12-02
 
 - Large galleries scroll and discover JPEG photos faster. Pinch to zoom and drag to pan photos on a touch screen.
