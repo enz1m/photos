@@ -94,6 +94,13 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
         Message::SelectionMode(false)
     } else if app.viewer.as_ref().is_some_and(|viewer| viewer.editing) {
         Message::CancelEdit
+    } else if app.viewer.is_some() && app.ai.running() {
+        Message::AiCancel
+    } else if app
+        .ai_session()
+        .is_some_and(|session| session.focus != super::ai::Focus::None)
+    {
+        Message::Ai(super::ai::Action::Clear)
     } else {
         Message::Back
     };

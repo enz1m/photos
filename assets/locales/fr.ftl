@@ -196,4 +196,4 @@ photos-ai-too-large = Cette photo est trop grande pour l’IA de l’appareil.
 photos-ai-busy = La mémoire libre est insuffisante pour l’IA de l’appareil. Fermez quelques applications et réessayez.
 photos-ai-picked = Sélection
 photos-ai-model-download = Téléchargez le modèle ({ $size }) dans les réglages d’IA pour utiliser cette fonction.
-photos-ai-tap-hint = Touchez un élément de la photo pour le sélectionner.
+photos-ai-tap-hint = Cliquez ou touchez un élément de la photo pour le détourer.

@@ -95,6 +95,14 @@ pub(crate) struct Object {
     pub rect: [f32; 4],
 }
 
+/// An object label as shown, with a capital first letter.
+pub(crate) fn display_label(label: &str) -> String {
+    let mut chars = label.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
 /// A recognized line in normalized image coordinates.
 #[derive(Debug, Clone)]
 pub(crate) struct Line {
@@ -1521,6 +1529,54 @@ mod tests {
         reopened.library.photos[visible[0]].modified_ns += 1;
         reopened.refresh_projection();
         assert!(reopened.library.visible.is_empty());
+    }
+
+    #[test]
+    fn escape_cancels_then_hides_results_before_leaving_the_photo() {
+        let (mut app, _sandbox) = loaded();
+        let photo = app.library.photos[0].id.clone();
+        dispatch(&mut app, Message::Open(photo));
+        let key = app.ai_key().expect("key");
+        let escape = iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+            key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            modified_key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+            physical_key: iced::keyboard::key::Physical::Code(iced::keyboard::key::Code::Escape),
+            location: iced::keyboard::Location::Standard,
+            modifiers: iced::keyboard::Modifiers::empty(),
+            text: None,
+            repeat: false,
+        });
+        let window = iced::window::Id::unique();
+        let press = |app: &mut Photos| {
+            dispatch(
+                app,
+                Message::Event(escape.clone(), iced::event::Status::Ignored, window),
+            );
+        };
+
+        running(&mut app, Work::Tool(Tool::Subject));
+        press(&mut app);
+        assert!(!app.ai.running());
+        assert!(app.viewer.is_some());
+
+        let matte =
+            image::GrayImage::from_fn(40, 40, |x, _| image::Luma([if x < 20 { 255 } else { 0 }]));
+        let generation = running(&mut app, Work::Tool(Tool::Subject));
+        let input = Input(Arc::new(RgbaImage::new(40, 40)));
+        dispatch(
+            &mut app,
+            Message::AiDone(
+                generation,
+                Ok(Output::Subject(key, input, ai_mask::selection(matte))),
+            ),
+        );
+        assert_eq!(app.ai_session().expect("session").focus, Focus::Subject);
+        press(&mut app);
+        assert_eq!(app.ai_session().expect("session").focus, Focus::None);
+        assert!(app.viewer.is_some());
+
+        press(&mut app);
+        assert!(app.viewer.is_none());
     }
 
     #[test]

@@ -200,4 +200,4 @@ photos-ai-too-large = To zdjęcie jest zbyt duże dla AI na urządzeniu.
 photos-ai-busy = Brakuje teraz wolnej pamięci dla AI na urządzeniu. Zamknij kilka aplikacji i spróbuj ponownie.
 photos-ai-picked = Zaznaczenie
 photos-ai-model-download = Aby z tego skorzystać, pobierz model ({ $size }) w ustawieniach AI.
-photos-ai-tap-hint = Dotknij dowolnego elementu zdjęcia, aby go zaznaczyć.
+photos-ai-tap-hint = Kliknij lub dotknij dowolnego elementu zdjęcia, aby go obrysować.

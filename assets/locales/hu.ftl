@@ -195,4 +195,4 @@ photos-ai-too-large = Ez a fénykép túl nagy az eszközön futó MI számára.
 photos-ai-busy = Most nincs elég szabad memória az eszközön futó MI-hez. Zárjon be néhány alkalmazást, és próbálja újra.
 photos-ai-picked = Kijelölés
 photos-ai-model-download = A használatához töltse le a modellt ({ $size }) az MI-beállításokban.
-photos-ai-tap-hint = Koppintson bármire a fényképen a kijelöléséhez.
+photos-ai-tap-hint = Kattintson vagy koppintson bármire a fényképen a körvonalazásához.

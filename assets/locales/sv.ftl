@@ -196,4 +196,4 @@ photos-ai-too-large = Fotot är för stort för AI på enheten.
 photos-ai-busy = Det finns inte tillräckligt med ledigt minne för AI på enheten just nu. Stäng några appar och försök igen.
 photos-ai-picked = Markering
 photos-ai-model-download = Hämta modellen ({ $size }) i AI-inställningarna för att använda detta.
-photos-ai-tap-hint = Tryck på något i fotot för att markera det.
+photos-ai-tap-hint = Klicka eller tryck på något i fotot för att rama in det.

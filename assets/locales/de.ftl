@@ -197,4 +197,4 @@ photos-ai-too-large = Dieses Foto ist für die KI auf dem Gerät zu groß.
 photos-ai-busy = Gerade ist nicht genug Arbeitsspeicher für die KI auf dem Gerät frei. Schließen Sie einige Apps und versuchen Sie es erneut.
 photos-ai-picked = Auswahl
 photos-ai-model-download = Laden Sie das Modell ({ $size }) in den KI-Einstellungen herunter, um dies zu nutzen.
-photos-ai-tap-hint = Tippen Sie auf etwas im Foto, um es auszuwählen.
+photos-ai-tap-hint = Klicken oder tippen Sie auf etwas im Foto, um es zu umranden.

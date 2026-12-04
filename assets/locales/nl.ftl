@@ -196,4 +196,4 @@ photos-ai-too-large = Deze foto is te groot voor AI op het apparaat.
 photos-ai-busy = Er is nu niet genoeg vrij geheugen voor AI op het apparaat. Sluit enkele apps en probeer het opnieuw.
 photos-ai-picked = Selectie
 photos-ai-model-download = Download het model ({ $size }) in de AI-instellingen om dit te gebruiken.
-photos-ai-tap-hint = Tik op iets in de foto om het te selecteren.
+photos-ai-tap-hint = Klik of tik op iets in de foto om het te omlijnen.

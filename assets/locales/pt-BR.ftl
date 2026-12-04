@@ -196,4 +196,4 @@ photos-ai-too-large = Esta foto é grande demais para a IA do dispositivo.
 photos-ai-busy = No momento não há memória livre suficiente para a IA do dispositivo. Feche alguns apps e tente novamente.
 photos-ai-picked = Seleção
 photos-ai-model-download = Baixe o modelo de { $size } nas configurações de IA para usar isto.
-photos-ai-tap-hint = Toque em qualquer coisa na foto para selecioná-la.
+photos-ai-tap-hint = Clique ou toque em qualquer coisa na foto para contorná-la.

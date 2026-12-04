@@ -18,7 +18,16 @@ use crate::app::{Message, Photos};
 /// A press that moves less than this is a click.
 const CLICK_SLOP: f32 = 5.0;
 
+// A canvas draws images above its paths, so the raster scrim gets its own
+// layer beneath the marks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layer {
+    Scrim,
+    Marks,
+}
+
 struct Overlay<'a> {
+    layer: Layer,
     session: &'a Session,
     handle: iced::widget::image::Handle,
     transform: ViewTransform,
@@ -50,19 +59,28 @@ pub(super) fn view<'a>(
         }
         _ => 1.0,
     };
-    let palette = &app.theme.theme().palette;
-    Some(
+    let accent = app.theme.theme().palette.accent;
+    let layer = |layer| -> Element<'a, Message> {
         canvas::Canvas::new(Overlay {
+            layer,
             session,
             handle: handle.clone(),
             transform,
             reveal,
-            accent: palette.accent,
+            accent,
             objects: showing_objects,
         })
         .width(Length::Fill)
         .height(Length::Fill)
-        .into(),
+        .into()
+    };
+    let scrim = (session.focus != Focus::Text && session.selection().is_some())
+        .then(|| layer(Layer::Scrim));
+    Some(
+        iced::widget::Stack::with_children(scrim.into_iter().chain([layer(Layer::Marks)]))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
     )
 }
 
@@ -89,7 +107,7 @@ impl Overlay<'_> {
         Rectangle::new(a, Size::new(b.x - a.x, b.y - a.y))
     }
 
-    fn draw_selection(
+    fn draw_scrim(
         &self,
         frame: &mut Frame,
         projection: ImageProjection,
@@ -104,6 +122,16 @@ impl Overlay<'_> {
                 .filter_method(iced::widget::image::FilterMethod::Linear)
                 .opacity(appear),
         );
+    }
+
+    fn draw_selection(
+        &self,
+        frame: &mut Frame,
+        projection: ImageProjection,
+        image: Size,
+        selection: &crate::services::ai_mask::Selection,
+    ) {
+        let appear = ease_out((self.reveal * 2.5).min(1.0));
         // Edges along the photo's border are not part of the subject's outline.
         let on_border = |p: &[f32; 2]| p.iter().any(|v| *v <= 0.002 || *v >= 0.998);
         let mut builder = canvas::path::Builder::new();
@@ -186,8 +214,12 @@ impl Overlay<'_> {
                 continue;
             }
             let rect = Self::rect(projection, image, object.rect);
-            let outlined =
-                selected == Some(index) && self.session.object_masks.contains_key(&index);
+            let outline = self
+                .session
+                .object_masks
+                .get(&index)
+                .filter(|_| selected == Some(index));
+            let outlined = outline.is_some();
             if !outlined {
                 let path = Path::rounded_rectangle(rect.position(), rect.size(), 8.0.into());
                 frame.fill(
@@ -207,10 +239,24 @@ impl Overlay<'_> {
                         .with_width(1.5),
                 );
             }
-            // The label sits above the box, or inside it where the title bar
-            // or the photo's edge leaves no room.
-            let label = &object.label;
-            let width = (label.chars().count() as f32 * 7.2 + 18.0).min(rect.width.max(60.0));
+            // The label sits above the box (or the outline, once there is one),
+            // or inside it where the title bar or the photo's edge leaves no room.
+            let rect = outline.map_or(rect, |selection| {
+                let (x, y, w, h) = selection.bounds;
+                let (mw, mh) = selection.matte.dimensions();
+                Self::rect(
+                    projection,
+                    image,
+                    [
+                        x as f32 / mw.max(1) as f32,
+                        y as f32 / mh.max(1) as f32,
+                        w as f32 / mw.max(1) as f32,
+                        h as f32 / mh.max(1) as f32,
+                    ],
+                )
+            });
+            let label = crate::app::ai::display_label(&object.label);
+            let width = label.chars().count() as f32 * 7.2 + 18.0;
             let room = (whole.y.max(0.0) + super::gallery_scroll::TOP_INSET).max(4.0);
             let y = if rect.y - 26.0 >= room {
                 rect.y - 26.0
@@ -229,7 +275,7 @@ impl Overlay<'_> {
                 },
             );
             frame.fill_text(Text {
-                content: label.clone(),
+                content: label,
                 position: Point::new(pill.x + 9.0, pill.center_y()),
                 color: Color {
                     a: appear,
@@ -237,7 +283,7 @@ impl Overlay<'_> {
                 },
                 size: 12.5.into(),
                 align_y: iced::alignment::Vertical::Center,
-                max_width: (pill.width - 12.0).max(1.0),
+                max_width: pill.width,
                 ..Text::default()
             });
         }
@@ -288,6 +334,9 @@ impl canvas::Program<Message> for Overlay<'_> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
+        if self.layer == Layer::Scrim {
+            return None;
+        }
         match event {
             iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 *state = cursor.position_in(bounds);
@@ -329,6 +378,14 @@ impl canvas::Program<Message> for Overlay<'_> {
         let Some((projection, image)) = self.projection(renderer, bounds.size()) else {
             return Vec::new();
         };
+        if self.layer == Layer::Scrim {
+            if let Some(selection) = self.session.selection() {
+                frame.with_clip(Rectangle::with_size(bounds.size()), |frame| {
+                    self.draw_scrim(frame, projection, image, selection);
+                });
+            }
+            return vec![frame.into_geometry()];
+        }
         Marks::remember(self, projection, image);
         frame.with_clip(Rectangle::with_size(bounds.size()), |frame| {
             match self.session.focus {
@@ -352,6 +409,9 @@ impl canvas::Program<Message> for Overlay<'_> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
+        if self.layer == Layer::Scrim {
+            return mouse::Interaction::default();
+        }
         let Some(point) = cursor.position_in(bounds) else {
             return mouse::Interaction::default();
         };

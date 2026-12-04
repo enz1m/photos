@@ -197,4 +197,4 @@ photos-ai-too-large = This photo is too large for on-device AI.
 photos-ai-busy = There isn't enough free memory for on-device AI right now. Close some apps and try again.
 photos-ai-picked = Selection
 photos-ai-model-download = Download the { $size } model in AI Settings to use this.
-photos-ai-tap-hint = Tap anything in the photo to select it.
+photos-ai-tap-hint = Click or tap anything in the photo to outline it.
