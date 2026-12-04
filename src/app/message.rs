@@ -17,6 +17,10 @@ use crate::services::{LoadedPhoto, import::ImportReport};
 pub(crate) enum Message {
     Ai(super::ai::Action),
     AiDone(u64, Result<super::ai::Output, super::ai::Failure>),
+    AiProgress(u64, super::ai::Phase),
+    AiText(iced::widget::text_editor::Action),
+    AiCopied(&'static str, Result<(), String>),
+    AiTick,
     AiCancel,
     AiOpenSettings,
     AiSettingsOpened(Result<(), ()>),

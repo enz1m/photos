@@ -37,7 +37,10 @@ fn local_ai_messages_resolve_in_the_active_locale() {
         assert_eq!(text("photos-ai-search"), "Nach Beschreibung suchen");
         assert_eq!(text("photos-ai-copy-subject"), "Motiv kopieren");
         assert_eq!(text("photos-ai-save-png"), "PNG speichern");
-        let labels = enzui_iced_core::localized!("photos-ai-objects", "labels" => "Katze");
-        assert!(labels.contains("Katze"));
+        let lines = enzui_iced_core::localized!("photos-ai-text-lines", "count" => 3);
+        assert!(
+            lines.contains("Textzeilen") && lines.contains('3'),
+            "{lines}"
+        );
     });
 }

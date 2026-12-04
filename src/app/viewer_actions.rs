@@ -201,6 +201,28 @@ impl Photos {
                     ready,
                 ));
             }
+            if !video && self.photo_ai_available() {
+                use super::ai::{Action, Tool};
+                use enzui_iced_core::localization::text;
+                let idle = !self.ai.running();
+                items.push(Item::separator());
+                for (label, icon, action) in [
+                    (
+                        "photos-ai-subject",
+                        "person-standing",
+                        Action::Run(Tool::Subject),
+                    ),
+                    ("photos-ai-copy-subject", "copy", Action::Copy),
+                    (
+                        "photos-ai-find-objects",
+                        "scan-eye",
+                        Action::Run(Tool::Objects),
+                    ),
+                    ("photos-ai-find-text", "scan-text", Action::Run(Tool::Text)),
+                ] {
+                    items.push(item(&text(label), icon, Message::Ai(action), idle));
+                }
+            }
             items.push(Item::separator());
             items.push(item(
                 if video { "Edit video" } else { "Edit photo" },

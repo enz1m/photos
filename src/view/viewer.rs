@@ -140,6 +140,13 @@ pub(super) fn actions(
             true,
         ),
         (
+            "photos-ai-tools",
+            "sparkles",
+            text("photos-ai-tools"),
+            Message::Ai(crate::app::ai::Action::Panel(!app.ai.panel)),
+            true,
+        ),
+        (
             "photos-info",
             "info",
             text("photos-photo-information"),
@@ -187,6 +194,7 @@ pub(super) fn actions(
         ),
     ]
     .into_iter()
+    .filter(|(id, ..)| *id != "photos-ai-tools" || app.photo_ai_available())
     .map(|(id, icon, label, message, enabled)| {
         super::controls::icon_action("photos-viewer-actions", id, icon, label, message, enabled)
     })
@@ -364,9 +372,16 @@ pub(crate) fn view<'a>(
     } else {
         Space::new().into()
     };
-    let picture = iced::widget::stack![image, controls]
-        .height(Length::Fill)
-        .width(Length::Fill);
+    let overlay = picture
+        .filter(|_| !viewer.editing && !viewer.drawing_crop && viewer.stream.is_none())
+        .and_then(|handle| super::ai_overlay::view(app, handle, viewer.transform));
+    let picture = iced::widget::Stack::with_children(
+        std::iter::once(image)
+            .chain(overlay)
+            .chain(std::iter::once(controls)),
+    )
+    .height(Length::Fill)
+    .width(Length::Fill);
     if viewer.video_editor.is_some() {
         column![picture, super::video_editor::view(app, width < 800.0)]
             .height(Length::Fill)
@@ -378,6 +393,17 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(super::editor::view(app, false))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+            ]
+            .into()
+        }
+    } else if app.ai.panel && app.photo_ai_available() {
+        if width < 720.0 {
+            column![picture, super::ai_panel::view(app, true)].into()
+        } else {
+            row![
+                picture,
+                container(super::ai_panel::view(app, false))
                     .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
             ]
             .into()
@@ -450,42 +476,6 @@ fn info(app: &Photos, compact: bool) -> Element<'_, Message> {
                     .size(TextSize::Footnote)
                     .tone(TextTone::Muted),
             );
-    }
-    if app.photo_ai_available() {
-        use crate::app::ai::Action;
-        if let Some(labels) = app
-            .selected_photo()
-            .and_then(|photo| app.catalog.labels_for(photo))
-        {
-            content = content.push(
-                enz_text(if labels.is_empty() {
-                    text("photos-ai-no-objects")
-                } else {
-                    enzui_iced_core::localized!("photos-ai-objects", "labels" => labels.join(", "))
-                })
-                .size(TextSize::Footnote),
-            );
-        }
-        if app.ai.running() {
-            content = content.push(
-                enz_button(text("photos-ai-cancel"), Message::AiCancel).kind(ButtonKind::Quiet),
-            );
-        } else {
-            for (label, action) in [
-                ("photos-ai-detect", Action::Detect),
-                ("photos-ai-remove-background", Action::RemoveBackground),
-                ("photos-ai-copy-subject", Action::Copy),
-            ] {
-                content = content.push(
-                    enz_button(text(label), Message::Ai(action))
-                        .kind(ButtonKind::Quiet)
-                        .size(ButtonSize::Sm),
-                );
-            }
-        }
-        if let Some(hint) = app.ai.settings_hint {
-            content = content.push(super::ai_settings_hint(hint));
-        }
     }
     if let Some(photo) = app
         .selected_photo()

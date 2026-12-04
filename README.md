@@ -49,8 +49,9 @@ Click a screenshot to enlarge. Example photography from [Unsplash](https://unspl
 
 - Scrollable photo and video library, date views, search, favorites and albums.
 - Reversible crop, rotation, resize and color adjustments, with undo and redo.
-- On-device object labels, subject copying and transparent PNG export from the
-  photo information panel when the corresponding enzimOS AI models are installed.
+- On-device smart tools: select a photo's subject, outline any object with a tap,
+  copy it or save it as a transparent PNG, and copy text found in a photo, when
+  the corresponding enzimOS AI models are installed.
 - Native drag and drop between the library, albums and other applications.
 - JPEG, PNG, WebP, TIFF, HEIC and more; optional host decoders add camera RAW,
   AVIF, JPEG XL and Photoshop composites.
@@ -92,12 +93,13 @@ Albums, favorites and edit recipes are stored separately from originals in
 rather than replaced. Gallery previews use bounded memory and a configurable
 disk cache; source images are never the cache.
 
-Choose **Detect objects** in a photo’s information panel to add labels to the
-Photos catalog. The normal search matches those labels. To search labels by
+Open **Smart tools** with the sparkle button in a photo's title bar or from the
+photo's context menu. **Find objects** outlines what it finds and adds labels to
+the Photos catalog; the normal search matches those labels. To search labels by
 meaning, enable **Search by description** in Photos Settings › General and
 choose it after typing a query. Photos ranks the results on the device and
-keeps embeddings only for the current search. Detection and cutouts use the
-original photo.
+keeps embeddings only for the current search. The tools work on the photo as
+displayed, with its edits, and never change the original.
 
 The app follows the shared enzUI theme and per-app override for
 `org.enzimos.Photos`. Press F1 for keyboard shortcuts. Pass a local image path to

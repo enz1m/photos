@@ -296,6 +296,12 @@ impl Photos {
             } else {
                 Subscription::none()
             },
+            // Outline reveals redraw every frame until they settle.
+            if self.ai.revealed.is_some() && !self.theme.reduced_motion() {
+                iced::window::frames().map(|_| Message::AiTick)
+            } else {
+                Subscription::none()
+            },
             // Only an expiring toast needs ticks; an error waits to be closed.
             if self.toasts.next_expiry().is_none() {
                 Subscription::none()

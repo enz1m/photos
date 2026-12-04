@@ -7,6 +7,7 @@ use photos_library::catalog::{Catalog, Photo, PhotoId};
 use photos_library::edit::EditRecipe;
 use photos_library::{metadata, raster, scan};
 
+pub(crate) mod ai_mask;
 pub(crate) mod formats;
 pub(crate) mod import;
 pub(crate) mod library_root;

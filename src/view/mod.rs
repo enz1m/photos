@@ -18,6 +18,8 @@ mod viewer_input;
 use iced::Element;
 
 use crate::app::{Message, Photos};
+mod ai_overlay;
+mod ai_panel;
 mod cloud;
 
 fn ai_settings_hint(hint: &str) -> iced::Element<'_, Message> {

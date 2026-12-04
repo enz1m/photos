@@ -634,7 +634,7 @@ impl Photos {
 
     pub(crate) fn retire_viewer(&mut self) {
         self.search_open = false;
-        self.ai.cancel();
+        self.ai.retire();
         self.ai.settings_hint = None;
         self.cancel_chooser();
         self.after_load = None;

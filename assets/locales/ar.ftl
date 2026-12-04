@@ -149,17 +149,12 @@ photos-ai-cutout = إزالة الخلفية
 photos-ai-cutout-help = احفظ العنصر الرئيسي بصيغة PNG شفافة.
 photos-ai-choose-png = حفظ ملف PNG شفاف
 photos-ai-save-png = حفظ PNG
-photos-ai-detect = اكتشاف العناصر
-photos-ai-remove-background = إزالة الخلفية…
 photos-ai-copy-subject = نسخ العنصر الرئيسي
 photos-ai-no-objects = لم تُكتشف أي عناصر
-photos-ai-objects = تسميات العناصر · { $labels }
-photos-ai-cancel = إلغاء طلب الذكاء الاصطناعي
 photos-ai-model-missing = نموذج الذكاء الاصطناعي لهذا الإجراء غير مثبّت.
 photos-ai-disabled = خدمة الذكاء الاصطناعي المحلية هذه متوقفة.
 photos-ai-unavailable = الذكاء الاصطناعي المحلي غير متاح.
 photos-ai-denied = رُفض الوصول إلى الذكاء الاصطناعي المحلي.
-photos-ai-busy = الذكاء الاصطناعي المحلي مشغول. حاول مرة أخرى بعد { $seconds } ث.
 photos-ai-failed = تعذّر على الذكاء الاصطناعي المحلي إكمال الطلب: { $error }
 photos-ai-detect-first = اكتشف العناصر في صورة قبل البحث بالوصف.
 photos-ai-catalog-unavailable = كتالوج الصور غير متاح.
@@ -169,3 +164,45 @@ photos-ai-no-subject = لم يُكتشف عنصر رئيسي في هذه الص�
 photos-ai-invalid-png = أعادت خدمة الذكاء الاصطناعي ملف PNG غير صالح.
 photos-ai-missing-vector = لم تُرجع خدمة الذكاء الاصطناعي متجهًا للبحث.
 photos-ai-model-changed = تغيّر نموذج التضمين. أعد البحث.
+photos-ai-tools = الأدوات الذكية
+photos-ai-close = إغلاق الأدوات الذكية
+photos-ai-on-device = تعمل على هذا الجهاز. لا تُرفع صورتك أبدًا.
+photos-ai-subject = تحديد العنصر الرئيسي
+photos-ai-subject-help = فصل العنصر الرئيسي عن الخلفية
+photos-ai-find-objects = البحث عن عناصر
+photos-ai-find-objects-help = تحديد الأشخاص والحيوانات والأشياء
+photos-ai-find-text = البحث عن نص
+photos-ai-find-text-help = تحديد النص في الصورة ونسخه
+photos-ai-phase-permission = في انتظار إذنك…
+photos-ai-phase-loading = جارٍ تحميل النموذج…
+photos-ai-phase-waiting = في انتظار ذاكرة متاحة…
+photos-ai-phase-subject = جارٍ تحديد العنصر الرئيسي…
+photos-ai-phase-objects = جارٍ البحث عن العناصر…
+photos-ai-phase-outline = جارٍ تحديد حدود العنصر…
+photos-ai-phase-text = جارٍ قراءة النص…
+photos-ai-phase-working = جارٍ العمل…
+photos-ai-copy = نسخ
+photos-ai-save-png-short = حفظ PNG…
+photos-ai-subject-selected = تم تحديد العنصر الرئيسي
+photos-ai-no-text = لم يُعثر على نص في هذه الصورة.
+photos-ai-text-lines = { $count ->
+    [zero] لا أسطر
+    [one] سطر واحد من النص
+    [two] سطران من النص
+    [few] { $count } أسطر من النص
+    [many] { $count } سطرًا من النص
+   *[other] { $count } سطر من النص
+}
+photos-ai-recognized-text = النص المُتعرَّف عليه
+photos-ai-copy-line = نسخ السطر
+photos-ai-copy-text = نسخ النص كله
+photos-ai-objects-hint = اختر عنصرًا لتحديد حدوده
+photos-ai-hide = إخفاء
+photos-ai-text-copied = تم نسخ النص
+photos-ai-subject-copied = تم نسخ العنصر الرئيسي
+photos-ai-no-outline = تعذّر تحديد حدود هذا العنصر. جرّب عنصرًا آخر.
+photos-ai-too-large = هذه الصورة كبيرة جدًا للذكاء الاصطناعي على الجهاز.
+photos-ai-busy = لا توجد ذاكرة متاحة كافية للذكاء الاصطناعي على الجهاز حاليًا. أغلق بعض التطبيقات وحاول مرة أخرى.
+photos-ai-picked = التحديد
+photos-ai-model-download = نزّل النموذج ({ $size }) من إعدادات الذكاء الاصطناعي لاستخدام هذه الميزة.
+photos-ai-tap-hint = المس أي شيء في الصورة لتحديده.

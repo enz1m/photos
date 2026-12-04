@@ -101,6 +101,17 @@ impl Photos {
         match message {
             Message::Ai(action) => return self.start_ai(action),
             Message::AiDone(generation, result) => return self.finish_ai(generation, result),
+            Message::AiProgress(generation, phase) => self.ai_progress(generation, phase),
+            Message::AiText(action) => self.ai_text_action(action),
+            Message::AiCopied(done, Ok(())) => {
+                self.notice(enzui_iced_core::localization::text(done), false);
+            }
+            Message::AiCopied(_, Err(error)) => self.notice(error, true),
+            Message::AiTick => {
+                if !self.ai.animating(std::time::Instant::now()) {
+                    self.ai.revealed = None;
+                }
+            }
             Message::AiCancel => self.ai.cancel(),
             Message::AiOpenSettings => return self.open_ai_settings(),
             Message::AiSettingsOpened(Ok(())) => {}
@@ -1005,6 +1016,9 @@ impl Photos {
             }
             Message::ToggleInfo => {
                 self.catalog.viewer_info = !self.catalog.viewer_info;
+                if self.catalog.viewer_info {
+                    self.ai.panel = false;
+                }
                 if let Some(viewer) = self.viewer.as_mut() {
                     viewer.info = self.catalog.viewer_info;
                 }
