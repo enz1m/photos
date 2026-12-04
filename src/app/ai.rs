@@ -277,6 +277,19 @@ pub(crate) enum Work {
     Search,
 }
 
+impl Work {
+    fn settings_uri(self) -> &'static str {
+        match self {
+            Self::Object(_) | Self::Pick => "enzui-settings:section/ai/object-selection",
+            Self::Tool(Tool::Subject) => "enzui-settings:section/ai/background-removal",
+            Self::Tool(Tool::Objects) => "enzui-settings:section/ai/object-detection",
+            Self::Tool(Tool::Text) => "enzui-settings:section/ai/ocr",
+            Self::Search => "enzui-settings:section/ai/embeddings",
+            Self::Export => "enzui-settings:ai/services",
+        }
+    }
+}
+
 /// Why a request did not finish.
 #[derive(Debug, Clone)]
 pub(crate) enum Failure {
@@ -436,13 +449,20 @@ impl Photos {
         let Some(window) = self.window else {
             return Task::none();
         };
+        let uri = self
+            .ai
+            .failure
+            .as_ref()
+            .map_or("enzui-settings:ai/services", |(work, _)| {
+                work.settings_uri()
+            });
         let workers = self.workers.dispatcher();
         window::request_activation_token(window).then(move |token| {
             let token = token.ok().map(window::ActivationToken::into_raw);
             let work = workers.submit(0, move |_| {
                 ApplicationService::activate_installed(
                     "dev.enzui.Settings",
-                    &ApplicationIntent::Open(vec!["enzui-settings:ai/services".into()]),
+                    &ApplicationIntent::Open(vec![uri.into()]),
                     token.as_deref(),
                 )
             });
@@ -1584,6 +1604,20 @@ mod tests {
                 }
             });
         }
+    }
+
+    #[test]
+    fn outline_download_opens_object_selection_settings() {
+        for work in [Work::Pick, Work::Object(0)] {
+            assert_eq!(
+                work.settings_uri(),
+                "enzui-settings:section/ai/object-selection"
+            );
+        }
+        assert_eq!(
+            Work::Tool(Tool::Objects).settings_uri(),
+            "enzui-settings:section/ai/object-detection"
+        );
     }
 
     #[test]
