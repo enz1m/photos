@@ -47,7 +47,7 @@ fn search_minimum_width(app: &Photos) -> f32 {
     )
 }
 
-fn normal_geometry(app: &Photos) -> enzui_iced_widgets::app_shell::ShellGeometry {
+pub(super) fn normal_geometry(app: &Photos) -> enzui_iced_widgets::app_shell::ShellGeometry {
     enzui_iced_widgets::app_shell::enz_app_shell::<Message>(|| Space::new().into())
         .layout(ShellLayout::FloatingTitlebarSidebar)
         .state(app.nav)

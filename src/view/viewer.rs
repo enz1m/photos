@@ -196,10 +196,20 @@ pub(super) fn actions(
     .into_iter()
     .filter(|(id, ..)| *id != "photos-ai-tools" || app.photo_ai_available())
     .map(|(id, icon, label, message, enabled)| {
-        super::controls::icon_action("photos-viewer-actions", id, icon, label, message, enabled)
+        if id == "photos-ai-tools" && labeled_ai_tools(app) {
+            super::controls::labeled_action(id, icon, label, message, enabled)
+        } else {
+            super::controls::icon_action("photos-viewer-actions", id, icon, label, message, enabled)
+        }
     })
     .collect()
 }
+
+fn labeled_ai_tools(app: &Photos) -> bool {
+    super::shell::normal_geometry(app).content_width >= LABELED_AI_TOOLS_WIDTH
+}
+
+const LABELED_AI_TOOLS_WIDTH: f32 = 900.0;
 
 pub(crate) fn view<'a>(
     app: &'a Photos,

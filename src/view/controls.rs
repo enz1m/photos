@@ -87,6 +87,23 @@ pub(crate) fn icon_action<'a>(
     )
 }
 
+pub(crate) fn labeled_action<'a>(
+    id: &'static str,
+    icon: &'static str,
+    label: impl Into<String>,
+    message: Message,
+    enabled: bool,
+) -> enzui_iced_widgets::action_bar::ActionItem<'a, Message> {
+    use enzui_iced_core::{Action, action_overflow::Descriptor};
+    enzui_iced_widgets::action_bar::ActionItem::command(
+        Descriptor::new(id).with_enabled(enabled),
+        Action::new(id, message)
+            .with_label(label)
+            .with_icon(enzui_iced_core::Icon::named(icon))
+            .with_enabled(enabled),
+    )
+}
+
 pub(crate) const CHROME_HEIGHT: f32 =
     enzui_iced_widgets::window_controls::DEFAULT_CONTROL_SIZE + 8.0;
 

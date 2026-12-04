@@ -95,8 +95,106 @@ pub(crate) struct Object {
     pub rect: [f32; 4],
 }
 
-/// An object label as shown, with a capital first letter.
+const OBJECT_NAMES: [&str; 80] = [
+    "person",
+    "bicycle",
+    "car",
+    "motorcycle",
+    "airplane",
+    "bus",
+    "train",
+    "truck",
+    "boat",
+    "traffic-light",
+    "fire-hydrant",
+    "stop-sign",
+    "parking-meter",
+    "bench",
+    "bird",
+    "cat",
+    "dog",
+    "horse",
+    "sheep",
+    "cow",
+    "elephant",
+    "bear",
+    "zebra",
+    "giraffe",
+    "backpack",
+    "umbrella",
+    "handbag",
+    "tie",
+    "suitcase",
+    "frisbee",
+    "skis",
+    "snowboard",
+    "sports-ball",
+    "kite",
+    "baseball-bat",
+    "baseball-glove",
+    "skateboard",
+    "surfboard",
+    "tennis-racket",
+    "bottle",
+    "wine-glass",
+    "cup",
+    "fork",
+    "knife",
+    "spoon",
+    "bowl",
+    "banana",
+    "apple",
+    "sandwich",
+    "orange",
+    "broccoli",
+    "carrot",
+    "hot-dog",
+    "pizza",
+    "donut",
+    "cake",
+    "chair",
+    "couch",
+    "potted-plant",
+    "bed",
+    "dining-table",
+    "toilet",
+    "tv",
+    "laptop",
+    "mouse",
+    "remote",
+    "keyboard",
+    "cell-phone",
+    "microwave",
+    "oven",
+    "toaster",
+    "sink",
+    "refrigerator",
+    "book",
+    "clock",
+    "vase",
+    "scissors",
+    "teddy-bear",
+    "hair-drier",
+    "toothbrush",
+];
+
+/// An object label as shown: the localized class name, or the label with a
+/// capital first letter when the class is not known.
 pub(crate) fn display_label(label: &str) -> String {
+    let slug = match label.trim().to_lowercase().as_str() {
+        "aeroplane" => "airplane".to_owned(),
+        "motorbike" => "motorcycle".to_owned(),
+        "sofa" => "couch".to_owned(),
+        "pottedplant" => "potted-plant".to_owned(),
+        "diningtable" => "dining-table".to_owned(),
+        "tvmonitor" | "tv monitor" => "tv".to_owned(),
+        "hair dryer" => "hair-drier".to_owned(),
+        "cellphone" => "cell-phone".to_owned(),
+        other => other.replace(' ', "-"),
+    };
+    if OBJECT_NAMES.contains(&slug.as_str()) {
+        return text(&format!("photos-object-{slug}"));
+    }
     let mut chars = label.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
@@ -1425,6 +1523,67 @@ mod tests {
         );
         assert!(app.catalog.object_labels.is_empty());
         assert!(app.ai_session().is_none());
+    }
+
+    #[test]
+    fn copy_shortcut_takes_the_shown_selection_and_otherwise_the_photo() {
+        let (mut app, _sandbox) = loaded();
+        let photo = app.library.photos[0].id.clone();
+        dispatch(&mut app, Message::Open(photo));
+        assert!(app.photo_ai_available());
+        let copy = |app: &Photos| {
+            crate::app::shortcuts::catalog(app)
+                .into_iter()
+                .find(|binding| binding.id() == "photos-copy-image")
+                .map(|binding| binding.command().clone())
+                .expect("copy shortcut")
+        };
+        assert!(matches!(copy(&app), Message::CopyImage));
+        let key = app.ai_key().expect("key");
+        app.ensure_session(&key);
+        let mut matte = image::GrayImage::new(8, 8);
+        for (x, y, pixel) in matte.enumerate_pixels_mut() {
+            pixel.0 = [if (2..6).contains(&x) && (2..6).contains(&y) {
+                255
+            } else {
+                0
+            }];
+        }
+        let session = app.ai.session.as_mut().expect("session");
+        session.subject = ai_mask::selection(matte);
+        session.input = Some(Input(Arc::new(RgbaImage::new(8, 8))));
+        assert!(matches!(copy(&app), Message::CopyImage));
+        app.ai.session.as_mut().expect("session").focus = Focus::Subject;
+        assert!(matches!(copy(&app), Message::Ai(Action::Copy)));
+        dispatch(&mut app, Message::Ai(Action::Clear));
+        assert!(matches!(copy(&app), Message::CopyImage));
+    }
+
+    #[test]
+    fn object_names_are_localized_with_detector_spellings() {
+        let localizer = crate::localization::catalog();
+        localizer.select(vec!["de".parse().expect("locale")]);
+        localizer.scope(|| {
+            assert_eq!(display_label("dog"), "Hund");
+            assert_eq!(display_label("motorbike"), "Motorrad");
+            assert_eq!(display_label("tvmonitor"), "Fernseher");
+            assert_eq!(display_label("traffic light"), "Ampel");
+            assert_eq!(display_label("tabby cat"), "Tabby cat");
+        });
+        for locale in [
+            "en-US", "en-GB", "ar", "de", "es", "fr", "hu", "it", "nl", "pl", "pt-BR", "sv",
+        ] {
+            localizer.select(vec![locale.parse().expect("locale")]);
+            localizer.scope(|| {
+                for name in OBJECT_NAMES {
+                    let shown = display_label(&name.replace('-', " "));
+                    assert!(
+                        !shown.is_empty() && !shown.starts_with("photos-object-"),
+                        "{locale}: {name} resolved to {shown}"
+                    );
+                }
+            });
+        }
     }
 
     #[test]
