@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.15" date="2026-12-06">
+      <description><p>Photos opens AVIF images and plays animated GIF, WebP and PNG images in the Flatpak. Capture times now respect the time zone recorded by the camera.</p></description>
+    </release>
     <release version="0.1.14" date="2026-12-04">
       <description><p>Smart tools select subjects and objects with clean outlines, copy or save them as transparent images, and find text in photos. AI requests show progress and can be cancelled.</p></description>
     </release>

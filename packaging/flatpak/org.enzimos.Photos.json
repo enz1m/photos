@@ -47,7 +47,7 @@
         },
         {
           "type": "archive",
-          "url": "https://github.com/enz1m/photos/releases/download/v0.1.14/photos-cargo-vendor-0.1.14.tar.xz",
+          "url": "https://github.com/enz1m/photos/releases/download/v0.1.15/photos-cargo-vendor-0.1.15.tar.xz",
           "sha256": "7b720935eeb946cfc18b0bf5238f8daff6bb380e537044412213794ba7c9d42b",
           "strip-components": 1
         },

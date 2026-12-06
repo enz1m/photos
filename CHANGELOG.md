@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15 — 2026-12-06
+
+- Photos opens AVIF images and plays animated GIF, WebP and PNG images in the Flatpak. Capture times now respect the time zone recorded by the camera.
+
 ## 0.1.14 — 2026-12-04
 
 - Smart tools: open them from the sparkle button or by right-clicking a photo. Select the main subject, find objects and tap anything to outline it, then copy it or save it as a transparent PNG. Find text in a photo and copy it.
