@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -7,13 +8,16 @@ use anyhow::{Context, Result};
 use enzui_iced_core::cancellation::{CancelCause, CancelToken};
 use enzui_services::process_transport::{ProcessRequest, StdinPolicy};
 use iced::widget::image::Handle;
-use image::RgbaImage;
+use image::{AnimationDecoder, ImageDecoder, ImageFormat, Limits, RgbaImage};
 use photos_library::{raster, scan};
 
 const MOTION_WIDTH: u32 = 480;
 const MOTION_HEIGHT: u32 = 360;
 pub(crate) const MOTION_FPS: f32 = 15.0;
 const MAX_FRAMES: usize = 90;
+const MAX_SOURCE_FRAMES: usize = 300;
+const MAX_FRAME_DELAY_SECS: f64 = 2.0;
+const DEFAULT_FRAME_DELAY_SECS: f64 = 0.1;
 
 #[derive(Debug)]
 pub(crate) struct Motion {
@@ -36,6 +40,67 @@ fn codec_dir() -> Result<PathBuf> {
     dirs::home_dir()
         .map(|home| home.join(".local/lib/enz-photos/codecs"))
         .context("cannot locate the optional camera RAW decoder")
+}
+
+fn run_process(request: ProcessRequest, cancelled: &(impl Fn() -> bool + Sync)) -> Result<Vec<u8>> {
+    anyhow::ensure!(!cancelled(), "decode cancelled");
+    let cancel = CancelToken::new();
+    let finished = AtomicBool::new(false);
+    let output = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !finished.load(Ordering::Acquire) {
+                if cancelled() {
+                    cancel.cancel(CancelCause::Cancelled);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let output = enzui_services::process_transport::run(request, &cancel);
+        finished.store(true, Ordering::Release);
+        output
+    })?;
+    anyhow::ensure!(
+        output.status.success(),
+        "decoder could not open this file: {}",
+        String::from_utf8_lossy(&output.stderr)
+            .chars()
+            .take(240)
+            .collect::<String>()
+    );
+    anyhow::ensure!(!cancelled(), "decode cancelled");
+    Ok(output.stdout)
+}
+
+fn run_prlimit(
+    program: &str,
+    args: Vec<OsString>,
+    output_limit: usize,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<Vec<u8>> {
+    let request = if Path::new("/usr/bin/prlimit").is_file() {
+        ProcessRequest::new(
+            "/usr/bin/prlimit",
+            StdinPolicy::Null,
+            output_limit,
+            32 * 1024,
+            Duration::from_secs(40),
+        )
+        .args(["--as=1073741824", "--cpu=35", "--", program])
+        .args(args)
+        .env("OMP_NUM_THREADS", "1")
+    } else {
+        ProcessRequest::new(
+            program,
+            StdinPolicy::Null,
+            output_limit,
+            32 * 1024,
+            Duration::from_secs(40),
+        )
+        .args(args)
+        .env("OMP_NUM_THREADS", "1")
+    };
+    run_process(request, cancelled)
 }
 
 fn helper(
@@ -119,32 +184,117 @@ fn helper(
             .env("LD_LIBRARY_PATH", "/codecs/usr/lib");
     }
     let request = request.args(args);
-    let cancel = CancelToken::new();
-    let finished = AtomicBool::new(false);
-    let output = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            while !finished.load(Ordering::Acquire) {
-                if cancelled() {
-                    cancel.cancel(CancelCause::Cancelled);
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        });
-        let output = enzui_services::process_transport::run(request, &cancel);
-        finished.store(true, Ordering::Release);
-        output
-    })?;
+    run_process(request, cancelled)
+}
+
+fn is_avif(bytes: &[u8]) -> bool {
+    if bytes.get(4..8) != Some(b"ftyp") {
+        return false;
+    }
+    let length = bytes
+        .get(..4)
+        .and_then(|v| v.try_into().ok())
+        .map(u32::from_be_bytes)
+        .unwrap_or(0) as usize;
+    let end = if length == 0 {
+        bytes.len()
+    } else {
+        length.min(bytes.len())
+    }
+    .min(256);
+    if end < 12 {
+        return false;
+    }
+    if matches!(&bytes[8..12], b"avif" | b"avis") {
+        return true;
+    }
+    bytes.get(16..end).is_some_and(|compat| {
+        compat
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|b| matches!(b, b"avif" | b"avis"))
+    })
+}
+
+fn probe_dimensions(input: &Path, cancelled: &(impl Fn() -> bool + Sync)) -> Result<(u32, u32)> {
+    let mut args: Vec<OsString> = [
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=width,height",
+        "-of",
+        "json",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(input.as_os_str().to_owned());
+    let output = run_prlimit("/usr/bin/ffprobe", args, 16 * 1024, cancelled)?;
+    let probe: serde_json::Value = serde_json::from_slice(&output)?;
+    let stream = &probe["streams"][0];
+    let width = stream["width"].as_u64().context("missing frame width")?;
+    let height = stream["height"].as_u64().context("missing frame height")?;
     anyhow::ensure!(
-        output.status.success(),
-        "decoder could not open this file: {}",
-        String::from_utf8_lossy(&output.stderr)
-            .chars()
-            .take(240)
-            .collect::<String>()
+        width > 0
+            && height > 0
+            && width <= 32_768
+            && height <= 32_768
+            && width.saturating_mul(height) <= raster::MAX_PIXELS,
+        "image exceeds the 64 megapixel limit"
     );
+    Ok((u32::try_from(width)?, u32::try_from(height)?))
+}
+
+fn decode_avif(
+    bytes: &[u8],
+    limit: Option<u32>,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<RgbaImage> {
     anyhow::ensure!(!cancelled(), "decode cancelled");
-    Ok(output.stdout)
+    anyhow::ensure!(
+        bytes.len() as u64 <= raster::MAX_ENCODED_BYTES,
+        "photo exceeds the encoded or 64 megapixel size limit"
+    );
+    let temporary = tempfile::tempdir()?;
+    let input = temporary.path().join("input.avif");
+    std::fs::write(&input, bytes)?;
+    probe_dimensions(&input, cancelled)?;
+    let mut args: Vec<OsString> = [
+        "-nostdin",
+        "-v",
+        "error",
+        "-threads",
+        "1",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-i",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(input.into_os_string());
+    args.extend(["-an", "-sn", "-frames:v", "1"].map(OsString::from));
+    if let Some(limit) = limit {
+        let limit = limit.max(1);
+        args.extend([
+            OsString::from("-vf"),
+            format!(
+                "scale=w=max(1\\,min(iw\\,{limit})):h=max(1\\,min(ih\\,{limit})):force_original_aspect_ratio=decrease"
+            )
+            .into(),
+        ]);
+    }
+    args.extend(["-threads", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"].map(OsString::from));
+    let output = run_prlimit(
+        "/usr/bin/ffmpeg",
+        args,
+        raster::MAX_ENCODED_BYTES as usize,
+        cancelled,
+    )?;
+    raster::decode(&output, cancelled).map_err(Into::into)
 }
 
 pub(crate) fn decode(
@@ -197,10 +347,12 @@ pub(crate) fn decode(
     if let Ok(pixels) = raster::decode(bytes, cancelled) {
         return Ok(pixels);
     }
+    if is_avif(bytes) || extension(path) == "avif" {
+        return decode_avif(bytes, limit, cancelled);
+    }
     let format = match extension(path).as_str() {
         "psd" => "PSD",
         "psb" => "PSB",
-        "avif" => "AVIF",
         "heic" | "heif" | "heics" | "heifs" => "HEIC",
         "jxl" => "JXL",
         "tga" => "TGA",
@@ -267,6 +419,198 @@ pub(crate) fn decode(
     raster::decode(&output, cancelled).map_err(Into::into)
 }
 
+fn check_decoder_limits<D: ImageDecoder>(decoder: &mut D) -> Result<()> {
+    let (w, h) = decoder.dimensions();
+    anyhow::ensure!(
+        w > 0
+            && h > 0
+            && w <= 32_768
+            && h <= 32_768
+            && u64::from(w) * u64::from(h) <= raster::MAX_PIXELS,
+        "image exceeds the 64 megapixel limit"
+    );
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(32_768);
+    limits.max_image_height = Some(32_768);
+    limits.max_alloc = Some(raster::MAX_PIXELS * 4);
+    decoder.set_limits(limits)?;
+    Ok(())
+}
+
+fn frame_delay_secs(delay: image::Delay) -> f64 {
+    let (num, den) = delay.numer_denom_ms();
+    let raw_ms = if den == 0 {
+        0.0
+    } else {
+        f64::from(num) / f64::from(den)
+    };
+    if raw_ms < 20.0 {
+        DEFAULT_FRAME_DELAY_SECS
+    } else {
+        (raw_ms / 1000.0).min(MAX_FRAME_DELAY_SECS)
+    }
+}
+
+fn motion_handle(pixels: &RgbaImage) -> Handle {
+    let resized = if pixels.width() > MOTION_WIDTH || pixels.height() > MOTION_HEIGHT {
+        let ratio = (f64::from(MOTION_WIDTH) / f64::from(pixels.width()))
+            .min(f64::from(MOTION_HEIGHT) / f64::from(pixels.height()));
+        let w = (f64::from(pixels.width()) * ratio).round().max(1.0) as u32;
+        let h = (f64::from(pixels.height()) * ratio).round().max(1.0) as u32;
+        image::imageops::resize(pixels, w, h, image::imageops::FilterType::Triangle)
+    } else {
+        pixels.clone()
+    };
+    Handle::from_rgba(resized.width(), resized.height(), resized.into_raw())
+}
+
+fn collect_motion_frames(
+    frames: image::Frames<'_>,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<Vec<Handle>> {
+    let step = 1.0 / f64::from(MOTION_FPS);
+    let mut output = Vec::new();
+    let mut elapsed = 0.0_f64;
+    let mut distinct = 0usize;
+    for (source_count, frame) in frames.enumerate() {
+        anyhow::ensure!(!cancelled(), "decode cancelled");
+        if output.len() >= MAX_FRAMES || source_count >= MAX_SOURCE_FRAMES {
+            break;
+        }
+        let frame = frame?;
+        distinct += 1;
+        let end = elapsed + frame_delay_secs(frame.delay());
+        let mut handle: Option<Handle> = None;
+        while output.len() < MAX_FRAMES && (output.len() as f64 * step) < end {
+            output.push(
+                handle
+                    .get_or_insert_with(|| motion_handle(frame.buffer()))
+                    .clone(),
+            );
+        }
+        // Keep short multi-frame clips animated even when frame 2 finishes within the first tick.
+        if distinct == 2 && output.len() < 2 {
+            output.push(
+                handle
+                    .get_or_insert_with(|| motion_handle(frame.buffer()))
+                    .clone(),
+            );
+        }
+        elapsed = end;
+    }
+    if distinct <= 1 {
+        return Ok(Vec::new());
+    }
+    Ok(output)
+}
+
+fn native_motion(
+    bytes: &[u8],
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<Option<Vec<Handle>>> {
+    anyhow::ensure!(!cancelled(), "decode cancelled");
+    match image::guess_format(bytes).ok() {
+        Some(ImageFormat::Gif) => {
+            let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))?;
+            check_decoder_limits(&mut decoder)?;
+            Ok(Some(collect_motion_frames(
+                decoder.into_frames(),
+                cancelled,
+            )?))
+        }
+        Some(ImageFormat::WebP) => {
+            let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))?;
+            if !decoder.has_animation() {
+                return Ok(Some(Vec::new()));
+            }
+            check_decoder_limits(&mut decoder)?;
+            Ok(Some(collect_motion_frames(
+                decoder.into_frames(),
+                cancelled,
+            )?))
+        }
+        Some(ImageFormat::Png) => {
+            let mut decoder = image::codecs::png::PngDecoder::new(Cursor::new(bytes))?;
+            if !decoder.is_apng()? {
+                return Ok(Some(Vec::new()));
+            }
+            check_decoder_limits(&mut decoder)?;
+            Ok(Some(collect_motion_frames(
+                decoder.apng()?.into_frames(),
+                cancelled,
+            )?))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn select_native_frame(
+    frames: image::Frames<'_>,
+    frame_index: usize,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<RgbaImage> {
+    let target = frame_index as f64 / f64::from(MOTION_FPS);
+    let mut elapsed = 0.0_f64;
+    let mut selected = None;
+    for (source_count, frame) in frames.enumerate() {
+        anyhow::ensure!(!cancelled(), "decode cancelled");
+        if source_count >= MAX_SOURCE_FRAMES {
+            break;
+        }
+        let frame = frame?;
+        elapsed += frame_delay_secs(frame.delay());
+        selected = Some(frame.into_buffer());
+        if elapsed > target {
+            break;
+        }
+    }
+    selected.context("animation contains no frames")
+}
+
+fn native_extract_frame(
+    bytes: &[u8],
+    frame_index: usize,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<Option<RgbaImage>> {
+    anyhow::ensure!(!cancelled(), "decode cancelled");
+    match image::guess_format(bytes).ok() {
+        Some(ImageFormat::Gif) => {
+            let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))?;
+            check_decoder_limits(&mut decoder)?;
+            Ok(Some(select_native_frame(
+                decoder.into_frames(),
+                frame_index,
+                cancelled,
+            )?))
+        }
+        Some(ImageFormat::WebP) => {
+            let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))?;
+            if !decoder.has_animation() {
+                return Ok(None);
+            }
+            check_decoder_limits(&mut decoder)?;
+            Ok(Some(select_native_frame(
+                decoder.into_frames(),
+                frame_index,
+                cancelled,
+            )?))
+        }
+        Some(ImageFormat::Png) => {
+            let mut decoder = image::codecs::png::PngDecoder::new(Cursor::new(bytes))?;
+            if !decoder.is_apng()? {
+                return Ok(None);
+            }
+            check_decoder_limits(&mut decoder)?;
+            Ok(Some(select_native_frame(
+                decoder.apng()?.into_frames(),
+                frame_index,
+                cancelled,
+            )?))
+        }
+        _ => Ok(None),
+    }
+}
+
 fn sequence_brand(bytes: &[u8]) -> bool {
     if bytes.get(4..8) != Some(b"ftyp") {
         return false;
@@ -305,28 +649,65 @@ pub(crate) fn motion(
 ) -> Result<Option<Motion>> {
     let ext = extension(path);
     let companion = motion_companion(path);
-    let heif_sequence = if companion.is_none() && matches!(ext.as_str(), "heic" | "heif") {
-        sequence_brand(&raster::read_bounded(path)?)
+    let (path, bytes) = if let Some(companion) = companion {
+        let bytes = raster::read_bounded(&companion)?;
+        (companion, bytes)
     } else {
-        false
+        let maybe_animated = matches!(
+            ext.as_str(),
+            "gif" | "webp" | "png" | "apng" | "avif" | "heic" | "heif" | "heics" | "heifs"
+        );
+        let bytes = raster::read_bounded(path)?;
+        if let Some(frames) = native_motion(&bytes, cancelled)? {
+            return Ok((frames.len() > 1).then(|| Motion {
+                path: path.to_owned(),
+                frames,
+            }));
+        }
+        let heif_or_avif_sequence = sequence_brand(&bytes);
+        if !maybe_animated && !heif_or_avif_sequence {
+            return Ok(None);
+        }
+        if matches!(ext.as_str(), "heic" | "heif" | "avif") && !heif_or_avif_sequence {
+            return Ok(None);
+        }
+        (path.to_owned(), bytes)
     };
-    let candidate = companion.or_else(|| {
-        (heif_sequence
-            || matches!(
-                ext.as_str(),
-                "gif" | "webp" | "png" | "apng" | "avif" | "heics" | "heifs"
-            ))
-        .then(|| path.to_owned())
-    });
-    let Some(path) = candidate else {
-        return Ok(None);
-    };
-    let bytes = raster::read_bounded(&path)?;
-    let args = ["/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-protocol_whitelist", "file,pipe", "-i", "/input", "-an", "-sn", "-vf",
-        "fps=15,scale=480:360:force_original_aspect_ratio=decrease,pad=480:360:(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba",
-        "-frames:v", "90", "-threads", "1", "-f", "rawvideo", "pipe:1"].map(OsString::from).into();
+    let temporary = tempfile::tempdir()?;
+    let input = temporary.path().join("input");
+    std::fs::write(&input, &bytes)?;
+    probe_dimensions(&input, cancelled)?;
+    let mut args: Vec<OsString> = [
+        "-nostdin",
+        "-v",
+        "error",
+        "-threads",
+        "1",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-i",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(input.into_os_string());
+    args.extend(
+        [
+            "-an",
+            "-sn",
+            "-vf",
+            "fps=15,scale=480:360:force_original_aspect_ratio=decrease,pad=480:360:(ow-iw)/2:(oh-ih)/2:color=black@0,format=rgba",
+            "-frames:v",
+            "90",
+            "-threads",
+            "1",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ]
+        .map(OsString::from),
+    );
     let frame_bytes = (MOTION_WIDTH * MOTION_HEIGHT * 4) as usize;
-    let output = helper(&bytes, args, MAX_FRAMES * frame_bytes, cancelled, false)?;
+    let output = run_prlimit("/usr/bin/ffmpeg", args, MAX_FRAMES * frame_bytes, cancelled)?;
     anyhow::ensure!(
         output.len() % frame_bytes == 0,
         "motion decoder returned an incomplete frame"
@@ -338,85 +719,17 @@ pub(crate) fn motion(
     Ok((frames.len() > 1).then(|| Motion { path, frames }))
 }
 
-fn motion_dimensions(bytes: &[u8], cancelled: &(impl Fn() -> bool + Sync)) -> Result<(u32, u32)> {
-    let args = [
-        "/usr/bin/ffprobe",
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-select_streams",
-        "v:0",
-        "-show_entries",
-        "stream=width,height",
-        "-of",
-        "json",
-        "/input",
-    ]
-    .map(OsString::from)
-    .into();
-    let output = helper(bytes, args, 16 * 1024, cancelled, false)?;
-    let probe: serde_json::Value = serde_json::from_slice(&output)?;
-    let stream = &probe["streams"][0];
-    let width = stream["width"].as_u64().context("missing frame width")?;
-    let height = stream["height"].as_u64().context("missing frame height")?;
-    anyhow::ensure!(
-        width > 0
-            && height > 0
-            && width <= 32768
-            && height <= 32768
-            && width.saturating_mul(height) <= raster::MAX_PIXELS,
-        "frame exceeds the 64 megapixel limit"
-    );
-    Ok((u32::try_from(width)?, u32::try_from(height)?))
-}
-
-pub(crate) fn extract_frame(
+fn save_extracted_frame(
     path: &Path,
     frame: usize,
+    pixels: &RgbaImage,
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<PathBuf> {
-    let bytes = raster::read_bounded(path)?;
-    motion_dimensions(&bytes, cancelled)?;
-    let seconds = format!("{:.6}", frame as f32 / MOTION_FPS);
-    let args = [
-        "/usr/bin/ffmpeg",
-        "-nostdin",
-        "-v",
-        "error",
-        "-threads",
-        "1",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-i",
-        "/input",
-        "-ss",
-        &seconds,
-        "-frames:v",
-        "1",
-        "-threads",
-        "1",
-        "-f",
-        "image2pipe",
-        "-c:v",
-        "png",
-        "pipe:1",
-    ]
-    .map(OsString::from)
-    .into();
-    let output = helper(
-        &bytes,
-        args,
-        raster::MAX_ENCODED_BYTES as usize,
-        cancelled,
-        false,
-    )?;
-    let pixels = raster::decode(&output, cancelled)?;
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     for suffix in 1..=1000 {
         let target = path.with_file_name(format!("{stem}-frame-{}-{suffix}.png", frame + 1));
         match super::export_encoded(
-            &pixels,
+            pixels,
             &Default::default(),
             &target,
             super::ExportOptions::default(),
@@ -431,12 +744,68 @@ pub(crate) fn extract_frame(
     anyhow::bail!("no unused frame filename is available")
 }
 
+pub(crate) fn extract_frame(
+    path: &Path,
+    frame: usize,
+    cancelled: &(impl Fn() -> bool + Sync),
+) -> Result<PathBuf> {
+    let bytes = raster::read_bounded(path)?;
+    if let Some(pixels) = native_extract_frame(&bytes, frame, cancelled)? {
+        return save_extracted_frame(path, frame, &pixels, cancelled);
+    }
+    let temporary = tempfile::tempdir()?;
+    let input = temporary.path().join("input");
+    std::fs::write(&input, &bytes)?;
+    probe_dimensions(&input, cancelled)?;
+    let seconds = format!("{:.6}", frame as f32 / MOTION_FPS);
+    let mut args: Vec<OsString> = [
+        "-nostdin",
+        "-v",
+        "error",
+        "-threads",
+        "1",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-i",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(input.into_os_string());
+    args.extend(
+        [
+            "-ss",
+            &seconds,
+            "-frames:v",
+            "1",
+            "-threads",
+            "1",
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "png",
+            "pipe:1",
+        ]
+        .map(OsString::from),
+    );
+    let output = run_prlimit(
+        "/usr/bin/ffmpeg",
+        args,
+        raster::MAX_ENCODED_BYTES as usize,
+        cancelled,
+    )?;
+    let pixels = raster::decode(&output, cancelled)?;
+    save_extracted_frame(path, frame, &pixels, cancelled)
+}
+
 pub(crate) fn may_animate(path: &Path, bytes: &[u8]) -> bool {
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return true;
+    }
     match extension(path).as_str() {
         "gif" | "heics" | "heifs" => true,
         "heic" | "heif" | "avif" => sequence_brand(bytes),
         "png" | "apng" => bytes.windows(4).any(|v| v == b"acTL"),
         "webp" => bytes.windows(4).any(|v| v == b"ANIM"),
-        _ => false,
+        _ => is_avif(bytes) && sequence_brand(bytes),
     }
 }

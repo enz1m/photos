@@ -192,3 +192,123 @@ fn export_normalized_wide_gamut_pixels_retain_srgb_instead_of_the_source_profile
     assert!(reopened.icc_profile.is_some());
     assert_eq!(std::fs::read(path).expect("source bytes"), original);
 }
+
+#[test]
+fn avif_decodes_full_resolution_thumbnails_and_mismatched_extension() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let avif_bytes = include_bytes!("../../tests/fixtures/synthetic.avif");
+    let path = sandbox.path().join("sample.avif");
+    std::fs::write(&path, avif_bytes).expect("AVIF fixture");
+
+    let report = scan::scan(&[sandbox.path().to_owned()], Default::default(), || false);
+    assert_eq!(report.photos.len(), 1);
+    let photo = &report.photos[0];
+
+    let loaded = load_photo(&path, || false).expect("AVIF decode");
+    assert_eq!(loaded.pixels.dimensions(), (96, 64));
+    assert!(!loaded.animate);
+    let left = loaded.pixels.get_pixel(24, 32);
+    let right = loaded.pixels.get_pixel(72, 32);
+    assert!(left[2] > 180 && left[0] < 60, "{left:?}");
+    assert!(right[0] > 180 && right[2] < 60, "{right:?}");
+
+    let shrunk = pixels_from_handle(thumbnail_sized(photo, None, 48, || false).expect("small"))
+        .expect("pixels");
+    assert_eq!(shrunk.dimensions(), (48, 32));
+
+    let unscaled = pixels_from_handle(thumbnail_sized(photo, None, 512, || false).expect("thumb"))
+        .expect("pixels");
+    assert_eq!(unscaled.dimensions(), (96, 64));
+
+    let renamed = sandbox.path().join("renamed.jpg");
+    std::fs::write(&renamed, avif_bytes).expect("renamed AVIF");
+    let sniffed = load_photo(&renamed, || false).expect("AVIF magic decode");
+    assert_eq!(sniffed.pixels.dimensions(), (96, 64));
+
+    assert!(formats::decode(&path, avif_bytes, None, &|| true).is_err());
+
+    let corrupt = sandbox.path().join("corrupt.avif");
+    let bad = b"\x00\x00\x00\x14ftypavif\x00\x00\x00\x00avifnot-a-valid-stream";
+    std::fs::write(&corrupt, bad).expect("corrupt AVIF");
+    assert!(formats::decode(&corrupt, bad, None, &|| false).is_err());
+}
+
+fn encode_gif(frames: &[([u8; 4], u32)], width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+        for &(rgba, delay_ms) in frames {
+            let buffer = RgbaImage::from_pixel(width, height, image::Rgba(rgba));
+            let frame = image::Frame::from_parts(
+                buffer,
+                0,
+                0,
+                image::Delay::from_numer_denom_ms(delay_ms, 1),
+            );
+            encoder.encode_frame(frame).expect("encode GIF frame");
+        }
+    }
+    bytes
+}
+
+#[test]
+fn animated_gif_decodes_frames_extracts_frame_and_bounds_long_animations() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let gif_path = sandbox.path().join("anim.gif");
+    let gif_bytes = encode_gif(
+        &[
+            ([220, 20, 20, 255], 160),
+            ([20, 220, 20, 255], 160),
+            ([20, 20, 220, 255], 160),
+            ([220, 220, 20, 255], 160),
+        ],
+        64,
+        48,
+    );
+    std::fs::write(&gif_path, &gif_bytes).expect("write animated GIF");
+
+    let loaded = load_photo(&gif_path, || false).expect("load animated GIF");
+    assert_eq!(loaded.pixels.dimensions(), (64, 48));
+    assert!(loaded.animate);
+
+    let motion = formats::motion(&gif_path, &|| false)
+        .expect("motion decode")
+        .expect("multi-frame GIF should animate");
+    assert!(motion.frames.len() > 1 && motion.frames.len() <= 90);
+    let first = pixels_from_handle(motion.frames[0].clone()).expect("first frame");
+    let last =
+        pixels_from_handle(motion.frames.last().expect("last frame").clone()).expect("last pixels");
+    assert_eq!(first.dimensions(), (64, 48));
+    assert!(first.get_pixel(32, 24)[0] > 180 && first.get_pixel(32, 24)[2] < 60);
+    assert!(last.get_pixel(32, 24)[0] > 180 && last.get_pixel(32, 24)[1] > 180);
+
+    let extracted =
+        formats::extract_frame(&gif_path, motion.frames.len() - 1, &|| false).expect("save frame");
+    let saved = image::open(&extracted).expect("PNG").into_rgba8();
+    assert_eq!(saved.dimensions(), (64, 48));
+    assert!(saved.get_pixel(32, 24)[0] > 180 && saved.get_pixel(32, 24)[1] > 180);
+
+    let static_path = sandbox.path().join("static.gif");
+    std::fs::write(
+        &static_path,
+        encode_gif(&[([50, 100, 150, 255], 200)], 16, 16),
+    )
+    .expect("static GIF");
+    assert!(
+        formats::motion(&static_path, &|| false)
+            .expect("static GIF motion")
+            .is_none()
+    );
+
+    let long_frames: Vec<_> = (0..120)
+        .map(|i| ([(i * 2) as u8, 40, 200, 255], 100))
+        .collect();
+    let long_path = sandbox.path().join("long.gif");
+    std::fs::write(&long_path, encode_gif(&long_frames, 16, 16)).expect("long GIF");
+    let bounded = formats::motion(&long_path, &|| false)
+        .expect("long GIF motion")
+        .expect("long GIF should animate");
+    assert_eq!(bounded.frames.len(), 90);
+
+    assert!(formats::motion(&gif_path, &|| true).is_err());
+}

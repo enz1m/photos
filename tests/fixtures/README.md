@@ -17,3 +17,8 @@ is not a dependency of the test.
 `solid-960x640.heic` is a synthetic solid-color 960 × 640 image used to verify
 that oversized HEIC decoder output is reduced before thumbnail-cache admission.
 It contains no personal media or metadata and is covered by the project license.
+
+`synthetic.avif` is a synthetic 96 × 64 two-tone AVIF image (left half blue,
+right half red) used to verify AVIF decoding, thumbnail scaling, and content
+sniffing without a helper sandbox. It contains no personal media or metadata and
+is covered by the project license.
