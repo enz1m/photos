@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 — 2026-12-09
+
+- Maintenance release with an updated compression library. Photos works the same as before.
+
 ## 0.1.15 — 2026-12-06
 
 - Photos opens AVIF images and plays animated GIF, WebP and PNG images in the Flatpak. Capture times now respect the time zone recorded by the camera.
