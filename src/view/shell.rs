@@ -338,10 +338,22 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                     .into_element()
             }
         };
-        bar = bar.leading(grouping);
+        if enzui_iced_widgets::phone::is_phone() {
+            // a phone: the destination's large title, as the other apps' main screens (the
+            // grouping — All, Months, Years — is in the ⋮ menu: `phone_grouping_actions`)
+            let _ = grouping;
+            let title = match app.destination {
+                Destination::Favorites => "photos-favorites",
+                Destination::Imports => "photos-imports",
+                _ => "photos-library",
+            };
+            bar = bar.title(text(title)).phone_large_title(true);
+        } else {
+            bar = bar.leading(grouping);
+        }
     } else if enzui_iced_widgets::phone::is_phone() {
-        // a phone's Albums page has no grouping picker: its title, as the app bar has it
-        bar = bar.title(text("photos-albums"));
+        // a phone's Albums page has no grouping picker: its large title
+        bar = bar.title(text("photos-albums")).phone_large_title(true);
     }
     bar.id("photos-window").into_element()
 }
@@ -508,11 +520,26 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
             ),
         );
     }
+    // a phone's library: the grouping in the menu (the title takes the bar), and only search and
+    // the menu beside the title
+    let phone_library = enzui_iced_widgets::phone::is_phone()
+        && !app.cloud.open
+        && app.viewer.is_none()
+        && app.period_filter.is_none()
+        && app.destination != Destination::Albums;
+    if phone_library {
+        actions.extend(phone_grouping_actions(app));
+    }
     let control = enzui_iced_widgets::toolbar_icon::TitlebarAffordanceTokens::default()
         .effective_control_size();
-    let width = actions.len() as f32 * control + actions.len().saturating_sub(1) as f32 * 4.0;
+    let inline = if phone_library { 2 } else { actions.len() };
+    let width = inline as f32 * control + inline.saturating_sub(1) as f32 * 4.0;
+    let mut bar = enz_action_bar(actions, Message::ToggleOverflow);
+    if phone_library {
+        bar = bar.max_inline_actions(0);
+    }
     iced::widget::container(
-        enz_action_bar(actions, Message::ToggleOverflow)
+        bar
             .collector(Collector::Kebab {
                 icon: "ellipsis-vertical".into(),
                 tokens: None,
@@ -762,4 +789,21 @@ fn titlebar_fade<'a>(
 fn nonzero_count(n: impl Into<usize>) -> String {
     let n = n.into();
     if n == 0 { String::new() } else { n.to_string() }
+}
+
+/// A phone's library grouping (All, Months, Years) as checked rows of the ⋮ menu
+fn phone_grouping_actions(app: &Photos) -> Vec<ActionItem<'_, Message>> {
+    use enzui_iced_core::menu_model::CheckState;
+    [
+        ("photos-group-all", text("photos-all"), Grouping::All),
+        ("photos-group-months", text("photos-months"), Grouping::Months),
+        ("photos-group-years", text("photos-years"), Grouping::Years),
+    ]
+    .into_iter()
+    .map(|(id, label, grouping)| {
+        super::controls::icon_action("photos-library-actions", id, "calendar", label, Message::Grouping(grouping), true)
+            .check(if app.grouping == grouping { CheckState::Checked } else { CheckState::Unchecked })
+            .group("grouping")
+    })
+    .collect()
 }
