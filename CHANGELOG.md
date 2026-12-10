@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 — 2026-12-10
+
+- Interface and accessibility improvements.
+
 ## 0.1.16 — 2026-12-09
 
 - Maintenance release with an updated compression library. Photos works the same as before.

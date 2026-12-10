@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.17" date="2026-12-10">
+      <description><p>Interface and accessibility improvements.</p></description>
+    </release>
     <release version="0.1.16" date="2026-12-09">
       <description><p>Maintenance release with an updated compression library. Photos works the same as before.</p></description>
     </release>
