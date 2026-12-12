@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19 — 2026-12-12
+
+- Large libraries show their first thumbnails within seconds and use less memory while importing, browsing and editing. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.
+
 ## 0.1.18 — 2026-12-12
 
 - Opens faster and uses less memory.

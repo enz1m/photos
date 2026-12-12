@@ -1,6 +1,6 @@
 [package]
 name = "enz-photos"
-version = "0.1.18"
+version = "0.1.19"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -14,15 +14,15 @@ members = ["crates/photos-library"]
 resolver = "3"
 
 [dependencies]
-enzui-ai = { git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
+enzui-ai = { git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
 photos-library = { path = "crates/photos-library" }
-iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "8119fb7c5c5e432bdbd3d1bb475b5ad4471690b1", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "linux-theme-detection", "wayland", "wayland-dlopen", "wayland-decorations", "canvas", "svg", "a11y", "tokio", "image-without-codecs", "advanced"] }
-enzui-iced-core = { package = "enzui-core", features = ["accesskit", "portal-dbus"], git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
-enzui-activity = { git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
-enzui-iced-theme = { package = "enzui-theme", git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
-enzui-iced-widgets = { package = "enzui-widgets", features = ["portal-dbus", "application-dbus"], git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
-enzui-iced-resources = { package = "enzui-resources", default-features = false, features = ["heif"], git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
-enzui-iced-wayland = { package = "enzui-wayland", git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
+iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "d1d6ff2b4335c4b2faac22564f0aebe120872a46", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "linux-theme-detection", "wayland", "wayland-dlopen", "wayland-decorations", "canvas", "svg", "a11y", "tokio", "image-without-codecs", "advanced"] }
+enzui-iced-core = { package = "enzui-core", features = ["accesskit", "portal-dbus"], git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
+enzui-activity = { git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
+enzui-iced-theme = { package = "enzui-theme", git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
+enzui-iced-widgets = { package = "enzui-widgets", features = ["portal-dbus", "application-dbus"], git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
+enzui-iced-resources = { package = "enzui-resources", default-features = false, features = ["heif"], git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
+enzui-iced-wayland = { package = "enzui-wayland", git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff", "ico", "pnm", "tga", "qoi", "hdr", "exr"] }
 jpeg-decoder = { version = "0.3.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -34,7 +34,7 @@ tracing = "0.1"
 tokio = { version = "1", default-features = false, features = ["time"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
-enzui-services = { features = ["gstreamer", "secret-service"], git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
+enzui-services = { features = ["gstreamer", "secret-service"], git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
 curl = { version = "0.4.50", default-features = false, features = ["ssl"] }
 url = "2"
 sha2 = "0.10"
@@ -43,11 +43,11 @@ tempfile = "3"
 moxcms = "0.8"
 gstreamer = "0.23"
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
-enzui-parent-lease = { git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }
+enzui-parent-lease = { git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }
 
 [dev-dependencies]
-iced_test = { git = "https://github.com/enz1m/enzim-iced.git", rev = "8119fb7c5c5e432bdbd3d1bb475b5ad4471690b1" }
-iced_runtime = { git = "https://github.com/enz1m/enzim-iced.git", rev = "8119fb7c5c5e432bdbd3d1bb475b5ad4471690b1" }
+iced_test = { git = "https://github.com/enz1m/enzim-iced.git", rev = "d1d6ff2b4335c4b2faac22564f0aebe120872a46" }
+iced_runtime = { git = "https://github.com/enz1m/enzim-iced.git", rev = "d1d6ff2b4335c4b2faac22564f0aebe120872a46" }
 
 [profile.dev]
 debug = "line-tables-only"
