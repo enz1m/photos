@@ -31,7 +31,7 @@ dirs = "5"
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 tracing = "0.1"
-tokio = { version = "1", default-features = false, features = ["time"] }
+tokio = { version = "1", default-features = false, features = ["time", "net"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 enzui-services = { features = ["gstreamer", "secret-service"], git = "https://github.com/enz1m/enzui.git", rev = "d11571e1d46ff300a1645ebad44ae42861f841a1" }

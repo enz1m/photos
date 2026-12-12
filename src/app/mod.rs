@@ -283,6 +283,7 @@ impl Photos {
                 iced::time::every(std::time::Duration::from_secs(60))
                     .map(|_| Message::Cloud(cloud::Event::Sync(cloud_sync::Event::Tick)))
             },
+            crate::mount_watch::subscription(&self.catalog.sources).map(|_| Message::Refresh),
             self.instance.subscription(|_| Message::InstanceWake),
             self.theme.subscription().map(Message::Theme),
             self.viewer
