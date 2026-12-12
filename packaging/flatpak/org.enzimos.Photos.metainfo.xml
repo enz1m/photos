@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.21" date="2026-12-12">
+      <description><p>Refresh the library when a source drive connects or disconnects.</p></description>
+    </release>
     <release version="0.1.20" date="2026-12-12">
       <description><p>Print in the viewer sends the edited photo to the print dialog.</p></description>
     </release>

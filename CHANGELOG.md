@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 — 2026-12-12
+
+- Refresh the library when a source drive connects or disconnects.
+
 ## 0.1.20 — 2026-12-12
 
 - Print in the viewer sends the edited photo to the print dialog.
