@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20 — 2026-12-12
+
+- Print in the viewer sends the edited photo to the print dialog.
+
 ## 0.1.19 — 2026-12-12
 
 - Large libraries show their first thumbnails within seconds and use less memory while importing, browsing and editing. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.
