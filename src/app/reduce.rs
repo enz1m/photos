@@ -975,6 +975,19 @@ impl Photos {
                 }
             }
             Message::CopyImage => return self.copy_image(),
+            Message::PrintPhoto => return self.print_photo(),
+            Message::PrintFinished(result) => {
+                if let Some(ok) = result {
+                    self.notice(
+                        if ok {
+                            "Sent to the printer"
+                        } else {
+                            "Could not print the photo"
+                        },
+                        !ok,
+                    );
+                }
+            }
             Message::SaveCopy => return self.save_copy(),
             Message::CopyPrepared(generation, result) => {
                 if generation == self.load_generation && self.viewer.is_some() && !self.cloud.open {

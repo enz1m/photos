@@ -83,6 +83,50 @@ impl Photos {
             )
         })
     }
+    pub(crate) fn print_photo(&self) -> Task<Message> {
+        use enzui_iced_core::portal::PortalOutcome;
+        use enzui_iced_widgets::print_pdf::PdfDocument;
+        let Some(viewer) = &self.viewer else {
+            return Task::none();
+        };
+        let Some(source) = viewer.loaded.clone() else {
+            return Task::none();
+        };
+        let recipe = viewer.recipe.clone();
+        let title = self
+            .selected_photo()
+            .and_then(|photo| photo.path.file_name())
+            .map_or_else(
+                || "Photo".to_owned(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+        let job = self.workers.submit(self.load_generation, move |context| {
+            // The oriented proxy bounds memory independently of the original resolution.
+            let pixels = recipe.apply(&source.proxy).ok()?;
+            if context.is_cancelled() {
+                return None;
+            }
+            let (w, h) = pixels.dimensions();
+            let (paper, width) = photo_layout(w, h);
+            let mut pdf = PdfDocument::new(paper);
+            pdf.image(pixels.into_raw(), w, h, width);
+            Some(pdf.print_request().ok()?.title(title))
+        });
+        Task::perform(
+            async move {
+                let Ok(Some(request)) = job.await.into_result() else {
+                    return Some(false);
+                };
+                match request.send().await {
+                    PortalOutcome::Completed(_) => Some(true),
+                    PortalOutcome::Cancelled(_) => None,
+                    _ => Some(false),
+                }
+            },
+            Message::PrintFinished,
+        )
+    }
+
     pub(crate) fn save_copy(&mut self) -> Task<Message> {
         if self.cloud.open || self.cloud.playback_service {
             let Some(asset) = self
@@ -171,6 +215,14 @@ impl Photos {
             Item::separator(),
         ];
         if !video {
+            if !remote {
+                items.push(item(
+                    "Print…",
+                    "printer",
+                    Message::PrintPhoto,
+                    ready && !self.busy,
+                ));
+            }
             items.push(item("Copy image", "copy", Message::CopyImage, ready));
         }
         if !video || remote {
@@ -262,10 +314,30 @@ impl Photos {
     }
 }
 
+fn photo_layout(w: u32, h: u32) -> (enzui_iced_widgets::print_pdf::PageSetup, f32) {
+    let mut paper = enzui_iced_widgets::print_pdf::PageSetup::A4;
+    if w > h {
+        std::mem::swap(&mut paper.width, &mut paper.height);
+    }
+    let width = (paper.width - 2.0 * paper.margin)
+        .min((paper.height - 2.0 * paper.margin) * w as f32 / h as f32);
+    (paper, width)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use iced::futures::{StreamExt, executor::block_on};
+    #[test]
+    fn print_keeps_tall_and_wide_photos_inside_the_margins() {
+        for (w, h) in [(400, 1600), (1600, 400), (800, 800)] {
+            let (paper, width) = photo_layout(w, h);
+            assert_eq!(paper.width > paper.height, w > h);
+            assert!(width <= paper.width - 2.0 * paper.margin);
+            assert!(width * h as f32 / w as f32 <= paper.height - 2.0 * paper.margin + 0.01);
+        }
+    }
+
     #[test]
     fn copy_renders_the_recipe_off_thread_and_rejects_a_retired_photo() {
         let (mut app, _sandbox) = super::super::tests::loaded();

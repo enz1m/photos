@@ -148,6 +148,8 @@ pub(crate) enum Message {
     ViewerCommand(super::viewer_actions::Owner, Box<Message>),
     CopyImage,
     SaveCopy,
+    PrintPhoto,
+    PrintFinished(Option<bool>),
     CopyPrepared(u64, Result<iced::clipboard::Image, String>),
     CopyFinished(u64, Result<(), String>),
     Favorite(PhotoId),
