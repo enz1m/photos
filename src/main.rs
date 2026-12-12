@@ -2,6 +2,7 @@
 
 mod app;
 mod localization;
+mod mount_watch;
 mod platform;
 mod services;
 mod view;
