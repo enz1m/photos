@@ -142,12 +142,15 @@ pub fn display_proxy(pixels: &RgbaImage, limit: u32) -> RgbaImage {
     if ratio >= 1.0 {
         return pixels.clone();
     }
-    image::imageops::resize(
-        pixels,
-        (f64::from(pixels.width()) * ratio).round().max(1.0) as u32,
-        (f64::from(pixels.height()) * ratio).round().max(1.0) as u32,
-        image::imageops::FilterType::Triangle,
-    )
+    let width = (f64::from(pixels.width()) * ratio).round().max(1.0) as u32;
+    let height = (f64::from(pixels.height()) * ratio).round().max(1.0) as u32;
+    // Area averaging avoids a full-width floating-point intermediate for
+    // large reductions. Keep bilinear filtering near native resolution.
+    if ratio <= 0.25 {
+        image::imageops::thumbnail(pixels, width, height)
+    } else {
+        image::imageops::resize(pixels, width, height, image::imageops::FilterType::Triangle)
+    }
 }
 
 fn normalize_rgb(

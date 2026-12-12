@@ -1,4 +1,5 @@
 use super::{Dialog, Message, Photos, PickPurpose};
+use enzui_iced_core::list_selection::SelectionOrder;
 use iced::Task;
 use photos_library::catalog::PhotoId;
 
@@ -40,7 +41,7 @@ impl Photos {
             let position = self
                 .viewer
                 .as_ref()
-                .and_then(|v| self.library.click_model.index_of(&v.id));
+                .and_then(|v| self.library.index_of(&v.id));
             (
                 position.is_some_and(|p| p > 0),
                 position.is_some_and(|p| p + 1 < self.library.visible.len()),

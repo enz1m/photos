@@ -1,3 +1,4 @@
+use enzui_iced_core::list_selection::SelectionOrder;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -169,10 +170,7 @@ fn selection_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
     let clear = enz_toolbar_icon("x", Message::SelectionMode(false))
         .id(iced::advanced::widget::Id::new("photos-selection-mode"))
         .aria_label(text("photos-clear-selection"));
-    let selected = app
-        .selection
-        .selected_in_order(app.library.click_model.order())
-        .len();
+    let selected = app.selection.selected_in_order(app.library.order()).len();
     let count = enz_text(format!("{selected} selected"))
         .size(TextSize::Body)
         .weight(iced::font::Weight::Semibold);
@@ -254,7 +252,7 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
                 .get(&crate::services::thumbnail_key(
                     photo,
                     self.library.recipes.get(&photo.id),
-                    crate::services::THUMBNAIL_LIMIT,
+                    self.library.thumbnail_limit,
                 )),
         )
     }
@@ -440,10 +438,7 @@ fn grid(
 
 fn empty(app: &Photos) -> Element<'_, Message> {
     let (heading, body) = if !app.query.is_empty() {
-        (
-            "No matching photos",
-            text("photos-ai-no-search-results"),
-        )
+        ("No matching photos", text("photos-ai-no-search-results"))
     } else {
         match app.destination {
             Destination::Favorites => (

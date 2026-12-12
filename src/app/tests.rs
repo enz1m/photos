@@ -944,3 +944,60 @@ fn folder_browse_in_flatpak_explains_unreadable_folders_and_keeps_writes_persist
     );
     assert!(image::open(&kept).is_ok());
 }
+
+#[test]
+fn provisional_scan_rejects_late_updates_and_tracks_search_order() {
+    use enzui_iced_core::list_selection::SelectionOrder;
+    let (mut app, _sandbox) = app();
+    let snapshot = || {
+        let report = photos_library::scan::scan(
+            std::slice::from_ref(&app.paths.photos),
+            Default::default(),
+            || false,
+        );
+        Arc::new(super::state::ScanSnapshot::from(report))
+    };
+    let sample = snapshot();
+    let full = snapshot();
+    app.scan_generation = 2;
+    app.scanning = true;
+    dispatch(&mut app, Message::ScanProgress(1, 2, Some(sample.clone())));
+    assert!(app.library.photos.is_empty());
+    dispatch(&mut app, Message::ScanProgress(2, 2, Some(sample.clone())));
+    assert!(app.scanning);
+    assert_eq!(app.library.order().len(), 2);
+    dispatch(&mut app, Message::Search("SECOND.PNG".into()));
+    assert_eq!(app.library.order().len(), 1);
+    let id = app.library.order()[0].clone();
+    assert_eq!(app.library.index_of(&id), Some(0));
+    dispatch(&mut app, Message::Scanned(2, full, None));
+    dispatch(&mut app, Message::ScanProgress(2, 99, Some(sample)));
+    assert_eq!(app.library.scan_count, 2);
+    assert_eq!(app.library.order(), &[id]);
+    assert!(!app.scanning);
+}
+
+#[test]
+fn cancelled_tiles_can_be_requested_again_without_poisoning_the_cache() {
+    let (mut app, _sandbox) = loaded();
+    app.library.cache.borrow_mut().clear();
+    let pending = app.schedule_thumbnails();
+    assert_eq!(app.library.inflight.len(), 2);
+    let hidden = app.update(Message::Search("missing".into()));
+    settle(&mut app, hidden);
+    settle(&mut app, pending);
+    assert!(app.library.inflight.is_empty());
+    assert!(app.library.failed.is_empty());
+    assert_eq!(app.library.cache.borrow().bytes(), 0);
+    dispatch(&mut app, Message::Search(String::new()));
+    assert!(app.library.cache.borrow().bytes() > 0);
+}
+
+#[test]
+fn dense_grid_keeps_the_entire_requested_window_in_memory() {
+    for tiles in [24, 96, 512, 2048] {
+        let side = super::work::thumbnail_limit(0, false, tiles) as usize;
+        assert!(side > 0);
+        assert!(side * side * 4 * tiles <= super::state::THUMBNAIL_BYTES);
+    }
+}

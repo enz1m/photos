@@ -297,6 +297,40 @@ fn decode_avif(
     raster::decode(&output, cancelled).map_err(Into::into)
 }
 
+// Use a reduced inverse DCT for large sequential RGB JPEGs. Leave
+// progressive, profiled and unusual images to the color-managed decoder.
+fn scaled_jpeg(bytes: &[u8], limit: u32, cancelled: &impl Fn() -> bool) -> Option<RgbaImage> {
+    use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
+    let side = u16::try_from(limit).ok()?.max(1);
+    let mut decoder = Decoder::new(bytes);
+    decoder.read_info().ok()?;
+    let info = decoder.info()?;
+    if info.pixel_format != PixelFormat::RGB24
+        || info.coding_process != CodingProcess::DctSequential
+        || info.width.max(info.height) > 32768
+        || u64::from(info.width) * u64::from(info.height) > raster::MAX_PIXELS
+        || info.width.max(info.height) / 2 < side
+        || cancelled()
+    {
+        return None;
+    }
+    let (w, h) = decoder.scale(side, side).ok()?;
+    decoder.set_max_decoding_buffer_size(usize::from(w) * usize::from(h) * 3);
+    let rgb = decoder.decode().ok()?;
+    if cancelled() || decoder.icc_profile().is_some() {
+        return None;
+    }
+    let mut image =
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(w.into(), h.into(), rgb)?);
+    if let Some(orientation) = decoder
+        .exif_data()
+        .and_then(image::metadata::Orientation::from_exif_chunk)
+    {
+        image.apply_orientation(orientation);
+    }
+    Some(image.into_rgba8())
+}
+
 pub(crate) fn decode(
     path: &Path,
     bytes: &[u8],
@@ -328,6 +362,14 @@ pub(crate) fn decode(
         )?;
         return raster::decode(&output, cancelled).map_err(Into::into);
     }
+    if let Some(side) = limit
+        && bytes.len() as u64 <= raster::MAX_ENCODED_BYTES
+        && bytes.starts_with(&[0xff, 0xd8])
+        && let Some(pixels) = scaled_jpeg(bytes, side, cancelled)
+    {
+        return Ok(pixels);
+    }
+    anyhow::ensure!(!cancelled(), "decode cancelled");
     let limits = enzui_iced_core::decode_limits::DecodeLimits {
         max_encoded_bytes: raster::MAX_ENCODED_BYTES,
         max_width: 32768,

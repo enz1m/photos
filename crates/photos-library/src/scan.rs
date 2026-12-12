@@ -39,7 +39,23 @@ pub struct ScanReport {
 /// Roots may be symlinks selected by the user; overlapping roots are deduplicated.
 #[must_use]
 pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool) -> ScanReport {
+    rescan(roots, limits, &[], cancelled, |_| {})
+}
+
+/// Refreshes a live library, reusing headers with unchanged path, length and
+/// modification time. The observer sees discovery order before the final sort.
+#[must_use]
+pub fn rescan(
+    roots: &[PathBuf],
+    limits: ScanLimits,
+    previous: &[Photo],
+    cancelled: impl Fn() -> bool,
+    mut progress: impl FnMut(&[Photo]),
+) -> ScanReport {
+    let known: std::collections::HashMap<_, _> =
+        previous.iter().map(|p| (p.path.as_path(), p)).collect();
     let mut report = ScanReport::default();
+    let mut pending = Vec::with_capacity(128);
     let mut visited = HashSet::new();
     let mut stack: Vec<(PathBuf, usize)> = roots.iter().rev().cloned().map(|p| (p, 0)).collect();
     let mut entries = 0usize;
@@ -53,22 +69,24 @@ pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool)
             break;
         }
         entries += 1;
-        if depth > 0 && fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink())
-        {
+        // A child comes from read_dir on an already canonical parent.
+        // Resolve selected roots once and reject child symlinks at visit time.
+        let path = if depth == 0 {
+            let Ok(root) = fs::canonicalize(&path) else {
+                warn(&mut report, format!("Cannot access {}", path.display()));
+                continue;
+            };
+            root
+        } else {
+            path
+        };
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             report.skipped += 1;
             continue;
-        }
-        let Ok(path) = fs::canonicalize(&path) else {
-            warn(&mut report, format!("Cannot access {}", path.display()));
-            continue;
         };
-        if !visited.insert(path.clone()) {
+        if meta.is_symlink() || !visited.insert(path.clone()) {
             continue;
         }
-        let Ok(meta) = fs::metadata(&path) else {
-            report.skipped += 1;
-            continue;
-        };
         if meta.is_dir() {
             if depth >= limits.max_depth {
                 report.truncated = true;
@@ -113,11 +131,27 @@ pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool)
             if is_video_path(&path) && paired_movie(&path) {
                 continue;
             }
-            match photo(&path, &meta) {
-                Ok(photo) => report.photos.push(photo),
-                Err(_) => report.skipped += 1,
+            let cached = known.get(path.as_path()).filter(|old| {
+                old.bytes == meta.len()
+                    && meta
+                        .modified()
+                        .ok()
+                        .map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
+                        == Some(old.modified_ns)
+            });
+            if let Some(old) = cached {
+                report.photos.push((*old).clone());
+                progress(&report.photos);
+            } else {
+                pending.push((path, meta));
+            }
+            if pending.len() == 128 || pending.len() + report.photos.len() == limits.max_photos {
+                read_headers(&mut pending, &mut report, &mut progress);
             }
         }
+    }
+    if !report.cancelled {
+        read_headers(&mut pending, &mut report, &mut progress);
     }
     report.photos.sort_by(|a, b| {
         b.captured_at
@@ -125,6 +159,46 @@ pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool)
             .then_with(|| a.path.cmp(&b.path))
     });
     report
+}
+
+// Keep a small number of reads in flight so a slow seek needn't
+// serialize every header. Retain traversal order and the discovery cap.
+fn read_headers(
+    pending: &mut Vec<(PathBuf, fs::Metadata)>,
+    report: &mut ScanReport,
+    progress: &mut impl FnMut(&[Photo]),
+) {
+    let mut accept = |result: Option<Photo>| {
+        if let Some(photo) = result {
+            report.photos.push(photo);
+            progress(&report.photos);
+        } else {
+            report.skipped += 1;
+        }
+    };
+    if pending.len() < 16 {
+        for (path, meta) in pending.drain(..) {
+            accept(photo(&path, &meta).ok());
+        }
+        return;
+    }
+    std::thread::scope(|scope| {
+        let mut jobs = Vec::new();
+        for chunk in pending.chunks(pending.len().div_ceil(4)) {
+            jobs.push(scope.spawn(move || {
+                chunk
+                    .iter()
+                    .map(|(path, meta)| photo(path, meta).ok())
+                    .collect::<Vec<_>>()
+            }));
+        }
+        for job in jobs {
+            for result in job.join().expect("header reader") {
+                accept(result);
+            }
+        }
+    });
+    pending.clear();
 }
 
 fn warn(report: &mut ScanReport, warning: String) {
@@ -293,7 +367,26 @@ pub fn inspect_file(path: &Path) -> Result<Photo, Box<dyn std::error::Error>> {
 }
 
 const DISCOVERY_PREFIX: u64 = 4 * 1024 * 1024;
-const JPEG_HEADER_PROBE: u64 = 64 * 1024;
+const JPEG_HEADER_PROBE: u64 = 8192;
+
+// Skip complete marker segments, including embedded thumbnails. Only stop
+// early when we reached the actual start of compressed image data.
+fn jpeg_header_complete(bytes: &[u8]) -> bool {
+    let Some(mut tail) = bytes.strip_prefix(&[0xff, 0xd8]) else {
+        return false;
+    };
+    while let [0xff, marker, hi, lo, ..] = tail {
+        if *marker == 0xda {
+            return true;
+        }
+        let length = usize::from(u16::from_be_bytes([*hi, *lo]));
+        if length < 2 || length + 2 > tail.len() {
+            break;
+        }
+        tail = &tail[length + 2..];
+    }
+    false
+}
 
 fn still_dimensions(prefix: &[u8], extension: &str) -> image::ImageResult<(u32, u32)> {
     if prefix.get(4..8) == Some(b"ftyp") || matches!(extension, "jxl" | "psd" | "psb" | "tga") {
@@ -313,18 +406,17 @@ fn still_properties(
     let mut prefix = Vec::new();
     let mut reader = file.take(DISCOVERY_PREFIX);
     if matches!(extension, "jpg" | "jpeg" | "jpe") {
-        (&mut reader)
-            .take(JPEG_HEADER_PROBE)
-            .read_to_end(&mut prefix)?;
-        if prefix.len() == JPEG_HEADER_PROBE as usize
-            && image::guess_format(&prefix).ok() == Some(image::ImageFormat::Jpeg)
-        {
-            let exif = metadata::inspect(&prefix);
-            // EXIF or a frame header past the probe falls back to the full prefix.
-            if exif.has_exif
+        for size in [JPEG_HEADER_PROBE, 64 * 1024] {
+            let remaining = size - prefix.len() as u64;
+            prefix.reserve_exact(remaining as usize);
+            (&mut reader).take(remaining).read_to_end(&mut prefix)?;
+            if jpeg_header_complete(&prefix)
                 && let Ok(dimensions) = still_dimensions(&prefix, extension)
             {
-                return Ok((dimensions, exif));
+                return Ok((dimensions, metadata::summary(&prefix)));
+            }
+            if prefix.len() < size as usize {
+                break;
             }
         }
     }
@@ -334,7 +426,7 @@ fn still_properties(
     } else {
         still_dimensions(&prefix, extension)?
     };
-    Ok((dimensions, metadata::inspect(&prefix)))
+    Ok((dimensions, metadata::summary(&prefix)))
 }
 
 fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::Error>> {
@@ -459,6 +551,48 @@ mod tests {
         ] {
             assert!(is_supported_path(&PathBuf::from(format!("clip.{ext}"))));
         }
+    }
+
+    #[test]
+    fn rescan_reuses_only_current_files_and_publishes_incremental_counts() {
+        let sandbox = tempfile::tempdir().expect("library");
+        let roots = [sandbox.path().to_owned(), sandbox.path().to_owned()];
+        let first = sandbox.path().join("first.png");
+        let second = sandbox.path().join("second.png");
+        let third = sandbox.path().join("third.png");
+        seed(&first);
+        seed(&second);
+        seed(&third);
+        let mut original = scan(&roots, Default::default(), || false);
+        assert_eq!(original.photos.len(), 3);
+        for photo in &mut original.photos {
+            photo.camera = Some("cached".into());
+        }
+        fs::remove_file(second).expect("remove fixture");
+        RgbaImage::new(200, 150)
+            .save(third)
+            .expect("replace fixture");
+        let mut counts = Vec::new();
+        let fresh = rescan(
+            &roots,
+            Default::default(),
+            &original.photos,
+            || false,
+            |photos| counts.push(photos.len()),
+        );
+        assert_eq!(counts, [1, 2]);
+        assert!(
+            fresh
+                .photos
+                .iter()
+                .any(|photo| photo.path == first && photo.camera.as_deref() == Some("cached"))
+        );
+        assert!(
+            fresh
+                .photos
+                .iter()
+                .any(|photo| photo.width == 200 && photo.camera.is_none())
+        );
     }
 
     #[test]

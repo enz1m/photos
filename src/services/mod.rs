@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use iced::widget::image::Handle;
 use image::{ImageDecoder, ImageEncoder, RgbaImage};
-use photos_library::catalog::{Catalog, Photo, PhotoId};
+use photos_library::catalog::{Catalog, Photo};
 use photos_library::edit::EditRecipe;
 use photos_library::{metadata, raster, scan};
 
@@ -69,12 +69,12 @@ pub(crate) fn thumbnail_sized(
     }
     let bytes = raster::read_bounded(&photo.path)?;
     let pixels = formats::decode(&photo.path, &bytes, Some(limit), &cancelled)?;
-    if let Some(recipe) = recipe {
-        return preview_bounded(&reduced(&pixels, limit), recipe, limit);
-    }
-
     anyhow::ensure!(!cancelled(), "thumbnail cancelled");
-    Ok(handle(reduced(&pixels, limit)))
+    let pixels = fit(pixels, limit);
+    if let Some(recipe) = recipe {
+        return preview_bounded(&pixels, recipe, limit);
+    }
+    Ok(handle(pixels))
 }
 
 pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Result<LoadedPhoto> {
@@ -154,6 +154,14 @@ fn pixels_from_handle(handle: Handle) -> Result<RgbaImage> {
     }
 }
 
+fn fit(pixels: RgbaImage, limit: u32) -> RgbaImage {
+    if pixels.width().max(pixels.height()) <= limit {
+        pixels
+    } else {
+        reduced(&pixels, limit)
+    }
+}
+
 fn reduced(pixels: &RgbaImage, limit: u32) -> RgbaImage {
     raster::display_proxy(pixels, limit)
 }
@@ -177,9 +185,8 @@ fn preview_bounded(source: &RgbaImage, recipe: &EditRecipe, limit: u32) -> Resul
             (f64::from(h) * ratio).round().max(1.0) as u32,
         ));
     }
-    let pixels = recipe.apply(source)?;
-    let pixels = reduced(&pixels, limit);
-    Ok(handle(pixels))
+    let pixels = recipe.preview(source)?;
+    Ok(handle(fit(pixels, limit)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -391,8 +398,10 @@ pub(crate) fn roots(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
 
 pub(crate) fn discovery(
     home: &Path,
-    catalog: &Catalog,
+    roots: &[PathBuf],
+    previous: &[Photo],
     cancelled: impl Fn() -> bool,
+    progress: impl FnMut(&[Photo]),
 ) -> scan::ScanReport {
     if let Err(error) = std::fs::create_dir_all(home) {
         return scan::ScanReport {
@@ -400,10 +409,12 @@ pub(crate) fn discovery(
             ..Default::default()
         };
     }
-    scan::scan(
-        &roots(home, catalog),
+    scan::rescan(
+        roots,
         scan::ScanLimits::default(),
+        previous,
         cancelled,
+        progress,
     )
 }
 
@@ -454,10 +465,6 @@ pub(crate) fn photo_key(photo: &Photo, recipe: Option<&EditRecipe>) -> String {
         photo.bytes,
         edit.finish()
     )
-}
-
-pub(crate) fn imported_ids(paths: &[PathBuf]) -> Vec<PhotoId> {
-    paths.iter().map(|path| PhotoId::for_path(path)).collect()
 }
 
 pub(crate) fn validate_source(path: &Path) -> Result<PathBuf> {

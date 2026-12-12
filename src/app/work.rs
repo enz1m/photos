@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use iced::Task;
 use photos_library::catalog::PhotoId;
@@ -6,18 +9,38 @@ use photos_library::edit::EditRecipe;
 
 use super::{Destination, Message, Photos, Viewer};
 
+// Allow two pixels per logical pixel, but keep the visible rows and
+// overscan resident together even for square images at the smallest density.
+pub(super) fn thumbnail_limit(density: u8, covers: bool, tiles: usize) -> u32 {
+    let desired = if covers {
+        crate::services::THUMBNAIL_LIMIT
+    } else {
+        [128, 176, 224, 288, 352, 448, 512, 512][usize::from(density.min(7))]
+    };
+    let fit = (super::state::THUMBNAIL_BYTES / 4 / tiles.max(1)).isqrt() as u32;
+    desired.min((fit / 16 * 16).max(1))
+}
+
 impl Photos {
-    pub(crate) fn refresh_folder_counts(&mut self) {
-        self.library.folder_counts.clear();
-        for photo in &self.library.photos {
-            for folder in photo.path.ancestors().skip(1) {
-                *self
-                    .library
-                    .folder_counts
-                    .entry(folder.to_owned())
-                    .or_default() += 1;
-            }
+    pub(super) fn replace_scan(&mut self, snapshot: super::state::ScanSnapshot) -> Task<Message> {
+        let retired = (
+            std::mem::replace(&mut self.library.photos, snapshot.photos),
+            std::mem::replace(&mut self.library.index, snapshot.index),
+        );
+        self.library.imported_count = self
+            .catalog
+            .imported
+            .iter()
+            .filter(|id| self.library.index.by_id.contains_key(*id))
+            .count();
+        if retired.0.len() > 1024 {
+            // Dropping thousands of paths and ids can take a frame by itself.
+            let task = self
+                .scanner
+                .submit(self.scan_generation, move |_| drop(retired));
+            return Task::perform(task, |_| Message::Ignore);
         }
+        Task::none()
     }
 
     pub(crate) fn folder_count(&self, path: &std::path::Path) -> usize {
@@ -26,7 +49,12 @@ impl Photos {
         } else {
             path
         };
-        self.library.folder_counts.get(path).copied().unwrap_or(0)
+        self.library
+            .index
+            .folder_counts
+            .get(path)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub(super) fn photo_in_scope(&self, photo: &photos_library::catalog::Photo) -> bool {
@@ -74,12 +102,7 @@ impl Photos {
                     matches.contains_key(&photo.id) && self.catalog.labels_for(photo).is_some()
                 } else {
                     query.is_empty()
-                        || photo.name.to_lowercase().contains(&query)
-                        || photo.path.to_string_lossy().to_lowercase().contains(&query)
-                        || photo
-                            .camera
-                            .as_ref()
-                            .is_some_and(|camera| camera.to_lowercase().contains(&query))
+                        || self.library.index.search[index].contains(&query)
                         || self.catalog.labels_for(photo).is_some_and(|labels| {
                             labels
                                 .iter()
@@ -105,28 +128,22 @@ impl Photos {
                 order.reverse()
             }
         });
-        self.library.groups = photos_library::grouping::groups(
-            &self.library.photos,
-            &self.library.visible,
-            if self.grouping == super::Grouping::Years {
-                photos_library::grouping::Period::Year
+        self.library.groups =
+            if self.grouping == super::Grouping::All || self.period_filter.is_some() {
+                Vec::new()
             } else {
-                photos_library::grouping::Period::Month
-            },
-        );
-        self.library.click_model = enzui_iced_core::list_selection::ClickModel::new(
-            self.library
-                .visible
-                .iter()
-                .map(|index| self.library.photos[*index].id.clone()),
-        );
-        let by_id: std::collections::BTreeMap<_, _> = self
-            .library
-            .photos
-            .iter()
-            .enumerate()
-            .map(|(index, photo)| (&photo.id, index))
-            .collect();
+                photos_library::grouping::groups(
+                    &self.library.photos,
+                    &self.library.visible,
+                    if self.grouping == super::Grouping::Years {
+                        photos_library::grouping::Period::Year
+                    } else {
+                        photos_library::grouping::Period::Month
+                    },
+                )
+            };
+        self.library.selection_order.take();
+        let by_id = &self.library.index.by_id;
         self.library.albums = self
             .catalog
             .albums
@@ -158,6 +175,7 @@ impl Photos {
     pub(crate) fn scan(&mut self) -> Task<Message> {
         if self.scanning {
             self.scan_requested = true;
+            self.scan_cancel.store(true, Ordering::Relaxed);
             return Task::none();
         }
         self.scanning = true;
@@ -165,23 +183,65 @@ impl Photos {
         self.scan_generation = self.scan_generation.saturating_add(1);
         let generation = self.scan_generation;
         let home = self.paths.photos.clone();
-        let catalog = self.catalog.clone();
-        let task = self.workers.submit(generation, move |context| {
-            let report = crate::services::discovery(&home, &catalog, || context.is_cancelled());
-            (report, std::fs::canonicalize(&home).ok())
+        let roots = crate::services::roots(&home, &self.catalog);
+        let previous = Arc::clone(&self.library.photos);
+        self.library.scan_count = 0;
+        let (mut sender, progress) = iced::futures::channel::mpsc::channel(1);
+        self.scan_cancel = Arc::default();
+        let cancelled = Arc::clone(&self.scan_cancel);
+        let task = self.scanner.submit(generation, move |context| {
+            let mut last = std::time::Instant::now();
+            let report = crate::services::discovery(
+                &home,
+                &roots,
+                &previous,
+                || cancelled.load(Ordering::Relaxed) || context.is_cancelled(),
+                |photos| {
+                    let count = photos.len();
+                    // Publish a small, usable grid once. Re-sorting under the
+                    // pointer on every progress tick would move the user's target.
+                    let first = previous.is_empty() && count == 128;
+                    if first || (count.is_multiple_of(64) && last.elapsed().as_millis() >= 400) {
+                        let sample = first.then(|| {
+                            let mut sample = photos.to_vec();
+                            sample.sort_by_key(|p| std::cmp::Reverse(p.captured_at));
+                            Arc::new(super::state::ScanSnapshot::from(
+                                photos_library::scan::ScanReport {
+                                    photos: sample,
+                                    ..Default::default()
+                                },
+                            ))
+                        });
+                        let _ = sender.try_send((count, sample));
+                        last = std::time::Instant::now();
+                    }
+                },
+            );
+            if report.cancelled {
+                return (super::state::ScanSnapshot::default(), None);
+            }
+            (
+                super::state::ScanSnapshot::from(report),
+                std::fs::canonicalize(&home).ok(),
+            )
         });
-        Task::perform(task, move |settled| {
-            let (report, canonical_home) = settled.into_result().unwrap_or_else(|error| {
-                (
-                    photos_library::scan::ScanReport {
-                        warnings: vec![error.to_string()],
-                        ..Default::default()
-                    },
-                    None,
-                )
-            });
-            Message::Scanned(generation, Arc::new(report), canonical_home)
-        })
+        Task::batch([
+            Task::run(progress, move |(count, sample)| {
+                Message::ScanProgress(generation, count, sample)
+            }),
+            Task::perform(task, move |settled| {
+                let (report, canonical_home) = settled.into_result().unwrap_or_else(|error| {
+                    (
+                        super::state::ScanSnapshot {
+                            warnings: vec![error.to_string()],
+                            ..Default::default()
+                        },
+                        None,
+                    )
+                });
+                Message::Scanned(generation, Arc::new(report), canonical_home)
+            }),
+        ])
     }
 
     pub(crate) fn refresh_thumbnail_cache(&self) -> Task<Message> {
@@ -222,7 +282,7 @@ impl Photos {
             .floor()
             .max(0.0) as usize;
         let first = first_row.saturating_sub(1).saturating_mul(columns);
-        let count = ((self.library.viewport_height / row_height).ceil() as usize + 3)
+        let count = ((self.library.viewport_height / row_height).ceil() as usize + 4)
             .saturating_mul(columns);
         let mut tasks = Vec::new();
         let requested: Vec<usize> = if self.destination == Destination::Albums {
@@ -249,8 +309,9 @@ impl Photos {
             } else {
                 let top = (self.library.scroll_top - row_height).max(0.0);
                 let bottom = self.library.scroll_top + self.library.viewport_height + row_height;
-                rows.iter()
-                    .filter(|(y, _, _)| *y + row_height >= top && *y <= bottom)
+                rows[rows.partition_point(|(y, _, _)| *y + row_height < top)..]
+                    .iter()
+                    .take_while(|(y, _, _)| *y <= bottom)
                     .flat_map(|(_, start, count)| {
                         self.library.visible[*start..*start + *count]
                             .iter()
@@ -267,43 +328,53 @@ impl Photos {
                 .filter_map(|group| group.indices.first().copied())
                 .collect()
         };
-        let keys = requested.iter().map(|index| {
-            let photo = &self.library.photos[*index];
-            crate::services::thumbnail_key(
-                photo,
-                self.catalog.edits.get(&photo.id),
-                crate::services::THUMBNAIL_LIMIT,
-            )
-        });
-        if self.thumbnail_store.protect(keys) {
-            tasks.push(self.refresh_thumbnail_cache());
+        let limit = thumbnail_limit(
+            self.density,
+            self.destination == Destination::Albums
+                || (self.grouping != super::Grouping::All && self.period_filter.is_none()),
+            count,
+        );
+        self.library.thumbnail_limit = limit;
+        let requests: Vec<_> = requested
+            .into_iter()
+            .map(|index| {
+                let photo = &self.library.photos[index];
+                (
+                    index,
+                    crate::services::thumbnail_key(photo, self.catalog.edits.get(&photo.id), limit),
+                )
+            })
+            .collect();
+        for (key, cancelled) in &self.library.inflight {
+            if !requests.iter().any(|(_, k)| k == key) {
+                cancelled.store(true, Ordering::Relaxed);
+            }
         }
-        for index in requested {
+        let changed = self
+            .thumbnail_store
+            .protect(requests.iter().map(|(_, key)| key.clone()));
+        for (index, key) in requests {
             if self.library.inflight.len() >= 8 {
                 break;
             }
-            let photo = &self.library.photos[index];
-            let recipe = self.catalog.edits.get(&photo.id).cloned();
-            let key = crate::services::thumbnail_key(
-                photo,
-                recipe.as_ref(),
-                crate::services::THUMBNAIL_LIMIT,
-            );
             if self.library.cache.borrow().contains(&key)
-                || self.library.inflight.contains(&key)
+                || self.library.inflight.contains_key(&key)
                 || self.library.failed.contains(&key)
             {
                 continue;
             }
-            self.library.inflight.insert(key.clone());
-            let photo = photo.clone();
-            let limit = crate::services::THUMBNAIL_LIMIT;
+            let cancelled = Arc::new(AtomicBool::new(false));
+            self.library
+                .inflight
+                .insert(key.clone(), Arc::clone(&cancelled));
+            let photo = self.library.photos[index].clone();
+            let recipe = self.catalog.edits.get(&photo.id).cloned();
             let store = self.thumbnail_store.clone();
             let generation = store.generation();
             let work = self.thumbnails.submit(generation, move |context| {
                 store
                     .thumbnail(&photo, recipe.as_ref(), limit, generation, || {
-                        context.is_cancelled()
+                        cancelled.load(Ordering::Relaxed) || context.is_cancelled()
                     })
                     .map_err(|error| error.to_string())
             });
@@ -317,6 +388,9 @@ impl Photos {
                         .and_then(|r| r),
                 )
             }));
+        }
+        if changed && self.library.inflight.is_empty() {
+            tasks.push(self.refresh_thumbnail_cache());
         }
         Task::batch(tasks)
     }
@@ -383,13 +457,17 @@ impl Photos {
         &mut self,
         id: PhotoId,
     ) -> Option<(std::path::PathBuf, u64, Task<Message>)> {
-        let photo = self.library.photos.iter().find(|photo| photo.id == id)?;
+        let photo = self
+            .library
+            .photos
+            .get(*self.library.index.by_id.get(&id)?)?;
+        self.library.cancel_thumbnails();
         let path = photo.path.clone();
         let recipe = self.catalog.edits.get(&id).cloned().unwrap_or_default();
         let thumbnail_key = crate::services::thumbnail_key(
             photo,
             self.catalog.edits.get(&id),
-            crate::services::THUMBNAIL_LIMIT,
+            self.library.thumbnail_limit,
         );
         let cached = self.library.cache.borrow_mut().get(&thumbnail_key);
         let opening = cached.map(iced::widget::image::allocate);

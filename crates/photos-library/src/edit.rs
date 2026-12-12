@@ -151,6 +151,19 @@ impl EditRecipe {
     /// # Errors
     /// Returns the validation error or rejects an empty source image.
     pub fn apply(&self, source: &RgbaImage) -> Result<RgbaImage, EditError> {
+        self.render(source, false)
+    }
+
+    /// Renders a display proxy using lookup tables for independent channels.
+    /// Full quality exports always use the original adjustment pipeline.
+    ///
+    /// # Errors
+    /// Returns the validation error or rejects an empty source image.
+    pub fn preview(&self, source: &RgbaImage) -> Result<RgbaImage, EditError> {
+        self.render(source, true)
+    }
+
+    fn render(&self, source: &RgbaImage, preview: bool) -> Result<RgbaImage, EditError> {
         self.validate()?;
         if source.width() == 0 || source.height() == 0 {
             return Err(EditError::EmptyImage);
@@ -188,7 +201,7 @@ impl EditRecipe {
         if let Some((w, h)) = self.resize {
             output = imageops::resize(&output, w, h, imageops::FilterType::Lanczos3);
         }
-        self.apply_color(&mut output);
+        self.apply_color(&mut output, preview);
         if self.sharpness > 0.0 {
             let alpha: Vec<u8> = output.pixels().map(|p| p[3]).collect();
             output = imageops::unsharpen(&output, 0.6 + self.sharpness / 100.0, 3);
@@ -199,7 +212,7 @@ impl EditRecipe {
         Ok(output)
     }
 
-    fn apply_color(&self, output: &mut RgbaImage) {
+    fn apply_color(&self, output: &mut RgbaImage, preview: bool) {
         if self.exposure == 0.0
             && self.brightness == 0.0
             && self.contrast == 0.0
@@ -219,6 +232,28 @@ impl EditRecipe {
         } else {
             1.0 + self.saturation / 100.0
         };
+        let white_balance = [
+            self.temperature / 500.0 + self.tint / 1000.0,
+            -self.tint / 500.0,
+            -self.temperature / 500.0 + self.tint / 1000.0,
+        ];
+        // Independent channel adjustments have only 256 possible inputs.
+        if preview && saturation == 1.0 && self.shadows == 0.0 && self.highlights == 0.0 {
+            let tables = white_balance.map(|balance| {
+                std::array::from_fn::<_, 256, _>(|i| {
+                    let channel = i as f32 / 255.0 * exposure;
+                    let adjusted =
+                        (channel - 0.5) * contrast + 0.5 + self.brightness / 255.0 + balance;
+                    (adjusted.clamp(0.0, 1.0) * 255.0).round() as u8
+                })
+            });
+            for pixel in output.pixels_mut() {
+                for channel in 0..3 {
+                    pixel[channel] = tables[channel][usize::from(pixel[channel])];
+                }
+            }
+            return;
+        }
         for pixel in output.pixels_mut() {
             let mut rgb = [
                 f32::from(pixel[0]) / 255.0,
@@ -228,11 +263,6 @@ impl EditRecipe {
             let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
             let tonal = self.shadows / 250.0 * (1.0 - luma).powi(2)
                 + self.highlights / 250.0 * luma.powi(2);
-            let white_balance = [
-                self.temperature / 500.0 + self.tint / 1000.0,
-                -self.tint / 500.0,
-                -self.temperature / 500.0 + self.tint / 1000.0,
-            ];
             for (channel, balance) in rgb.iter_mut().zip(white_balance) {
                 *channel = (luma + (*channel - luma) * saturation) * exposure;
                 *channel =

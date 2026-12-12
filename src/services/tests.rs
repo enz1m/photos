@@ -312,3 +312,40 @@ fn animated_gif_decodes_frames_extracts_frame_and_bounds_long_animations() {
 
     assert!(formats::motion(&gif_path, &|| true).is_err());
 }
+
+#[test]
+fn scaled_jpeg_thumbnail_preserves_orientation_and_full_size_source() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let path = sandbox.path().join("portrait.jpg");
+    let bytes = jpeg_with_private_metadata();
+    std::fs::write(&path, &bytes).expect("fixture");
+    let photo = scan::inspect_file(&path).expect("inspect");
+    let handle = thumbnail_sized(&photo, None, 6, || false).expect("thumbnail");
+    let pixels = pixels_from_handle(handle).expect("pixels");
+    assert_eq!(pixels.dimensions(), (4, 6));
+    let full = load_photo(&path, || false).expect("open");
+    assert_eq!(full.pixels.dimensions(), (8, 12));
+    assert_eq!(photo.camera, full.metadata.camera);
+    assert_eq!(std::fs::read(path).expect("original"), bytes);
+}
+
+#[test]
+fn independent_preview_adjustments_match_export_within_one_level() {
+    let image = RgbaImage::from_fn(256, 8, |x, y| {
+        image::Rgba([x as u8, (255 - x) as u8, (y * 31) as u8, (x / 2) as u8])
+    });
+    let recipe = EditRecipe {
+        exposure: 0.3,
+        contrast: -12.0,
+        brightness: 8.0,
+        temperature: 23.0,
+        tint: 9.0,
+        ..Default::default()
+    };
+    let preview = recipe.preview(&image).expect("preview");
+    let export = recipe.apply(&image).expect("export");
+    for (a, b) in preview.pixels().zip(export.pixels()) {
+        assert_eq!(a[3], b[3]);
+        assert!((0..3).all(|c| a[c].abs_diff(b[c]) <= 1));
+    }
+}

@@ -52,6 +52,16 @@ impl Photos {
                 std::process::exit(1);
             }
         };
+        // A slow source must not queue catalog saves behind directory I/O.
+        let scanner = BlockingTaskOwner::new(
+            "photos-scan",
+            NonZeroUsize::MIN,
+            NonZeroUsize::new(4).expect("nonzero capacity"),
+        )
+        .unwrap_or_else(|error| {
+            tracing::error!(%error, "cannot start scanner");
+            std::process::exit(1);
+        });
         let interactive = BlockingTaskOwner::new(
             "photos-viewer",
             NonZeroUsize::MIN,
@@ -115,6 +125,8 @@ impl Photos {
             library: Default::default(),
             theme,
             workers,
+            scanner,
+            scan_cancel: Default::default(),
             interactive,
             thumbnails,
             thumbnail_store,

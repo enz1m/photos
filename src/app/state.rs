@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -206,16 +206,74 @@ pub(crate) struct Viewer {
     pub load_error: Option<String>,
 }
 
-pub(crate) struct Library {
-    pub photos: Vec<Photo>,
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PhotoIndex {
     pub folder_counts: BTreeMap<PathBuf, usize>,
+    pub search: Vec<String>,
+    pub by_id: std::collections::HashMap<PhotoId, usize>,
+}
+
+impl PhotoIndex {
+    pub fn build(photos: &[Photo]) -> Self {
+        let mut index = Self::default();
+        for photo in photos {
+            index.push(photo);
+        }
+        index
+    }
+
+    pub fn push(&mut self, photo: &Photo) {
+        self.by_id.insert(photo.id.clone(), self.search.len());
+        let mut text = photo.path.to_string_lossy().to_lowercase();
+        if let Some(camera) = &photo.camera {
+            text.push('\0');
+            text.push_str(&camera.to_lowercase());
+        }
+        self.search.push(text);
+        for folder in photo.path.ancestors().skip(1) {
+            if let Some(count) = self.folder_counts.get_mut(folder) {
+                *count += 1;
+            } else {
+                self.folder_counts.insert(folder.to_owned(), 1);
+            }
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct ScanSnapshot {
+    pub photos: Arc<Vec<Photo>>,
+    pub index: PhotoIndex,
+    pub warnings: Vec<String>,
+    pub truncated: bool,
+}
+
+impl From<photos_library::scan::ScanReport> for ScanSnapshot {
+    fn from(report: photos_library::scan::ScanReport) -> Self {
+        Self {
+            index: PhotoIndex::build(&report.photos),
+            photos: Arc::new(report.photos),
+            warnings: report.warnings,
+            truncated: report.truncated,
+        }
+    }
+}
+
+pub(super) const THUMBNAIL_BYTES: usize = 64 * 1024 * 1024;
+
+pub(crate) struct Library {
+    pub photos: Arc<Vec<Photo>>,
+    pub index: PhotoIndex,
+    pub imported_count: usize,
+    pub scan_count: usize,
     pub visible: Vec<usize>,
-    pub click_model: enzui_iced_core::list_selection::ClickModel<PhotoId>,
+    pub selection_order: OnceCell<Vec<PhotoId>>,
     pub groups: Vec<photos_library::grouping::PhotoGroup>,
     pub albums: Vec<AlbumTile>,
     pub recipes: BTreeMap<PhotoId, EditRecipe>,
     pub cache: RefCell<HandleCache<String>>,
-    pub inflight: HashSet<String>,
+    pub inflight: BTreeMap<String, Arc<std::sync::atomic::AtomicBool>>,
+    pub thumbnail_limit: u32,
     pub failed: HashSet<String>,
     pub geometry: Cell<ResolvedTileGrid>,
     pub gallery_layout: RefCell<Option<Rc<crate::view::gallery_scroll::GalleryLayout>>>,
@@ -224,18 +282,47 @@ pub(crate) struct Library {
     pub viewport_height: f32,
 }
 
+// Discovery and folder merges already enforce unique ids. Materialize
+// the complete selection order only for gestures that actually need it.
+impl enzui_iced_core::list_selection::SelectionOrder<PhotoId> for Library {
+    fn order(&self) -> &[PhotoId] {
+        self.selection_order.get_or_init(|| {
+            self.visible
+                .iter()
+                .map(|&i| self.photos[i].id.clone())
+                .collect()
+        })
+    }
+
+    fn index_of(&self, id: &PhotoId) -> Option<usize> {
+        let index = self.index.by_id.get(id)?;
+        self.visible.iter().position(|i| i == index)
+    }
+}
+
+impl Library {
+    pub fn cancel_thumbnails(&self) {
+        for cancelled in self.inflight.values() {
+            cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 impl Default for Library {
     fn default() -> Self {
         Self {
-            photos: Vec::new(),
-            folder_counts: BTreeMap::new(),
+            photos: Arc::default(),
+            index: PhotoIndex::default(),
+            imported_count: 0,
+            scan_count: 0,
             visible: Vec::new(),
-            click_model: enzui_iced_core::list_selection::ClickModel::new([]),
+            selection_order: OnceCell::new(),
             groups: Vec::new(),
             albums: Vec::new(),
             recipes: BTreeMap::new(),
-            cache: RefCell::new(HandleCache::new(64 * 1024 * 1024)),
-            inflight: HashSet::new(),
+            cache: RefCell::new(HandleCache::new(THUMBNAIL_BYTES)),
+            inflight: BTreeMap::new(),
+            thumbnail_limit: crate::services::THUMBNAIL_LIMIT,
             failed: HashSet::new(),
             geometry: Cell::new(ResolvedTileGrid::default()),
             gallery_layout: RefCell::default(),
@@ -264,7 +351,7 @@ impl ItemProvider<Option<Handle>> for Library {
         Some(self.cache.borrow_mut().get(&crate::services::thumbnail_key(
             photo,
             self.recipes.get(&photo.id),
-            crate::services::THUMBNAIL_LIMIT,
+            self.thumbnail_limit,
         )))
     }
 }
@@ -304,6 +391,8 @@ pub(crate) struct Photos {
     pub library: Library,
     pub theme: ThemeIntegration,
     pub workers: BlockingTaskOwner,
+    pub scanner: BlockingTaskOwner,
+    pub scan_cancel: Arc<std::sync::atomic::AtomicBool>,
     pub interactive: BlockingTaskOwner,
     pub thumbnails: BlockingTaskOwner,
     pub thumbnail_store: Arc<crate::services::thumbnail_cache::Cache>,
@@ -375,7 +464,7 @@ pub(crate) struct Photos {
 impl Photos {
     pub(crate) fn selected_photo(&self) -> Option<&Photo> {
         let id = &self.viewer.as_ref()?.id;
-        self.library.photos.iter().find(|photo| &photo.id == id)
+        self.library.photos.get(*self.library.index.by_id.get(id)?)
     }
 }
 

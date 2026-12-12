@@ -591,7 +591,7 @@ impl Photos {
                     return Task::none();
                 }
                 let mut documents: BTreeMap<String, Vec<PhotoId>> = BTreeMap::new();
-                for photo in &self.library.photos {
+                for photo in self.library.photos.iter() {
                     if !self.photo_in_scope(photo) {
                         continue;
                     }
@@ -1719,7 +1719,7 @@ mod tests {
         let visible = &reopened.library.visible;
         assert_eq!(visible.len(), 1);
         assert_eq!(reopened.library.photos[visible[0]].id, target.id);
-        reopened.library.photos[visible[0]].modified_ns += 1;
+        std::sync::Arc::make_mut(&mut reopened.library.photos)[visible[0]].modified_ns += 1;
         reopened.refresh_projection();
         assert!(reopened.library.visible.is_empty());
     }

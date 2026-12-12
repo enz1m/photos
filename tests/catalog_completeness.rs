@@ -63,13 +63,14 @@ fn placeables(text: &str) -> (BTreeSet<String>, Vec<String>) {
 
 #[test]
 fn every_translation_has_every_message_with_its_placeables() {
-    let read = |name: &str| std::fs::read_to_string(Path::new(LOCALES).join(name)).unwrap();
+    let read =
+        |name: &str| std::fs::read_to_string(Path::new(LOCALES).join(name)).expect("read locale");
     let english = read("en-US.ftl");
     let reference: Vec<_> = messages(&english);
     let mut failures = Vec::new();
     let mut languages = 0;
-    for entry in std::fs::read_dir(LOCALES).unwrap() {
-        let path = entry.unwrap().path();
+    for entry in std::fs::read_dir(LOCALES).expect("list locales") {
+        let path = entry.expect("locale entry").path();
         let Some(tag) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };

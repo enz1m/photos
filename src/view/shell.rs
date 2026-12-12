@@ -523,9 +523,17 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
     for (destination, label, icon, count) in [
         (
             Destination::Library,
-            text("photos-library"),
+            if app.scanning {
+                format!("{}…", text("photos-library"))
+            } else {
+                text("photos-library")
+            },
             "images",
-            app.library.photos.len(),
+            if app.scanning {
+                app.library.scan_count.max(app.library.photos.len())
+            } else {
+                app.library.photos.len()
+            },
         ),
         (
             Destination::Favorites,
@@ -537,11 +545,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             Destination::Imports,
             text("photos-imports"),
             "import",
-            app.library
-                .photos
-                .iter()
-                .filter(|photo| app.catalog.imported.contains(&photo.id))
-                .count(),
+            app.library.imported_count,
         ),
         (
             Destination::Albums,

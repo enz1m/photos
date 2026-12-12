@@ -112,7 +112,7 @@ impl Photos {
             )
             .map(|mut report| {
                 report.paths.extend(known_paths);
-                Arc::new(report)
+                report.for_catalog()
             })
             .map_err(|error| error.to_string())
         });
@@ -173,7 +173,7 @@ impl Photos {
                     let _ = progress.send_progress(update);
                 },
             )
-            .map(Arc::new)
+            .map(ImportReport::for_catalog)
             .map_err(|error| error.to_string())
         });
         Task::batch([
@@ -213,9 +213,7 @@ impl Photos {
         {
             album_exists = true;
             if let Ok(report) = &report {
-                album
-                    .photos
-                    .extend(crate::services::imported_ids(&report.paths));
+                album.photos.extend(report.ids.iter().cloned());
             }
         }
         let destination = self.destination.clone();

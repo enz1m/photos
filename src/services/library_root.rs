@@ -256,11 +256,14 @@ mod tests {
 
         let recovered = current.join("Recovered Photos/a.jpg");
         let kept = PhotoId::for_path(&recovered);
-        assert_eq!(std::fs::read(&recovered).unwrap(), b"legacy media");
+        assert_eq!(
+            std::fs::read(&recovered).expect("read recovered file"),
+            b"legacy media"
+        );
         assert_eq!(catalog.imported, BTreeSet::from([kept.clone()]));
         assert_eq!(catalog.favorites, BTreeSet::from([kept, unrelated]));
         assert_eq!(
-            std::fs::read(home.join("Photos/a.jpg")).unwrap(),
+            std::fs::read(home.join("Photos/a.jpg")).expect("read original file"),
             b"legacy media"
         );
         assert_eq!(

@@ -1,4 +1,5 @@
 use enzui_iced_core::context_menu::{InvocationKind, Point};
+use enzui_iced_core::list_selection::SelectionOrder;
 use enzui_iced_core::localization::text;
 use enzui_iced_widgets::context_menu_host::{
     ContextMenu, ContextMenuEvent, ContextMenuItem, FocusRestoreTarget,
@@ -82,11 +83,7 @@ impl Photos {
                     self.selection
                         .replace([id.clone()], Some(id.clone()), Some(id.clone()));
                 }
-                let multiple = self
-                    .selection
-                    .selected_in_order(self.library.click_model.order())
-                    .len()
-                    > 1;
+                let multiple = self.selection.selected_in_order(self.library.order()).len() > 1;
                 if !multiple {
                     actions.push(("photos-open-photo", Message::Open(id.clone())));
                     actions.push((

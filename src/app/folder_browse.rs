@@ -203,9 +203,10 @@ impl Photos {
                 order.push(opened.clone());
                 continue;
             }
-            if !self.library.photos.iter().any(|known| known.id == photo.id) {
+            if !self.library.index.by_id.contains_key(&photo.id) {
                 self.folder.transient.insert(photo.id.clone());
-                self.library.photos.push(photo.clone());
+                self.library.index.push(&photo);
+                std::sync::Arc::make_mut(&mut self.library.photos).push(photo.clone());
             }
             order.push(photo.id);
         }
@@ -217,16 +218,19 @@ impl Photos {
     }
 
     /// Keeps listed siblings that a library scan did not find; returns them for reinsertion.
-    pub(crate) fn folder_photos_missing_from(&mut self, scanned: &[Photo]) -> Vec<Photo> {
-        let found: BTreeSet<_> = scanned.iter().map(|photo| &photo.id).collect();
+    pub(crate) fn folder_photos_missing_from(
+        &mut self,
+        index: &super::state::PhotoIndex,
+    ) -> Vec<Photo> {
         let BrowseState::Ready(order) = &self.folder.state else {
             return Vec::new();
         };
+        let order: BTreeSet<_> = order.iter().collect();
         let missing: Vec<Photo> = self
             .library
             .photos
             .iter()
-            .filter(|photo| order.contains(&photo.id) && !found.contains(&photo.id))
+            .filter(|photo| order.contains(&photo.id) && !index.by_id.contains_key(&photo.id))
             .cloned()
             .collect();
         self.folder
@@ -240,13 +244,12 @@ impl Photos {
             return;
         }
         let transient = std::mem::take(&mut self.folder.transient);
-        self.library
-            .photos
+        std::sync::Arc::make_mut(&mut self.library.photos)
             .retain(|photo| !transient.contains(&photo.id));
         self.folder.opened = None;
         self.folder.state = BrowseState::Idle;
         self.folder.generation = self.folder.generation.wrapping_add(1);
-        self.refresh_folder_counts();
+        self.library.index = super::state::PhotoIndex::build(&self.library.photos);
         self.refresh_projection();
     }
 

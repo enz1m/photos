@@ -1849,7 +1849,7 @@ mod tests {
         let photo = app.library.photos[0].clone();
         app.selection.enter_selection_mode();
         app.selection.click(
-            &app.library.click_model,
+            &app.library,
             &photo.id,
             enzui_iced_core::list_selection::ClickModifiers::PLAIN,
         );
