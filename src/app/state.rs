@@ -259,7 +259,7 @@ impl From<photos_library::scan::ScanReport> for ScanSnapshot {
     }
 }
 
-pub(super) const THUMBNAIL_BYTES: usize = 64 * 1024 * 1024;
+pub(super) const THUMBNAIL_BYTES: usize = 12 * 1024 * 1024;
 
 pub(crate) struct Library {
     pub photos: Arc<Vec<Photo>>,
@@ -272,7 +272,7 @@ pub(crate) struct Library {
     pub albums: Vec<AlbumTile>,
     pub recipes: BTreeMap<PhotoId, EditRecipe>,
     pub cache: RefCell<HandleCache<String>>,
-    pub inflight: BTreeMap<String, Arc<std::sync::atomic::AtomicBool>>,
+    pub inflight: BTreeMap<String, (Arc<std::sync::atomic::AtomicBool>, u64)>,
     pub thumbnail_limit: u32,
     pub failed: HashSet<String>,
     pub geometry: Cell<ResolvedTileGrid>,
@@ -302,7 +302,7 @@ impl enzui_iced_core::list_selection::SelectionOrder<PhotoId> for Library {
 
 impl Library {
     pub fn cancel_thumbnails(&self) {
-        for cancelled in self.inflight.values() {
+        for (cancelled, _) in self.inflight.values() {
             cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }

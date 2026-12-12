@@ -31,13 +31,55 @@ pub(crate) fn clipboard_error(error: iced::clipboard::Error) -> String {
 }
 
 #[derive(Debug)]
+pub(crate) enum SourcePixels {
+    Decoded(RgbaImage),
+    Jpeg {
+        bytes: Vec<u8>,
+        dimensions: (u32, u32),
+        path: PathBuf,
+    },
+}
+
+impl SourcePixels {
+    pub fn dimensions(&self) -> (u32, u32) {
+        match self {
+            Self::Decoded(image) => image.dimensions(),
+            Self::Jpeg { dimensions, .. } => *dimensions,
+        }
+    }
+
+    // Only full-quality worker operations need the original raster. Keep
+    // the opened bytes stable even if the file is replaced during an edit.
+    pub fn full(
+        &self,
+        cancelled: impl Fn() -> bool + Sync,
+    ) -> Result<std::borrow::Cow<'_, RgbaImage>> {
+        match self {
+            Self::Decoded(image) => Ok(std::borrow::Cow::Borrowed(image)),
+            Self::Jpeg {
+                bytes,
+                path,
+                dimensions,
+            } => {
+                let pixels = formats::decode(path, bytes, None, &cancelled)?;
+                anyhow::ensure!(
+                    pixels.dimensions() == *dimensions,
+                    "inconsistent JPEG dimensions"
+                );
+                Ok(std::borrow::Cow::Owned(pixels))
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct LoadedPhoto {
     pub motion: Option<formats::Motion>,
     pub animate: bool,
     pub stream: Option<PathBuf>,
     pub video_info: Option<video::VideoInfo>,
     pub motion_warning: Option<String>,
-    pub pixels: RgbaImage,
+    pub pixels: SourcePixels,
     pub proxy: RgbaImage,
     pub original_preview: Handle,
     pub metadata: metadata::Metadata,
@@ -90,7 +132,7 @@ pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Re
             motion: None,
             motion_warning: None,
             original_preview: handle(proxy.clone()),
-            pixels,
+            pixels: SourcePixels::Decoded(pixels),
             proxy,
             metadata: Default::default(),
             icc_profile: None,
@@ -112,7 +154,25 @@ pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Re
         elapsed_ms = load_started.elapsed().as_millis(),
         "photo headers loaded"
     );
-    let pixels = formats::decode(path, &bytes, None, &cancelled)?;
+    let animate = formats::may_animate(path, &bytes);
+    let (pixels, proxy) = if bytes.starts_with(&[0xff, 0xd8])
+        && !scan::is_camera_raw(path)
+        && let Some((small, dimensions)) = formats::scaled_jpeg(&bytes, 1600, &cancelled)
+    {
+        (
+            SourcePixels::Jpeg {
+                bytes,
+                dimensions,
+                path: path.to_owned(),
+            },
+            fit(small, 1600),
+        )
+    } else {
+        anyhow::ensure!(!cancelled(), "photo load cancelled");
+        let pixels = formats::decode(path, &bytes, None, &cancelled)?;
+        let proxy = reduced(&pixels, 1600);
+        (SourcePixels::Decoded(pixels), proxy)
+    };
     tracing::debug!(
         elapsed_ms = load_started.elapsed().as_millis(),
         "photo pixels decoded"
@@ -121,14 +181,14 @@ pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Re
     let motion = None;
     let motion_warning = None;
     anyhow::ensure!(!cancelled(), "photo load cancelled");
-    let proxy = reduced(&pixels, 1600);
+
     tracing::debug!(
         elapsed_ms = load_started.elapsed().as_millis(),
         "photo display proxy prepared"
     );
     let original_preview = handle(proxy.clone());
     Ok(LoadedPhoto {
-        animate: formats::may_animate(path, &bytes),
+        animate,
         stream,
         video_info: None,
         motion,
@@ -239,10 +299,11 @@ pub(crate) fn export_with_metadata(
     recipe: &EditRecipe,
     path: &Path,
     options: ExportOptions,
-    cancelled: impl Fn() -> bool,
+    cancelled: impl Fn() -> bool + Sync,
 ) -> Result<PathBuf> {
+    let original = source.pixels.full(&cancelled)?;
     export_encoded(
-        &source.pixels,
+        &original,
         recipe,
         path,
         options,

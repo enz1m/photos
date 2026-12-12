@@ -9,6 +9,20 @@ use photos_library::edit::EditRecipe;
 
 use super::{Destination, Message, Photos, Viewer};
 
+// Reserve for encoded input and two full raster surfaces in case a
+// thumbnail codec needs a fallback. Unknown and oversized jobs run alone.
+const DECODE_BUDGET: u64 = 48 * 1024 * 1024;
+fn decode_charge(photo: &photos_library::catalog::Photo) -> u64 {
+    let area = u64::from(photo.width) * u64::from(photo.height);
+    if area == 0 {
+        return DECODE_BUDGET;
+    }
+    photo
+        .bytes
+        .saturating_add(area.saturating_mul(8))
+        .clamp(1024 * 1024, DECODE_BUDGET)
+}
+
 // Allow two pixels per logical pixel, but keep the visible rows and
 // overscan resident together even for square images at the smallest density.
 pub(super) fn thumbnail_limit(density: u8, covers: bool, tiles: usize) -> u32 {
@@ -345,7 +359,7 @@ impl Photos {
                 )
             })
             .collect();
-        for (key, cancelled) in &self.library.inflight {
+        for (key, (cancelled, _)) in &self.library.inflight {
             if !requests.iter().any(|(_, k)| k == key) {
                 cancelled.store(true, Ordering::Relaxed);
             }
@@ -353,6 +367,7 @@ impl Photos {
         let changed = self
             .thumbnail_store
             .protect(requests.iter().map(|(_, key)| key.clone()));
+        let mut reserved: u64 = self.library.inflight.values().map(|(_, size)| size).sum();
         for (index, key) in requests {
             if self.library.inflight.len() >= 8 {
                 break;
@@ -363,10 +378,15 @@ impl Photos {
             {
                 continue;
             }
+            let charge = decode_charge(&self.library.photos[index]);
+            if reserved + charge > DECODE_BUDGET {
+                break;
+            }
+            reserved += charge;
             let cancelled = Arc::new(AtomicBool::new(false));
             self.library
                 .inflight
-                .insert(key.clone(), Arc::clone(&cancelled));
+                .insert(key.clone(), (Arc::clone(&cancelled), charge));
             let photo = self.library.photos[index].clone();
             let recipe = self.catalog.edits.get(&photo.id).cloned();
             let store = self.thumbnail_store.clone();

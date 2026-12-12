@@ -63,12 +63,13 @@ fn heic_real_content_loads_edits_and_exports_even_with_wrong_extension() {
         brightness: 30.0,
         ..Default::default()
     };
-    export(&loaded.pixels, &recipe, &output, || false).expect("export");
+    let decoded = loaded.pixels.full(|| false).expect("decoded");
+    export(&decoded, &recipe, &output, || false).expect("export");
     let edited = image::open(&output).expect("PNG").into_rgba8();
     assert_eq!(edited.dimensions(), (32, 16));
-    assert!(edited.get_pixel(16, 8)[0] > loaded.pixels.get_pixel(32, 32)[0]);
+    assert!(edited.get_pixel(16, 8)[0] > decoded.get_pixel(32, 32)[0]);
     let cancelled = sandbox.path().join("cancelled.png");
-    assert!(export(&loaded.pixels, &recipe, &cancelled, || true).is_err());
+    assert!(export(&decoded, &recipe, &cancelled, || true).is_err());
     assert!(!cancelled.exists());
     assert_eq!(std::fs::read(path).expect("original"), original);
 }
@@ -161,8 +162,9 @@ fn export_normalized_wide_gamut_pixels_retain_srgb_instead_of_the_source_profile
     std::fs::write(&path, &original).expect("source");
     let source = load_photo(&path, || false).expect("load");
     let fallback = raster::decode(&original, || false).expect("bounded fallback decode");
-    assert_eq!(fallback, source.pixels);
-    let pixel = source.pixels.get_pixel(0, 0);
+    let original_pixels = source.pixels.full(|| false).expect("decoded");
+    assert_eq!(fallback, *original_pixels);
+    let pixel = original_pixels.get_pixel(0, 0);
     assert!(pixel[0] > 200 && pixel[2] < 50);
     assert_eq!(pixel[3], 127);
     assert_ne!(source.icc_profile.as_ref(), Some(&profile));
@@ -173,7 +175,10 @@ fn export_normalized_wide_gamut_pixels_retain_srgb_instead_of_the_source_profile
         let preview = cache
             .thumbnail(photo, None, 256, 0, || false)
             .expect("thumbnail");
-        assert_eq!(pixels_from_handle(preview).expect("pixels"), source.pixels);
+        assert_eq!(
+            pixels_from_handle(preview).expect("pixels"),
+            *original_pixels
+        );
     }
     let output = sandbox.path().join("copy.png");
     export_with_metadata(
@@ -188,7 +193,10 @@ fn export_normalized_wide_gamut_pixels_retain_srgb_instead_of_the_source_profile
     )
     .expect("export");
     let reopened = load_photo(&output, || false).expect("reopen");
-    assert_eq!(reopened.pixels, source.pixels);
+    assert_eq!(
+        *reopened.pixels.full(|| false).expect("decoded"),
+        *original_pixels
+    );
     assert!(reopened.icc_profile.is_some());
     assert_eq!(std::fs::read(path).expect("source bytes"), original);
 }
@@ -207,8 +215,9 @@ fn avif_decodes_full_resolution_thumbnails_and_mismatched_extension() {
     let loaded = load_photo(&path, || false).expect("AVIF decode");
     assert_eq!(loaded.pixels.dimensions(), (96, 64));
     assert!(!loaded.animate);
-    let left = loaded.pixels.get_pixel(24, 32);
-    let right = loaded.pixels.get_pixel(72, 32);
+    let original = loaded.pixels.full(|| false).expect("decoded");
+    let left = original.get_pixel(24, 32);
+    let right = original.get_pixel(72, 32);
     assert!(left[2] > 180 && left[0] < 60, "{left:?}");
     assert!(right[0] > 180 && right[2] < 60, "{right:?}");
 
@@ -348,4 +357,42 @@ fn independent_preview_adjustments_match_export_within_one_level() {
         assert_eq!(a[3], b[3]);
         assert!((0..3).all(|c| a[c].abs_diff(b[c]) <= 1));
     }
+}
+
+#[test]
+fn large_jpeg_uses_oriented_proxy_and_exports_the_opened_original() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let path = sandbox.path().join("large.jpg");
+    let pixels = image::RgbImage::from_fn(3200, 80, |x, _| {
+        image::Rgb([if x < 1600 { 230 } else { 30 }, 120, 50])
+    });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&pixels)
+        .expect("jpeg");
+    let tagged = jpeg_with_private_metadata();
+    let end = 4 + usize::from(u16::from_be_bytes([tagged[4], tagged[5]]));
+    jpeg.splice(2..2, tagged[2..end].iter().copied());
+    std::fs::write(&path, &jpeg).expect("source");
+    let loaded = load_photo(&path, || false).expect("open");
+    assert!(matches!(loaded.pixels, SourcePixels::Jpeg { .. }));
+    assert_eq!(loaded.pixels.dimensions(), (80, 3200));
+    assert_eq!(loaded.proxy.dimensions(), (40, 1600));
+    assert!(loaded.pixels.full(|| true).is_err());
+    let expected = formats::decode(&path, &jpeg, None, &|| false).expect("original");
+    std::fs::write(&path, b"replaced").expect("replace");
+    let target = sandbox.path().join("full.png");
+    export_with_metadata(
+        &loaded,
+        &EditRecipe::default(),
+        &target,
+        ExportOptions::default(),
+        || false,
+    )
+    .expect("export");
+    assert_eq!(
+        image::open(target).expect("exported image").into_rgba8(),
+        expected
+    );
+    assert_eq!(std::fs::read(path).expect("current source"), b"replaced");
 }

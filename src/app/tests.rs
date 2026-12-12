@@ -1001,3 +1001,29 @@ fn dense_grid_keeps_the_entire_requested_window_in_memory() {
         assert!(side * side * 4 * tiles <= super::state::THUMBNAIL_BYTES);
     }
 }
+
+#[test]
+fn oversized_thumbnail_runs_alone_and_back_releases_the_open_image() {
+    let (mut app, _sandbox) = loaded();
+    app.library.cache.borrow_mut().clear();
+    let first = app.library.visible[0];
+    let photo = &mut Arc::make_mut(&mut app.library.photos)[first];
+    photo.width = 9000;
+    photo.height = 5600;
+    let id = photo.id.clone();
+    let work = app.schedule_thumbnails();
+    assert_eq!(app.library.inflight.len(), 1);
+    settle(&mut app, work);
+    assert!(app.library.inflight.is_empty());
+    dispatch(&mut app, Message::Open(id));
+    let image = Arc::downgrade(
+        app.viewer
+            .as_ref()
+            .expect("viewer")
+            .loaded
+            .as_ref()
+            .expect("image"),
+    );
+    dispatch(&mut app, Message::Back);
+    assert!(image.upgrade().is_none());
+}

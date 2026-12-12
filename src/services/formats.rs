@@ -299,7 +299,11 @@ fn decode_avif(
 
 // Use a reduced inverse DCT for large sequential RGB JPEGs. Leave
 // progressive, profiled and unusual images to the color-managed decoder.
-fn scaled_jpeg(bytes: &[u8], limit: u32, cancelled: &impl Fn() -> bool) -> Option<RgbaImage> {
+pub(super) fn scaled_jpeg(
+    bytes: &[u8],
+    limit: u32,
+    cancelled: &impl Fn() -> bool,
+) -> Option<(RgbaImage, (u32, u32))> {
     use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
     let side = u16::try_from(limit).ok()?.max(1);
     let mut decoder = Decoder::new(bytes);
@@ -322,13 +326,21 @@ fn scaled_jpeg(bytes: &[u8], limit: u32, cancelled: &impl Fn() -> bool) -> Optio
     }
     let mut image =
         image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(w.into(), h.into(), rgb)?);
+    let mut dimensions = (u32::from(info.width), u32::from(info.height));
     if let Some(orientation) = decoder
         .exif_data()
         .and_then(image::metadata::Orientation::from_exif_chunk)
     {
+        use image::metadata::Orientation::{Rotate90, Rotate90FlipH, Rotate270, Rotate270FlipH};
+        if matches!(
+            orientation,
+            Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH
+        ) {
+            dimensions = (dimensions.1, dimensions.0);
+        }
         image.apply_orientation(orientation);
     }
-    Some(image.into_rgba8())
+    Some((image.into_rgba8(), dimensions))
 }
 
 pub(crate) fn decode(
@@ -365,7 +377,7 @@ pub(crate) fn decode(
     if let Some(side) = limit
         && bytes.len() as u64 <= raster::MAX_ENCODED_BYTES
         && bytes.starts_with(&[0xff, 0xd8])
-        && let Some(pixels) = scaled_jpeg(bytes, side, cancelled)
+        && let Some((pixels, _)) = scaled_jpeg(bytes, side, cancelled)
     {
         return Ok(pixels);
     }

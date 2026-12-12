@@ -1230,12 +1230,16 @@ async fn render_input(
     recipe: EditRecipe,
 ) -> Result<Input, Failure> {
     workers
-        .submit(generation, move |_| {
+        .submit(generation, move |context| {
+            let original = source
+                .pixels
+                .full(|| context.is_cancelled())
+                .map_err(|error| Failure::Status(error.to_string()))?;
             if recipe == EditRecipe::default() {
-                Ok(Input(Arc::new(source.pixels.clone())))
+                Ok(Input(Arc::new(original.into_owned())))
             } else {
                 recipe
-                    .apply(&source.pixels)
+                    .apply(&original)
                     .map(|pixels| Input(Arc::new(pixels)))
                     .map_err(|error| Failure::Status(error.to_string()))
             }

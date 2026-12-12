@@ -65,7 +65,8 @@ impl Photos {
         let recipe = viewer.recipe.clone();
         let work = self.workers.submit(generation, move |context| {
             anyhow::ensure!(!context.is_cancelled(), "Copy cancelled");
-            let pixels = recipe.apply(&source.pixels)?;
+            let original = source.pixels.full(|| context.is_cancelled())?;
+            let pixels = recipe.apply(&original)?;
             anyhow::ensure!(!context.is_cancelled(), "Copy cancelled");
             Ok(iced::clipboard::Image {
                 size: iced::Size::new(pixels.width(), pixels.height()),

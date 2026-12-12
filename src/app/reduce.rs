@@ -816,7 +816,7 @@ impl Photos {
                 if generation != self.thumbnail_store.generation() {
                     return Task::none();
                 }
-                let Some(cancelled) = self.library.inflight.remove(&key) else {
+                let Some((cancelled, _)) = self.library.inflight.remove(&key) else {
                     return Task::none();
                 };
                 if cancelled.load(std::sync::atomic::Ordering::Relaxed) {

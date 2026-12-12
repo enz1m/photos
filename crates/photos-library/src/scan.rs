@@ -50,8 +50,28 @@ pub fn rescan(
     limits: ScanLimits,
     previous: &[Photo],
     cancelled: impl Fn() -> bool,
+    progress: impl FnMut(&[Photo]),
+) -> ScanReport {
+    std::thread::scope(|scope| scan_tree(roots, limits, previous, cancelled, scope, progress))
+}
+
+type Pending = Vec<(PathBuf, fs::Metadata)>;
+fn scan_tree<'a>(
+    roots: &[PathBuf],
+    limits: ScanLimits,
+    previous: &[Photo],
+    cancelled: impl Fn() -> bool,
+    scope: &'a std::thread::Scope<'a, '_>,
     mut progress: impl FnMut(&[Photo]),
 ) -> ScanReport {
+    let mut readers = Vec::new();
+    let mut flush =
+        |pending: &mut Pending, report: &mut ScanReport, progress: &mut dyn FnMut(&[Photo])| {
+            if pending.len() >= 16 && readers.is_empty() {
+                readers.extend((0..4).map(|_| HeaderReader::new(scope)));
+            }
+            read_headers(pending, report, progress, &readers);
+        };
     let known: std::collections::HashMap<_, _> =
         previous.iter().map(|p| (p.path.as_path(), p)).collect();
     let mut report = ScanReport::default();
@@ -146,12 +166,12 @@ pub fn rescan(
                 pending.push((path, meta));
             }
             if pending.len() == 128 || pending.len() + report.photos.len() == limits.max_photos {
-                read_headers(&mut pending, &mut report, &mut progress);
+                flush(&mut pending, &mut report, &mut progress);
             }
         }
     }
     if !report.cancelled {
-        read_headers(&mut pending, &mut report, &mut progress);
+        flush(&mut pending, &mut report, &mut progress);
     }
     report.photos.sort_by(|a, b| {
         b.captured_at
@@ -161,12 +181,37 @@ pub fn rescan(
     report
 }
 
-// Keep a small number of reads in flight so a slow seek needn't
-// serialize every header. Retain traversal order and the discovery cap.
+// A persistent set of readers keeps large metadata scratch allocations
+// in the same few allocator arenas across all batches of a scan.
+struct HeaderReader {
+    jobs: std::sync::mpsc::SyncSender<Pending>,
+    results: std::sync::mpsc::Receiver<Vec<Option<Photo>>>,
+}
+
+impl HeaderReader {
+    fn new<'a>(scope: &'a std::thread::Scope<'a, '_>) -> Self {
+        let (jobs, input) = std::sync::mpsc::sync_channel::<Pending>(1);
+        let (output, results) = std::sync::mpsc::sync_channel(1);
+        scope.spawn(move || {
+            for batch in input {
+                let photos = batch
+                    .into_iter()
+                    .map(|(path, meta)| photo(&path, &meta).ok())
+                    .collect();
+                if output.send(photos).is_err() {
+                    break;
+                }
+            }
+        });
+        Self { jobs, results }
+    }
+}
+
 fn read_headers(
-    pending: &mut Vec<(PathBuf, fs::Metadata)>,
+    pending: &mut Pending,
     report: &mut ScanReport,
-    progress: &mut impl FnMut(&[Photo]),
+    progress: &mut dyn FnMut(&[Photo]),
+    readers: &[HeaderReader],
 ) {
     let mut accept = |result: Option<Photo>| {
         if let Some(photo) = result {
@@ -182,23 +227,20 @@ fn read_headers(
         }
         return;
     }
-    std::thread::scope(|scope| {
-        let mut jobs = Vec::new();
-        for chunk in pending.chunks(pending.len().div_ceil(4)) {
-            jobs.push(scope.spawn(move || {
-                chunk
-                    .iter()
-                    .map(|(path, meta)| photo(path, meta).ok())
-                    .collect::<Vec<_>>()
-            }));
+    let chunk = pending.len().div_ceil(readers.len());
+    let mut remaining = pending.drain(..);
+    for reader in readers {
+        reader
+            .jobs
+            .send(remaining.by_ref().take(chunk).collect())
+            .expect("header reader");
+    }
+    // Preserve traversal order even when reads complete out of order.
+    for reader in readers {
+        for result in reader.results.recv().expect("header result") {
+            accept(result);
         }
-        for job in jobs {
-            for result in job.join().expect("header reader") {
-                accept(result);
-            }
-        }
-    });
-    pending.clear();
+    }
 }
 
 fn warn(report: &mut ScanReport, warning: String) {
