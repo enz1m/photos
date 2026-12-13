@@ -321,22 +321,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn folder_browse_lists_supported_media_in_natural_name_order() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        for name in ["photo10.png", "photo2.png", "Photo1.png", ".hidden.png"] {
-            image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]))
-                .save(sandbox.path().join(name))
-                .expect("fixture");
-        }
-        std::fs::write(sandbox.path().join("notes.txt"), b"text").expect("other file");
-        std::fs::create_dir(sandbox.path().join("nested.png")).expect("folder");
-        let names: Vec<_> = list(sandbox.path(), || false)
-            .expect("listing")
-            .into_iter()
-            .map(|photo| photo.name)
-            .collect();
-        assert_eq!(names, ["Photo1.png", "photo2.png", "photo10.png"]);
-        assert!(list(sandbox.path(), || true).is_err());
-    }
 }

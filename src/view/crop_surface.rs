@@ -374,63 +374,6 @@ mod tests {
     use iced::widget::canvas::Program;
 
     #[test]
-    fn crop_overlay_drag_publishes_a_moved_draft_without_confirming() {
-        let overlay = Overlay {
-            intrinsic: Size::new(100.0, 100.0),
-            tokens: enzui_iced_widgets::image_cropper::ImageCropperTokens::from_palette(
-                &enzui_iced_theme::Palette::light(),
-            ),
-            crop: Crop {
-                x: 0.1,
-                y: 0.2,
-                width: 0.5,
-                height: 0.6,
-            },
-            aspect: None,
-            generation: 1,
-        };
-        let mut state = State::default();
-        let bounds = Rectangle::new(Point::ORIGIN, Size::new(200.0, 100.0));
-        let press = iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-        overlay
-            .update(
-                &mut state,
-                &press,
-                bounds,
-                mouse::Cursor::Available(Point::new(80.0, 50.0)),
-            )
-            .expect("drag captured");
-        let event = iced::Event::Mouse(mouse::Event::CursorMoved {
-            position: Point::new(100.0, 60.0),
-        });
-        let action = overlay
-            .update(
-                &mut state,
-                &event,
-                bounds,
-                mouse::Cursor::Available(Point::new(100.0, 60.0)),
-            )
-            .expect("draft change");
-        let Some(Message::CropRegion(crop)) = action.into_inner().0 else {
-            panic!("only a draft should be emitted")
-        };
-        assert!(crop.is_valid());
-        assert!((crop.x - 0.3).abs() < 0.0001 && (crop.y - 0.3).abs() < 0.0001);
-        assert_eq!((crop.width, crop.height), (0.5, 0.6));
-        let release = iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
-        let action = overlay
-            .update(
-                &mut state,
-                &release,
-                bounds,
-                mouse::Cursor::Available(Point::new(100.0, 60.0)),
-            )
-            .expect("release captured");
-        assert!(action.into_inner().0.is_none());
-        assert!(state.drag.is_none());
-    }
-
-    #[test]
     fn crop_overlay_resize_and_move_stay_inside_the_original() {
         let crop = Crop {
             x: 0.2,

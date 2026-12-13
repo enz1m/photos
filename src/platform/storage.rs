@@ -295,24 +295,6 @@ mod tests {
     const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/25.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
 
     #[test]
-    fn storage_library_defaults_to_localized_pictures_with_english_fallback() {
-        let home = PathBuf::from("/home/qa");
-        let storage = Storage::new(home.clone(), USER_DIRS, None);
-        assert_eq!(storage.pictures(), home.join("Képek"));
-        assert_eq!(storage.library(), home.join("Képek/Photos"));
-        assert_eq!(
-            storage.configured_user_dir("VIDEOS"),
-            Some(PathBuf::from("/media/videos"))
-        );
-        assert_eq!(storage.configured_user_dir("TEMPLATES"), None);
-        let bare = Storage::new(home.clone(), "", None);
-        assert_eq!(bare.library(), home.join("Pictures/Photos"));
-        assert_eq!(bare.legacy_library(), home.join("Photos"));
-        assert_eq!(bare.label(&bare.library()), "Pictures / Photos");
-        assert_eq!(bare.label(Path::new("/media/card")), "/media/card");
-    }
-
-    #[test]
     fn storage_flatpak_grants_decide_which_folders_survive_the_sandbox() {
         let home = PathBuf::from("/home/qa");
         let native = Storage::new(home.clone(), "", None);

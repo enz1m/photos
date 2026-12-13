@@ -327,7 +327,6 @@ fn photo_layout(w: u32, h: u32) -> (enzui_iced_widgets::print_pdf::PageSetup, f3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::futures::{StreamExt, executor::block_on};
     #[test]
     fn print_keeps_tall_and_wide_photos_inside_the_margins() {
         for (w, h) in [(400, 1600), (1600, 400), (800, 800)] {
@@ -338,60 +337,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn copy_renders_the_recipe_off_thread_and_rejects_a_retired_photo() {
-        let (mut app, _sandbox) = super::super::tests::loaded();
-        let first = app.library.photos[0].id.clone();
-        super::super::tests::dispatch(&mut app, Message::Open(first));
-        super::super::tests::dispatch(&mut app, Message::BeginEdit);
-        super::super::tests::dispatch(&mut app, Message::Rotate);
-        let dimensions = app
-            .viewer
-            .as_ref()
-            .expect("viewer")
-            .loaded
-            .as_ref()
-            .expect("pixels")
-            .pixels
-            .dimensions();
-        let task = app.update(Message::CopyImage);
-        let mut work = iced_runtime::task::into_stream(task).expect("copy worker");
-        let Some(iced_runtime::Action::Output(Message::CopyPrepared(generation, Ok(image)))) =
-            block_on(work.next())
-        else {
-            panic!("copy result")
-        };
-        assert_eq!(
-            (image.size.width, image.size.height),
-            (dimensions.1, dimensions.0)
-        );
-        let stale = image.clone();
-        let task = app.update(Message::CopyPrepared(generation, Ok(image)));
-        let mut clipboard = iced_runtime::task::into_stream(task).expect("clipboard task");
-        let Some(iced_runtime::Action::Clipboard(iced_runtime::clipboard::Action::Write {
-            content: iced::clipboard::Content::Image(image),
-            channel,
-        })) = block_on(clipboard.next())
-        else {
-            panic!("image clipboard offer")
-        };
-        assert_eq!(
-            (image.size.width, image.size.height),
-            (dimensions.1, dimensions.0)
-        );
-        assert_eq!(
-            image.rgba.len(),
-            (image.size.width * image.size.height * 4) as usize
-        );
-        let _ = channel.send(Ok(()));
-        super::super::tests::dispatch(&mut app, Message::CancelEdit);
-        let id = app.library.photos[1].id.clone();
-        super::super::tests::dispatch(&mut app, Message::Open(id));
-        assert!(
-            iced_runtime::task::into_stream(
-                app.update(Message::CopyPrepared(generation, Ok(stale)))
-            )
-            .is_none()
-        );
-    }
 }

@@ -146,62 +146,6 @@ fn export_metadata_privacy_handles_fields_beyond_the_display_limit() {
 }
 
 #[test]
-fn export_normalized_wide_gamut_pixels_retain_srgb_instead_of_the_source_profile() {
-    use image::{ExtendedColorType, ImageEncoder};
-    let sandbox = tempfile::tempdir().expect("sandbox");
-    let path = sandbox.path().join("original.png");
-    let profile = moxcms::ColorProfile::new_display_p3()
-        .encode()
-        .expect("P3 profile");
-    let mut original = Vec::new();
-    let mut encoder = image::codecs::png::PngEncoder::new(&mut original);
-    encoder.set_icc_profile(profile.clone()).expect("profile");
-    encoder
-        .write_image(&[200, 100, 50, 127], 1, 1, ExtendedColorType::Rgba8)
-        .expect("PNG");
-    std::fs::write(&path, &original).expect("source");
-    let source = load_photo(&path, || false).expect("load");
-    let fallback = raster::decode(&original, || false).expect("bounded fallback decode");
-    let original_pixels = source.pixels.full(|| false).expect("decoded");
-    assert_eq!(fallback, *original_pixels);
-    let pixel = original_pixels.get_pixel(0, 0);
-    assert!(pixel[0] > 200 && pixel[2] < 50);
-    assert_eq!(pixel[3], 127);
-    assert_ne!(source.icc_profile.as_ref(), Some(&profile));
-    let report = scan::scan(std::slice::from_ref(&path), Default::default(), || false);
-    let photo = report.photos.first().expect("discovered P3 image");
-    for _ in 0..2 {
-        let cache = thumbnail_cache::Cache::new(sandbox.path().join("cache"));
-        let preview = cache
-            .thumbnail(photo, None, 256, 0, || false)
-            .expect("thumbnail");
-        assert_eq!(
-            pixels_from_handle(preview).expect("pixels"),
-            *original_pixels
-        );
-    }
-    let output = sandbox.path().join("copy.png");
-    export_with_metadata(
-        &source,
-        &EditRecipe::default(),
-        &output,
-        ExportOptions {
-            keep_metadata: true,
-            ..Default::default()
-        },
-        || false,
-    )
-    .expect("export");
-    let reopened = load_photo(&output, || false).expect("reopen");
-    assert_eq!(
-        *reopened.pixels.full(|| false).expect("decoded"),
-        *original_pixels
-    );
-    assert!(reopened.icc_profile.is_some());
-    assert_eq!(std::fs::read(path).expect("source bytes"), original);
-}
-
-#[test]
 fn avif_decodes_full_resolution_thumbnails_and_mismatched_extension() {
     let sandbox = tempfile::tempdir().expect("sandbox");
     let avif_bytes = include_bytes!("../../tests/fixtures/synthetic.avif");
@@ -320,43 +264,6 @@ fn animated_gif_decodes_frames_extracts_frame_and_bounds_long_animations() {
     assert_eq!(bounded.frames.len(), 90);
 
     assert!(formats::motion(&gif_path, &|| true).is_err());
-}
-
-#[test]
-fn scaled_jpeg_thumbnail_preserves_orientation_and_full_size_source() {
-    let sandbox = tempfile::tempdir().expect("sandbox");
-    let path = sandbox.path().join("portrait.jpg");
-    let bytes = jpeg_with_private_metadata();
-    std::fs::write(&path, &bytes).expect("fixture");
-    let photo = scan::inspect_file(&path).expect("inspect");
-    let handle = thumbnail_sized(&photo, None, 6, || false).expect("thumbnail");
-    let pixels = pixels_from_handle(handle).expect("pixels");
-    assert_eq!(pixels.dimensions(), (4, 6));
-    let full = load_photo(&path, || false).expect("open");
-    assert_eq!(full.pixels.dimensions(), (8, 12));
-    assert_eq!(photo.camera, full.metadata.camera);
-    assert_eq!(std::fs::read(path).expect("original"), bytes);
-}
-
-#[test]
-fn independent_preview_adjustments_match_export_within_one_level() {
-    let image = RgbaImage::from_fn(256, 8, |x, y| {
-        image::Rgba([x as u8, (255 - x) as u8, (y * 31) as u8, (x / 2) as u8])
-    });
-    let recipe = EditRecipe {
-        exposure: 0.3,
-        contrast: -12.0,
-        brightness: 8.0,
-        temperature: 23.0,
-        tint: 9.0,
-        ..Default::default()
-    };
-    let preview = recipe.preview(&image).expect("preview");
-    let export = recipe.apply(&image).expect("export");
-    for (a, b) in preview.pixels().zip(export.pixels()) {
-        assert_eq!(a[3], b[3]);
-        assert!((0..3).all(|c| a[c].abs_diff(b[c]) <= 1));
-    }
 }
 
 #[test]

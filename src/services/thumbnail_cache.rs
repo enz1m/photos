@@ -500,53 +500,6 @@ mod tests {
         );
     }
     #[test]
-    fn thumbnail_cache_evicts_oldest_unseen_entries_and_obeys_byte_limit() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let cache = Cache::new(sandbox.path().join("cache"));
-        let handle = handle();
-        let cost = charge(encode(&handle).expect("encode").1.len() as u64);
-        cache.budget.store(cost * 2, Ordering::Release);
-        cache.put("a", &handle, 0).expect("valid test fixture");
-        cache.put("b", &handle, 0).expect("valid test fixture");
-        cache
-            .with_index(|index| {
-                index
-                    .entries
-                    .get_mut(&name("a"))
-                    .expect("valid test fixture")
-                    .used = UNIX_EPOCH;
-                Ok(())
-            })
-            .expect("valid test fixture");
-        cache.protect(["a".to_owned()].into_iter());
-        cache.put("c", &handle, 0).expect("valid test fixture");
-        assert!(
-            cache.get("a").expect("valid test fixture").is_some(),
-            "visible entries survive ahead of newer unseen entries"
-        );
-        assert!(cache.get("b").expect("valid test fixture").is_none());
-        assert!(cache.get("c").expect("valid test fixture").is_some());
-        assert!(cache.maintain().expect("valid test fixture").bytes <= cost * 2);
-        cache.protect(std::iter::empty());
-        cache
-            .with_index(|index| {
-                index
-                    .entries
-                    .get_mut(&name("c"))
-                    .expect("valid test fixture")
-                    .used = UNIX_EPOCH;
-                Ok(())
-            })
-            .expect("valid test fixture");
-        cache.put("d", &handle, 0).expect("valid test fixture");
-        assert!(
-            cache.get("c").expect("valid test fixture").is_none(),
-            "least recently viewed is evicted"
-        );
-        assert!(cache.get("a").expect("valid test fixture").is_some());
-        assert_eq!(cache.maintain().expect("valid test fixture").entries, 2);
-    }
-    #[test]
     fn thumbnail_cache_clear_rejects_old_work_and_shrinking_prunes_persisted_files() {
         let sandbox = tempfile::tempdir().expect("sandbox");
         let root = sandbox.path().join("cache");

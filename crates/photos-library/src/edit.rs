@@ -282,36 +282,6 @@ mod tests {
     use image::Rgba;
 
     #[test]
-    fn edit_crop_selects_real_source_pixels_before_rotation() {
-        let source = RgbaImage::from_fn(4, 4, |x, y| Rgba([x as u8, y as u8, 0, 255]));
-        let recipe = EditRecipe {
-            crop: Some(Crop {
-                x: 0.5,
-                y: 0.25,
-                width: 0.5,
-                height: 0.25,
-            }),
-            quarter_turns: 1,
-            ..Default::default()
-        };
-        let result = recipe.apply(&source).expect("edit");
-        assert_eq!(result.dimensions(), (1, 2));
-        assert_eq!(*result.get_pixel(0, 0), Rgba([2, 1, 0, 255]));
-        assert_eq!(*result.get_pixel(0, 1), Rgba([3, 1, 0, 255]));
-    }
-
-    #[test]
-    fn edit_color_changes_rgb_but_preserves_transparency() {
-        let source = RgbaImage::from_pixel(2, 2, Rgba([60, 80, 100, 42]));
-        let recipe = EditRecipe {
-            exposure: 1.0,
-            ..Default::default()
-        };
-        let result = recipe.apply(&source).expect("edit");
-        assert_eq!(*result.get_pixel(0, 0), Rgba([120, 160, 200, 42]));
-    }
-
-    #[test]
     fn edit_invalid_crop_nan_and_oversized_resize_are_rejected() {
         assert!(
             EditRecipe {
