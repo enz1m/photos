@@ -279,7 +279,6 @@ impl EditRecipe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::Rgba;
 
     #[test]
     fn edit_invalid_crop_nan_and_oversized_resize_are_rejected() {

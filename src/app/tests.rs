@@ -271,29 +271,6 @@ fn routing_crop_draft_requires_confirmation_and_supports_cancel_undo_redo() {
     assert!(app.viewer.as_ref().expect("viewer").redo.is_empty());
 }
 
-fn direct_fixture() -> (
-    Photos,
-    tempfile::TempDir,
-    photos_library::catalog::Photo,
-    Arc<crate::services::LoadedPhoto>,
-) {
-    let (base, sandbox) = app();
-    let path = sandbox.path().join("outside-library.png");
-    RgbaImage::from_pixel(18, 12, Rgba([30, 160, 90, 255]))
-        .save(&path)
-        .expect("outside photo");
-    let photo = photos_library::scan::inspect_file(&path).expect("inspect direct file");
-    let media = Arc::new(crate::services::load_photo(&path, || false).expect("load direct file"));
-    let (app, _startup) = Photos::new_launch(
-        base.paths.clone(),
-        crate::platform::Launch {
-            file: Some(path),
-            ..Default::default()
-        },
-    );
-    (app, sandbox, photo, media)
-}
-
 fn folder_fixture(storage: Option<&str>) -> (Photos, tempfile::TempDir, Vec<std::path::PathBuf>) {
     let sandbox = tempfile::tempdir().expect("sandbox");
     let folder = sandbox.path().join("qa");

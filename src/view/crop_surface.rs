@@ -371,7 +371,6 @@ impl canvas::Program<Message> for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::widget::canvas::Program;
 
     #[test]
     fn crop_overlay_resize_and_move_stay_inside_the_original() {

@@ -291,7 +291,6 @@ pub(crate) const DEFAULT_USER_DIRS: &str =
 mod tests {
     use super::*;
 
-    const USER_DIRS: &str = "# written by xdg-user-dirs-update\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_PICTURES_DIR=\"$HOME/Képek\"\nXDG_VIDEOS_DIR=\"/media/videos\"\nXDG_TEMPLATES_DIR=\"$HOME/\"\n";
     const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/25.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
 
     #[test]
