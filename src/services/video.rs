@@ -75,10 +75,13 @@ fn run(
     .arg("--");
     let sandboxed = super::sandbox::available();
     if !sandboxed {
-        // no namespaces here (see sandbox.rs): the decoder on the real paths, same limits
+        let output = output_dir.map_or_else(|| PathBuf::from("-"), |dir| dir.join("result.mp4"));
         request = request
-            .args(args.iter().map(|a| super::sandbox::real_path(a, path, output_dir, None, None)))
-            .env("OMP_NUM_THREADS", "1");
+            .arg(super::sandbox::launcher())
+            .arg(path)
+            .arg(output)
+            .arg("-")
+            .args(args.iter().map(|a| super::sandbox::real_path(a, path)));
     } else {
     request = request.args([
         "/usr/bin/bwrap",
@@ -140,14 +143,13 @@ fn run(
     Ok(output.stdout)
 }
 
-/// Whether the bubblewrap-confined FFmpeg tools can run; a Flatpak cannot nest that sandbox.
+/// Mobile Flatpaks carry their own guarded FFmpeg tools.
 fn confined_tools_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
-        !Path::new("/.flatpak-info").exists()
+        (option_env!("ENZ_MOBILE_BUILD").is_some() || !Path::new("/.flatpak-info").exists())
             && [
                 "/usr/bin/prlimit",
-                "/usr/bin/bwrap",
                 "/usr/bin/ffmpeg",
                 "/usr/bin/ffprobe",
             ]
@@ -539,12 +541,16 @@ pub(crate) fn export(
             "-1",
             "-map_chapters",
             "-1",
-            "-movflags",
-            "+faststart",
-            "/output/result.mp4",
         ]
         .map(OsString::from),
     );
+    if super::sandbox::available() {
+        args.extend(["-movflags", "+faststart", "/output/result.mp4"].map(OsString::from));
+    } else {
+        // The launcher opens the new MP4 on fd 3. Faststart would need a
+        // second, path-based open of that file, which the filter forbids.
+        args.extend(["-f", "mp4", "-fd", "3", "fd:"].map(OsString::from));
+    }
     run(path, args, 1024, Some(temporary.path()), cancelled)?;
     copy_atomic(&temporary.path().join("result.mp4"), destination, cancelled)?;
     Ok(destination.to_owned())
@@ -613,6 +619,11 @@ mod tests {
         assert!(info.duration > 0.5);
         let picture = frame(&clip, 0.2, Some(32), &|| false).expect("frame");
         assert_eq!(picture.width(), 32);
+        if confined_tools_available() {
+            let copy = dir.path().join("export.mp4");
+            export(&clip, &copy, VideoEdit::default(), &|| false).expect("export");
+            assert_eq!(probe(&copy, &|| false).expect("export probe").width, 64);
+        }
     }
 
     #[test]

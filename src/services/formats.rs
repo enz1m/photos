@@ -76,24 +76,16 @@ fn helper(
     )
     .args(["--as=1073741824", "--cpu=35", "--"]);
     if !super::sandbox::available() {
-        // no namespaces here (see sandbox.rs): the helper on the real paths, same limits
-        let codecs = if raw {
-            let codecs = codec_dir()?;
-            anyhow::ensure!(
-                codecs.join("usr/bin/dcraw_emu").is_file(),
-                "camera RAW viewing requires LibRaw (dcraw_emu)"
-            );
-            request = request.env("LD_LIBRARY_PATH", codecs.join("usr/lib"));
-            Some(codecs)
-        } else {
-            None
-        };
         request = request
-            .args(args.iter().map(|a| {
-                super::sandbox::real_path(a, &input, None, codecs.as_deref(), Some(&policy))
-            }))
-            .env("MAGICK_CONFIGURE_PATH", &policy)
-            .env("OMP_NUM_THREADS", "1");
+            .arg(super::sandbox::launcher())
+            .arg(&input)
+            .arg("-")
+            .arg(if args[0] == "/usr/bin/magick" {
+                policy.as_path()
+            } else {
+                Path::new("-")
+            })
+            .args(args.iter().map(|a| super::sandbox::real_path(a, &input)));
     } else {
     request = request.args([
         "/usr/bin/bwrap",
