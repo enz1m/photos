@@ -1569,7 +1569,10 @@ impl Photos {
                         });
                     }
                     Ok(Outcome::Saved(path)) => {
-                        self.notice(format!("Saved a new copy: {}", path.display()), false);
+                        self.notice(
+                            format!("Saved a new copy: {}", self.saved_location(&path).display()),
+                            false,
+                        );
                     }
                     Ok(Outcome::Key(account, key)) => {
                         self.cloud.name = account.name.clone();

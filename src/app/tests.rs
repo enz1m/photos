@@ -29,6 +29,23 @@ fn app() -> (Photos, tempfile::TempDir) {
     (app, sandbox)
 }
 
+#[test]
+fn export_notice_uses_the_filename_until_a_portal_location_is_known() {
+    let (mut app, sandbox) = app();
+    let document = std::path::PathBuf::from("/run/flatpak/doc/token/copy.png");
+    dispatch(&mut app, Message::ExportFinished(Ok(document.clone())));
+    assert_eq!(app.notice, Some(("Saved copy.png".into(), false)));
+
+    let destination = sandbox.path().join("copy.png");
+    app.display_paths
+        .insert(document.clone(), destination.clone());
+    dispatch(&mut app, Message::ExportFinished(Ok(document)));
+    assert_eq!(
+        app.notice,
+        Some((format!("Saved {}", destination.display()), false))
+    );
+}
+
 pub(super) fn dispatch(app: &mut Photos, message: Message) {
     let localizer = crate::localization::catalog();
     localizer.select(vec!["en-US".parse().expect("locale")]);

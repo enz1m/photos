@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22
+
+- Save confirmations show the file name when the desktop portal hides the destination folder.
+
 ## 0.1.21 — 2026-12-12
 
 - Refresh the library when a source drive connects or disconnects.

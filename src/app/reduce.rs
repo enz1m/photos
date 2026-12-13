@@ -1669,7 +1669,10 @@ impl Photos {
                     editor.exporting = false;
                 }
                 match result {
-                    Ok(path) => self.notice(format!("Saved {}", path.display()), false),
+                    Ok(path) => self.notice(
+                        format!("Saved {}", self.saved_location(&path).display()),
+                        false,
+                    ),
                     Err(error) => self.notice(error, true),
                 }
                 return self.continue_close();

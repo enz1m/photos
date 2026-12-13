@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.22" date="2026-12-13">
+      <description><p>Save confirmations show the file name when the desktop portal hides the destination folder.</p></description>
+    </release>
     <release version="0.1.21" date="2026-12-12">
       <description><p>Refresh the library when a source drive connects or disconnects.</p></description>
     </release>

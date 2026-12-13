@@ -118,6 +118,16 @@ impl Photos {
         self.display_paths.get(path).map_or(path, PathBuf::as_path)
     }
 
+    pub(crate) fn saved_location<'a>(&'a self, path: &'a Path) -> &'a Path {
+        let display = self.display_path(path);
+        if crate::platform::document_id(display).is_some()
+            && let Some(name) = display.file_name()
+        {
+            return Path::new(name);
+        }
+        display
+    }
+
     pub(crate) fn start_folder_browse(&mut self, opened: &Photo) -> Task<Message> {
         self.end_folder_browse();
         self.folder.generation = self.folder.generation.wrapping_add(1);
@@ -320,5 +330,4 @@ mod tests {
             BrowsePlan::Unavailable
         );
     }
-
 }
