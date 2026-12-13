@@ -64,7 +64,7 @@ opt-level = 2
 debug = 0
 
 [profile.test.package."*"]
-opt-level = 2
+opt-level = 0
 
 [profile.test.package.photos-library]
 opt-level = 2
