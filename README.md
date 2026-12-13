@@ -59,6 +59,17 @@ Click a screenshot to enlarge. Example photography from [Unsplash](https://unspl
 - Optional Immich connections, albums, search and additive upload/download rules.
 - Desktop/theme fonts, light and dark themes, and English, German and Arabic.
 
+## Install with Flatpak
+
+Run these commands on an x86-64 Linux desktop with Flatpak.
+
+```sh
+flatpak remote-add --user --if-not-exists enzimos https://flatpak.enzim.dev/enzimos.flatpakrepo
+flatpak install --user enzimos org.enzimos.Photos
+```
+
+If the launcher opens an older build, see [Flatpak troubleshooting](https://enzim.dev/docs/apps#install-with-flatpak).
+
 ## Build and run
 
 Linux, Rust **1.99.1**, a C compiler, pkg-config, and the native Wayland,
