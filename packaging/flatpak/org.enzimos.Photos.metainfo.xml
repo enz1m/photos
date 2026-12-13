@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.23" date="2026-12-13">
+      <description><p>The gallery uses a shorter, single titlebar fade so more of each photo stays visible.</p></description>
+    </release>
     <release version="0.1.22" date="2026-12-13">
       <description><p>Save confirmations show the file name when the desktop portal hides the destination folder.</p></description>
     </release>

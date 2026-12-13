@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23
+
+- The gallery uses a shorter, single titlebar fade so more of each photo stays visible.
+
 ## 0.1.22
 
 - Save confirmations show the file name when the desktop portal hides the destination folder.
