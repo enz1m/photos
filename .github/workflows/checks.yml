@@ -29,5 +29,20 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - name: Run tests
-        run: cargo test --locked --workspace
+      - name: Build native test image
+        run: docker build -f .github/workflows/native-tests.Dockerfile --tag ci-photos-tests .
+      - name: Run tests in native environment
+        run: |
+          previous=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)
+          printf '%s\n' "$previous" > "${{ runner.temp }}/apparmor-userns"
+          trap 'sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$previous" >/dev/null' EXIT
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            --security-opt systempaths=unconfined ci-photos-tests
+      - name: Restore namespace policy
+        if: always()
+        run: |
+          if test -f "${{ runner.temp }}/apparmor-userns"; then
+            sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$(cat "${{ runner.temp }}/apparmor-userns")"
+          fi
