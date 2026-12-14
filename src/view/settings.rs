@@ -71,11 +71,9 @@ fn section<'a>(
 ) -> Element<'a, Message> {
     enz_preferences_group(
         column![
-            container(heading(title, id, explanation, None)).padding(
-                iced::Padding::ZERO.left(
-                    enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x
-                )
-            ),
+            container(heading(title, id, explanation, None)).padding(iced::Padding::ZERO.left(
+                enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x
+            )),
             body
         ]
         .spacing(4.0),

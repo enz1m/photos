@@ -336,5 +336,4 @@ mod tests {
             assert!(width * h as f32 / w as f32 <= paper.height - 2.0 * paper.margin + 0.01);
         }
     }
-
 }
