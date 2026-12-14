@@ -87,7 +87,7 @@ fn replacement_changes_only_roots_on_the_replaced_volume() {
         [vec![1, 3], vec![1]]
     );
     assert_eq!(
-        covering_mounts(&roots, info.lines().next().unwrap()),
+        covering_mounts(&roots, info.lines().next().expect("fixture mount line")),
         [vec![1], vec![1]]
     );
 }
