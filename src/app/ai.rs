@@ -280,12 +280,12 @@ pub(crate) enum Work {
 impl Work {
     fn settings_uri(self) -> &'static str {
         match self {
-            Self::Object(_) | Self::Pick => "enzui-settings:section/ai/object-selection",
-            Self::Tool(Tool::Subject) => "enzui-settings:section/ai/background-removal",
-            Self::Tool(Tool::Objects) => "enzui-settings:section/ai/object-detection",
-            Self::Tool(Tool::Text) => "enzui-settings:section/ai/ocr",
-            Self::Search => "enzui-settings:section/ai/embeddings",
-            Self::Export => "enzui-settings:ai/services",
+            Self::Object(_) | Self::Pick => "enzimos-settings:section/ai/object-selection",
+            Self::Tool(Tool::Subject) => "enzimos-settings:section/ai/background-removal",
+            Self::Tool(Tool::Objects) => "enzimos-settings:section/ai/object-detection",
+            Self::Tool(Tool::Text) => "enzimos-settings:section/ai/ocr",
+            Self::Search => "enzimos-settings:section/ai/embeddings",
+            Self::Export => "enzimos-settings:ai/services",
         }
     }
 }
@@ -453,7 +453,7 @@ impl Photos {
             .ai
             .failure
             .as_ref()
-            .map_or("enzui-settings:ai/services", |(work, _)| {
+            .map_or("enzimos-settings:ai/services", |(work, _)| {
                 work.settings_uri()
             });
         let workers = self.workers.dispatcher();
