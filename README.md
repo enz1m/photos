@@ -99,8 +99,8 @@ is needed. Wayland is enabled by default; add `--features x11` for an X11 build.
 Photos reads `~/Photos` by default. Added folders are read in place; imports,
 exports and cleaned copies create new files without overwriting existing ones.
 Albums, favorites and edit recipes are stored separately from originals in
-`$XDG_STATE_HOME/enz-photos/catalog.json` (normally
-`~/.local/state/enz-photos/catalog.json`). Invalid or newer catalogs are preserved
+`$XDG_STATE_HOME/enzim-photos/catalog.json` (normally
+`~/.local/state/enzim-photos/catalog.json`). Invalid or newer catalogs are preserved
 rather than replaced. Gallery previews use bounded memory and a configurable
 disk cache; source images are never the cache.
 

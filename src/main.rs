@@ -9,12 +9,12 @@ mod view;
 
 fn main() -> iced::Result {
     let launch = platform::Launch::parse(std::env::args_os().skip(1)).unwrap_or_else(|error| {
-        eprintln!("{error}\nUsage: enz-photos [--open] FILE | --add-folder FOLDER | --measure-thumbnails REPORT");
+        eprintln!("{error}\nUsage: enzim-photos [--open] FILE | --add-folder FOLDER | --measure-thumbnails REPORT");
         std::process::exit(2);
     });
     if launch.help {
         println!(
-            "Usage: enz-photos [--open] FILE\n       enz-photos --add-folder FOLDER\n       enz-photos --measure-thumbnails REPORT\nLocal file:// URIs and -- before filenames are supported."
+            "Usage: enzim-photos [--open] FILE\n       enzim-photos --add-folder FOLDER\n       enzim-photos --measure-thumbnails REPORT\nLocal file:// URIs and -- before filenames are supported."
         );
         return Ok(());
     }
@@ -56,7 +56,7 @@ fn main() -> iced::Result {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
-    enzui_iced_core::crash_report::CrashReporter::for_app("enz-photos", env!("CARGO_PKG_VERSION"));
+    enzui_iced_core::crash_report::CrashReporter::for_app("enzim-photos", env!("CARGO_PKG_VERSION"));
     enzui_iced_widgets::app_setup::run_with_services(
         iced::application(
             move || {

@@ -16,7 +16,7 @@ pub(crate) struct Paths {
 
 impl Paths {
     pub(crate) fn thumbnail_cache(&self) -> PathBuf {
-        let standard = dirs::state_dir().map(|dir| dir.join("enz-photos/catalog.json"));
+        let standard = dirs::state_dir().map(|dir| dir.join("enzim-photos/catalog.json"));
         if standard.as_ref() == Some(&self.catalog) {
             dirs::cache_dir()
                 .unwrap_or_else(|| {
@@ -25,7 +25,7 @@ impl Paths {
                         .unwrap_or(std::path::Path::new("."))
                         .to_owned()
                 })
-                .join("enz-photos/thumbnails-v1")
+                .join("enzim-photos/thumbnails-v1")
         } else {
             self.catalog
                 .parent()
@@ -44,7 +44,7 @@ impl Paths {
             .unwrap_or_else(|| {
                 dirs::state_dir()
                     .unwrap_or_else(|| home.join(".local/state"))
-                    .join("enz-photos/catalog.json")
+                    .join("enzim-photos/catalog.json")
             });
         Self {
             photos,

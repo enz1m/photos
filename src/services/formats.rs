@@ -38,7 +38,7 @@ pub(crate) fn rendered_copy(path: &Path) -> bool {
 
 fn codec_dir() -> Result<PathBuf> {
     dirs::home_dir()
-        .map(|home| home.join(".local/lib/enz-photos/codecs"))
+        .map(|home| home.join(".local/lib/enzim-photos/codecs"))
         .context("cannot locate the optional camera RAW decoder")
 }
 

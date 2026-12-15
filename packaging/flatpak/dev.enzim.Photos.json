@@ -7,7 +7,7 @@
   "sdk-extensions": [
     "org.freedesktop.Sdk.Extension.rust-stable"
   ],
-  "command": "enz-photos",
+  "command": "enzim-photos",
   "finish-args": [
     "--talk-name=dev.enzim.AI1",
     "--talk-name=dev.enzim.Settings",
@@ -28,8 +28,8 @@
       "name": "photos",
       "buildsystem": "simple",
       "build-commands": [
-        "cargo build --locked --offline --release --jobs \"${FLATPAK_BUILDER_N_JOBS:-2}\" --bin enz-photos",
-        "install -Dm755 target/release/enz-photos /app/bin/enz-photos",
+        "cargo build --locked --offline --release --jobs \"${FLATPAK_BUILDER_N_JOBS:-2}\" --bin enzim-photos",
+        "install -Dm755 target/release/enzim-photos /app/bin/enzim-photos",
         "install -Dm644 assets/dev.enzim.Photos.desktop /app/share/applications/dev.enzim.Photos.desktop",
         "install -Dm644 packaging/flatpak/dev.enzim.Photos.metainfo.xml /app/share/metainfo/dev.enzim.Photos.metainfo.xml",
         "install -Dm644 assets/dev.enzim.Photos.svg /app/share/icons/hicolor/scalable/apps/dev.enzim.Photos.svg",
