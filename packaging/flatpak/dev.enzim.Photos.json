@@ -10,7 +10,7 @@
   "command": "enz-photos",
   "finish-args": [
     "--talk-name=org.enzimos.AI1",
-    "--talk-name=dev.enzui.Settings",
+    "--talk-name=dev.enzim.Settings",
     "--socket=wayland",
     "--device=dri",
     "--share=network",

@@ -461,7 +461,7 @@ impl Photos {
             let token = token.ok().map(window::ActivationToken::into_raw);
             let work = workers.submit(0, move |_| {
                 ApplicationService::activate_installed(
-                    "dev.enzui.Settings",
+                    "dev.enzim.Settings",
                     &ApplicationIntent::Open(vec![uri.into()]),
                     token.as_deref(),
                 )
