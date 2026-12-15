@@ -65,7 +65,7 @@ Run these commands on an x86-64 Linux desktop with Flatpak.
 
 ```sh
 flatpak remote-add --user --if-not-exists enzimos https://flatpak.enzim.dev/enzimos.flatpakrepo
-flatpak install --user enzimos org.enzimos.Photos
+flatpak install --user enzimos dev.enzim.Photos
 ```
 
 If the launcher opens an older build, see [Flatpak troubleshooting](https://enzim.dev/docs/apps#install-with-flatpak).
@@ -113,12 +113,12 @@ keeps embeddings only for the current search. The tools work on the photo as
 displayed, with its edits, and never change the original.
 
 The app follows the shared enzUI theme and per-app override for
-`org.enzimos.Photos`. Press F1 for keyboard shortcuts. Pass a local image path to
+`dev.enzim.Photos`. Press F1 for keyboard shortcuts. Pass a local image path to
 open its viewer directly, or `--add-folder FOLDER` to register a library source.
 The desktop portal supplies native file/folder dialogs, with an in-app fallback.
 
-Linux “Open With” uses the [desktop entry](assets/org.enzimos.Photos.desktop)
-and [supplemental MIME definitions](assets/org.enzimos.Photos-mime.xml). Desktop
+Linux “Open With” uses the [desktop entry](assets/dev.enzim.Photos.desktop)
+and [supplemental MIME definitions](assets/dev.enzim.Photos-mime.xml). Desktop
 integration installs these in the standard applications and MIME directories
 and refreshes their caches. They advertise supported image and video formats;
 optional decoders still depend on the host. Installing an association does not

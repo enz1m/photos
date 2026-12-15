@@ -329,7 +329,7 @@ fn open_direct(app: &mut Photos, path: &std::path::Path) {
 
 #[test]
 fn folder_browse_in_flatpak_explains_unreadable_folders_and_keeps_writes_persistent() {
-    let info = "[Application]\nname=org.enzimos.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
+    let info = "[Application]\nname=dev.enzim.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
     let (mut app, sandbox, files) = folder_fixture(Some(info));
     open_direct(&mut app, &files[1]);
     assert!(app.folder_unavailable());

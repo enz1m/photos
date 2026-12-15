@@ -255,7 +255,7 @@ impl State {
 
 pub(super) fn credential(catalog: &Path, account: &ServiceAccount) -> CredentialKey {
     CredentialKey::new(
-        "org.enzimos.Photos",
+        "dev.enzim.Photos",
         format!(
             "photo-service-{}-{}-{}",
             PhotoId::for_path(catalog).0,
@@ -1073,7 +1073,7 @@ impl Photos {
                 let credential = credential(&self.paths.catalog, &account);
                 return Task::perform(
                     async move {
-                        let store = connect_for_app("org.enzimos.Photos").await;
+                        let store = connect_for_app("dev.enzim.Photos").await;
                         let key = match store.get(credential).await {
                             CredentialOutcome::Retrieved(secret) => Some(ApiKey::new(
                                 String::from_utf8_lossy(secret.as_bytes()).into_owned(),
@@ -1528,7 +1528,7 @@ impl Photos {
                 let credential = credential(&self.paths.catalog, account);
                 return Task::perform(
                     async move {
-                        let store = connect_for_app("org.enzimos.Photos").await;
+                        let store = connect_for_app("dev.enzim.Photos").await;
                         let deleted =
                             matches!(store.delete(credential).await, CredentialOutcome::Deleted);
                         Outcome::Forgotten(id, deleted)
@@ -1645,7 +1645,7 @@ impl Photos {
                         );
                         let store = Task::perform(
                             async move {
-                                let store = connect_for_app("org.enzimos.Photos").await;
+                                let store = connect_for_app("dev.enzim.Photos").await;
                                 Outcome::Remembered(matches!(
                                     store
                                         .set(credential, Secret::from_string(key.text().to_owned()))

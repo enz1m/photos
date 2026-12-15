@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <component type="desktop-application">
-  <id>org.enzimos.Photos</id>
+  <id>dev.enzim.Photos</id>
   <name>Photos</name>
   <summary>Browse, organize, and edit photos</summary>
   <metadata_license>MIT</metadata_license>
@@ -8,7 +8,7 @@
   <developer id="io.github.enz1m">
     <name>enzUI contributors</name>
   </developer>
-  <launchable type="desktop-id">org.enzimos.Photos.desktop</launchable>
+  <launchable type="desktop-id">dev.enzim.Photos.desktop</launchable>
   <content_rating type="oars-1.1" />
   <description>
     <p>Browse photos and videos, organize albums, and make edits without changing the original image. Photos can also connect to an Immich library.</p>
@@ -21,6 +21,7 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.24" date="2026-12-15"><description><p>The app ID is now dev.enzim.Photos.</p></description></release>
     <release version="0.1.23" date="2026-12-13">
       <description><p>The gallery uses a shorter, single titlebar fade so more of each photo stays visible.</p></description>
     </release>

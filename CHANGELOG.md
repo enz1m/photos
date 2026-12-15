@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24
+
+- The app ID is now dev.enzim.Photos.
+
 ## 0.1.23
 
 - The gallery uses a shorter, single titlebar fade so more of each photo stays visible.

@@ -291,7 +291,7 @@ pub(crate) const DEFAULT_USER_DIRS: &str =
 mod tests {
     use super::*;
 
-    const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/25.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/25.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
 
     #[test]
     fn storage_flatpak_grants_decide_which_folders_survive_the_sandbox() {
@@ -304,7 +304,7 @@ mod tests {
         let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
         assert_eq!(
             flatpak.sandbox.as_ref().map(|s| s.app_id.as_str()),
-            Some("org.enzimos.Photos")
+            Some("dev.enzim.Photos")
         );
         assert_eq!(
             flatpak.persistence(&flatpak.library()),
@@ -331,7 +331,7 @@ mod tests {
             Persistence::Writable
         );
         assert_eq!(
-            flatpak.persistence(&home.join(".var/app/org.enzimos.Photos/data/x")),
+            flatpak.persistence(&home.join(".var/app/dev.enzim.Photos/data/x")),
             Persistence::Writable
         );
         let wide = Storage::new(
@@ -360,7 +360,7 @@ mod tests {
         );
         assert_eq!(
             storage.library(),
-            home.join(".var/app/org.enzimos.Photos/data/Photos")
+            home.join(".var/app/dev.enzim.Photos/data/Photos")
         );
         assert_eq!(
             storage.persistence(&storage.library()),

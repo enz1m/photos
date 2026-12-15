@@ -44,14 +44,14 @@ fn main() -> iced::Result {
     {
         enzui_iced_widgets::single_instance::SingleInstance::standalone()
     } else {
-        match enzui_iced_widgets::single_instance::SingleInstance::start("org.enzimos.Photos") {
+        match enzui_iced_widgets::single_instance::SingleInstance::start("dev.enzim.Photos") {
             enzui_iced_widgets::single_instance::InstanceStart::Forwarded => return Ok(()),
             enzui_iced_widgets::single_instance::InstanceStart::Owner(instance, _) => instance,
         }
     };
     let instance = std::sync::Mutex::new(Some(instance));
     let identity =
-        enzui_iced_widgets::app_shell::DesktopApplicationIdentity::new("org.enzimos.Photos")
+        enzui_iced_widgets::app_shell::DesktopApplicationIdentity::new("dev.enzim.Photos")
             .expect("static desktop identity is valid");
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())

@@ -167,7 +167,7 @@ fn remap_ids(catalog: &mut Catalog, recovered: &BTreeMap<PhotoId, PhotoId>) {
 mod tests {
     use super::*;
 
-    const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
 
     fn legacy_catalog(home: &Path) -> Catalog {
         let mut catalog = Catalog::default();

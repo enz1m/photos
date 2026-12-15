@@ -29,7 +29,7 @@ impl Photos {
 
         self.import_activity.job = None;
         if self.import_activity.publisher.is_none() && !cfg!(test) {
-            self.import_activity.publisher = Publisher::new("org.enzimos.Photos").ok();
+            self.import_activity.publisher = Publisher::new("dev.enzim.Photos").ok();
         }
         if let Some(publisher) = &self.import_activity.publisher {
             self.import_activity.job = publisher

@@ -298,7 +298,7 @@ impl Photos {
 mod tests {
     use super::*;
 
-    const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
 
     #[test]
     fn folder_browse_plan_lists_readable_folders_and_resolves_portal_documents() {
