@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use enzui_iced_core::blocking_task::BlockingTaskCancellation;
 use enzui_iced_core::localization::text;
 use iced::Task;
 use photos_library::catalog::{Photo, PhotoId};
@@ -9,15 +10,36 @@ use super::{Message, Photos};
 use crate::platform::Storage;
 
 const FOLDER_LIMIT: usize = 2_000;
+type FolderListing = Result<Vec<Photo>, String>;
 
 /// Next and previous for a file opened from outside the library step through its folder.
-#[derive(Debug, Clone, Default)]
+#[derive(Default)]
 pub(crate) struct FolderBrowse {
     pub generation: u64,
     pub opened: Option<PhotoId>,
     pub state: BrowseState,
+    listing: Option<BlockingTaskCancellation<FolderListing>>,
     /// Folder siblings that are not part of the library and stay out of the gallery.
     pub transient: BTreeSet<PhotoId>,
+}
+
+impl FolderBrowse {
+    fn awaiting_host(&self, generation: u64) -> bool {
+        generation == self.generation
+            && self.state == BrowseState::Loading
+            && self.listing.is_none()
+    }
+
+    fn finish_listing(&mut self, generation: u64) -> bool {
+        generation == self.generation && self.listing.take().is_some()
+    }
+
+    pub(super) fn retire_listing(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if let Some(listing) = self.listing.take() {
+            listing.cancel();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -154,6 +176,7 @@ impl Photos {
         let work = self.workers.submit(generation, move |context| {
             list(&folder, || context.is_cancelled()).map_err(|error| error.to_string())
         });
+        self.folder.listing = Some(work.cancellation());
         Task::perform(work, move |settled| {
             Message::FolderListed(
                 generation,
@@ -171,7 +194,7 @@ impl Photos {
         document: PathBuf,
         host: Option<PathBuf>,
     ) -> Task<Message> {
-        if generation != self.folder.generation {
+        if !self.folder.awaiting_host(generation) {
             return Task::none();
         }
         let Some(host) = host else {
@@ -190,8 +213,8 @@ impl Photos {
         }
     }
 
-    pub(crate) fn folder_listed(&mut self, generation: u64, result: Result<Vec<Photo>, String>) {
-        if generation != self.folder.generation {
+    pub(crate) fn folder_listed(&mut self, generation: u64, result: FolderListing) {
+        if !self.folder.finish_listing(generation) {
             return;
         }
         let Ok(listed) = result else {
@@ -253,12 +276,12 @@ impl Photos {
         if self.folder.opened.is_none() && self.folder.transient.is_empty() {
             return;
         }
+        self.folder.retire_listing();
         let transient = std::mem::take(&mut self.folder.transient);
         std::sync::Arc::make_mut(&mut self.library.photos)
             .retain(|photo| !transient.contains(&photo.id));
         self.folder.opened = None;
         self.folder.state = BrowseState::Idle;
-        self.folder.generation = self.folder.generation.wrapping_add(1);
         self.library.index = super::state::PhotoIndex::build(&self.library.photos);
         self.refresh_projection();
     }
@@ -329,5 +352,63 @@ mod tests {
             plan(&home.join("qa/photo1.jpg"), &flatpak),
             BrowsePlan::Unavailable
         );
+    }
+    #[test]
+    fn retiring_a_folder_listing_keeps_other_jobs_and_the_new_listing() {
+        use enzui_iced_core::blocking_task::{BlockingTaskError, BlockingTaskOwner};
+        use iced::futures::executor::block_on;
+        use std::{num::NonZeroUsize, sync::mpsc::sync_channel, time::Duration};
+
+        let workers = BlockingTaskOwner::new(
+            "folder-test",
+            NonZeroUsize::MIN,
+            NonZeroUsize::new(4).expect("queue capacity"),
+        )
+        .expect("worker");
+        let mut browse = FolderBrowse {
+            generation: 1,
+            state: BrowseState::Loading,
+            ..Default::default()
+        };
+        let old_generation = browse.generation;
+        let timeout = Duration::from_secs(2);
+        let (started, entered) = sync_channel(1);
+        let (release, resume) = sync_channel(1);
+        let (cancel_seen, canceled) = sync_channel(1);
+        let retired = workers.submit(old_generation, move |context| {
+            started.send(()).expect("listing entered");
+            resume.recv_timeout(timeout).expect("release");
+            cancel_seen
+                .send(context.is_cancelled())
+                .expect("cancel state");
+            Ok(Vec::new())
+        });
+        browse.listing = Some(retired.cancellation());
+        entered.recv_timeout(timeout).expect("listing started");
+        let unrelated = workers.submit(old_generation, |_| ());
+        browse.retire_listing();
+
+        let new_generation = browse.generation;
+        let current = workers.submit(new_generation, |_| Ok(Vec::new()));
+        browse.listing = Some(current.cancellation());
+        assert!(!browse.finish_listing(old_generation));
+        assert!(matches!(
+            block_on(retired).into_result(),
+            Err(BlockingTaskError::Cancelled)
+        ));
+
+        release.send(()).expect("release listing");
+        assert!(canceled.recv_timeout(timeout).expect("worker saw cancel"));
+        block_on(unrelated)
+            .into_result()
+            .expect("unrelated job runs");
+        assert!(
+            block_on(current)
+                .into_result()
+                .expect("current listing runs")
+                .is_ok()
+        );
+        assert!(browse.finish_listing(new_generation));
+        assert!(!browse.finish_listing(new_generation));
     }
 }
