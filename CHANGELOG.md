@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.25
+
+- The app command is now enzim-photos, and integration with the desktop uses the dev.enzim service names.
+
 ## 0.1.24
 
 - The app ID is now dev.enzim.Photos.
