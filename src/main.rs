@@ -56,7 +56,10 @@ fn main() -> iced::Result {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
-    enzui_iced_core::crash_report::CrashReporter::for_app("enzim-photos", env!("CARGO_PKG_VERSION"));
+    enzui_iced_core::crash_report::CrashReporter::for_app(
+        "enzim-photos",
+        env!("CARGO_PKG_VERSION"),
+    );
     enzui_iced_widgets::app_setup::run_with_services(
         iced::application(
             move || {
