@@ -291,7 +291,7 @@ pub(crate) const DEFAULT_USER_DIRS: &str =
 mod tests {
     use super::*;
 
-    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/25.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/26.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
 
     #[test]
     fn storage_flatpak_grants_decide_which_folders_survive_the_sandbox() {
