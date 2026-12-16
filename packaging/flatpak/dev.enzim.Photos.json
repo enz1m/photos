@@ -12,6 +12,7 @@
     "--talk-name=dev.enzim.AI1",
     "--talk-name=dev.enzim.Settings",
     "--socket=wayland",
+    "--talk-name=org.a11y.Bus",
     "--device=dri",
     "--share=network",
     "--socket=pulseaudio",
