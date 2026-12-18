@@ -1871,6 +1871,7 @@ impl Photos {
         }
         self.cancel_chooser();
         self.retire_viewer();
+        self.folder.retire_listing();
         iced::exit()
     }
 
