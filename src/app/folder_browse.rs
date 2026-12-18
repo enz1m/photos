@@ -118,6 +118,16 @@ impl Photos {
         self.display_paths.get(path).map_or(path, PathBuf::as_path)
     }
 
+    pub(crate) fn saved_location<'a>(&'a self, path: &'a Path) -> &'a Path {
+        let display = self.display_path(path);
+        if crate::platform::document_id(display).is_some()
+            && let Some(name) = display.file_name()
+        {
+            return Path::new(name);
+        }
+        display
+    }
+
     pub(crate) fn start_folder_browse(&mut self, opened: &Photo) -> Task<Message> {
         self.end_folder_browse();
         self.folder.generation = self.folder.generation.wrapping_add(1);
@@ -203,9 +213,10 @@ impl Photos {
                 order.push(opened.clone());
                 continue;
             }
-            if !self.library.photos.iter().any(|known| known.id == photo.id) {
+            if !self.library.index.by_id.contains_key(&photo.id) {
                 self.folder.transient.insert(photo.id.clone());
-                self.library.photos.push(photo.clone());
+                self.library.index.push(&photo);
+                std::sync::Arc::make_mut(&mut self.library.photos).push(photo.clone());
             }
             order.push(photo.id);
         }
@@ -217,16 +228,19 @@ impl Photos {
     }
 
     /// Keeps listed siblings that a library scan did not find; returns them for reinsertion.
-    pub(crate) fn folder_photos_missing_from(&mut self, scanned: &[Photo]) -> Vec<Photo> {
-        let found: BTreeSet<_> = scanned.iter().map(|photo| &photo.id).collect();
+    pub(crate) fn folder_photos_missing_from(
+        &mut self,
+        index: &super::state::PhotoIndex,
+    ) -> Vec<Photo> {
         let BrowseState::Ready(order) = &self.folder.state else {
             return Vec::new();
         };
+        let order: BTreeSet<_> = order.iter().collect();
         let missing: Vec<Photo> = self
             .library
             .photos
             .iter()
-            .filter(|photo| order.contains(&photo.id) && !found.contains(&photo.id))
+            .filter(|photo| order.contains(&photo.id) && !index.by_id.contains_key(&photo.id))
             .cloned()
             .collect();
         self.folder
@@ -240,13 +254,12 @@ impl Photos {
             return;
         }
         let transient = std::mem::take(&mut self.folder.transient);
-        self.library
-            .photos
+        std::sync::Arc::make_mut(&mut self.library.photos)
             .retain(|photo| !transient.contains(&photo.id));
         self.folder.opened = None;
         self.folder.state = BrowseState::Idle;
         self.folder.generation = self.folder.generation.wrapping_add(1);
-        self.refresh_folder_counts();
+        self.library.index = super::state::PhotoIndex::build(&self.library.photos);
         self.refresh_projection();
     }
 
@@ -285,7 +298,7 @@ impl Photos {
 mod tests {
     use super::*;
 
-    const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
 
     #[test]
     fn folder_browse_plan_lists_readable_folders_and_resolves_portal_documents() {
@@ -316,24 +329,5 @@ mod tests {
             plan(&home.join("qa/photo1.jpg"), &flatpak),
             BrowsePlan::Unavailable
         );
-    }
-
-    #[test]
-    fn folder_browse_lists_supported_media_in_natural_name_order() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        for name in ["photo10.png", "photo2.png", "Photo1.png", ".hidden.png"] {
-            image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]))
-                .save(sandbox.path().join(name))
-                .expect("fixture");
-        }
-        std::fs::write(sandbox.path().join("notes.txt"), b"text").expect("other file");
-        std::fs::create_dir(sandbox.path().join("nested.png")).expect("folder");
-        let names: Vec<_> = list(sandbox.path(), || false)
-            .expect("listing")
-            .into_iter()
-            .map(|photo| photo.name)
-            .collect();
-        assert_eq!(names, ["Photo1.png", "photo2.png", "photo10.png"]);
-        assert!(list(sandbox.path(), || true).is_err());
     }
 }

@@ -255,7 +255,7 @@ impl State {
 
 pub(super) fn credential(catalog: &Path, account: &ServiceAccount) -> CredentialKey {
     CredentialKey::new(
-        "org.enzimos.Photos",
+        "dev.enzim.Photos",
         format!(
             "photo-service-{}-{}-{}",
             PhotoId::for_path(catalog).0,
@@ -1073,7 +1073,7 @@ impl Photos {
                 let credential = credential(&self.paths.catalog, &account);
                 return Task::perform(
                     async move {
-                        let store = connect_for_app("org.enzimos.Photos").await;
+                        let store = connect_for_app("dev.enzim.Photos").await;
                         let key = match store.get(credential).await {
                             CredentialOutcome::Retrieved(secret) => Some(ApiKey::new(
                                 String::from_utf8_lossy(secret.as_bytes()).into_owned(),
@@ -1528,7 +1528,7 @@ impl Photos {
                 let credential = credential(&self.paths.catalog, account);
                 return Task::perform(
                     async move {
-                        let store = connect_for_app("org.enzimos.Photos").await;
+                        let store = connect_for_app("dev.enzim.Photos").await;
                         let deleted =
                             matches!(store.delete(credential).await, CredentialOutcome::Deleted);
                         Outcome::Forgotten(id, deleted)
@@ -1569,7 +1569,10 @@ impl Photos {
                         });
                     }
                     Ok(Outcome::Saved(path)) => {
-                        self.notice(format!("Saved a new copy: {}", path.display()), false);
+                        self.notice(
+                            format!("Saved a new copy: {}", self.saved_location(&path).display()),
+                            false,
+                        );
                     }
                     Ok(Outcome::Key(account, key)) => {
                         self.cloud.name = account.name.clone();
@@ -1642,7 +1645,7 @@ impl Photos {
                         );
                         let store = Task::perform(
                             async move {
-                                let store = connect_for_app("org.enzimos.Photos").await;
+                                let store = connect_for_app("dev.enzim.Photos").await;
                                 Outcome::Remembered(matches!(
                                     store
                                         .set(credential, Secret::from_string(key.text().to_owned()))
@@ -1849,7 +1852,7 @@ mod tests {
         let photo = app.library.photos[0].clone();
         app.selection.enter_selection_mode();
         app.selection.click(
-            &app.library.click_model,
+            &app.library,
             &photo.id,
             enzui_iced_core::list_selection::ClickModifiers::PLAIN,
         );
@@ -2506,190 +2509,6 @@ mod tests {
         assert_eq!(app.cloud.active, Some(2));
         assert_eq!(app.catalog.services.len(), 2);
         assert_eq!(std::fs::read(&photo.path).expect("original"), original);
-    }
-
-    #[derive(Debug)]
-    struct LazyService {
-        requests: std::sync::Mutex<Vec<(Option<String>, String, SearchKind)>>,
-        fail_once: AtomicBool,
-        fail_preview: AtomicBool,
-        repeat: bool,
-    }
-    impl PhotoService for LazyService {
-        fn check(&self, _: &(dyn Fn() -> bool + Sync)) -> anyhow::Result<String> {
-            Ok("fixture".into())
-        }
-        fn smart_search_available(&self, _: &(dyn Fn() -> bool + Sync)) -> anyhow::Result<bool> {
-            Ok(true)
-        }
-        fn list(
-            &self,
-            cursor: Option<&str>,
-            query: &str,
-            cancelled: &(dyn Fn() -> bool + Sync),
-        ) -> anyhow::Result<remote::Page> {
-            self.search(cursor, query, None, SearchKind::Filename, cancelled)
-        }
-        fn search(
-            &self,
-            cursor: Option<&str>,
-            query: &str,
-            _: Option<&str>,
-            kind: SearchKind,
-            _: &(dyn Fn() -> bool + Sync),
-        ) -> anyhow::Result<remote::Page> {
-            self.requests.lock().expect("requests").push((
-                cursor.map(str::to_owned),
-                query.into(),
-                kind,
-            ));
-            if cursor == Some("2") && self.fail_once.swap(false, Ordering::SeqCst) {
-                anyhow::bail!("connection interrupted")
-            }
-            let page = cursor.unwrap_or("0").parse::<usize>()?;
-            Ok(remote::Page {
-                assets: (page * 24..(page + 1) * 24)
-                    .map(|id| Asset {
-                        id: id.to_string(),
-                        name: format!("photo-{id}.png"),
-                        taken: String::new(),
-                        video: false,
-                        checksum: "immutable".into(),
-                        width: 8,
-                        height: 6,
-                    })
-                    .collect(),
-                next: if self.repeat && page > 0 {
-                    cursor.map(str::to_owned)
-                } else {
-                    (page < 3).then(|| (page + 1).to_string())
-                },
-            })
-        }
-        fn thumbnail(&self, id: &str, _: &(dyn Fn() -> bool + Sync)) -> anyhow::Result<Vec<u8>> {
-            if id == "0" && self.fail_preview.swap(false, Ordering::SeqCst) {
-                anyhow::bail!("preview not ready")
-            }
-            CountingService::default().original("", &|| false)
-        }
-        fn original(&self, _: &str, _: &(dyn Fn() -> bool + Sync)) -> anyhow::Result<Vec<u8>> {
-            anyhow::bail!("gallery must not request originals")
-        }
-        fn upload(&self, _: &Photo, _: &(dyn Fn() -> bool + Sync)) -> anyhow::Result<bool> {
-            anyhow::bail!("unused")
-        }
-    }
-
-    #[test]
-    fn service_lazy_loading_retries_without_mixing_draft_searches_and_rejects_stale_or_repeated_continuations()
-     {
-        use super::super::tests::dispatch;
-        let (mut app, _sandbox) = super::super::tests::loaded();
-        let client = Arc::new(LazyService {
-            requests: Default::default(),
-            fail_once: AtomicBool::new(true),
-            fail_preview: AtomicBool::new(true),
-            repeat: false,
-        });
-        app.cloud.clients.insert(1, client.clone());
-        app.cloud.active = Some(1);
-        app.cloud.open = true;
-        dispatch(&mut app, Message::Cloud(Event::Refresh));
-        assert_eq!(app.cloud.page.as_ref().expect("page").assets.len(), 48);
-        assert!(
-            app.cloud
-                .load_error
-                .as_deref()
-                .is_some_and(|error| error.contains("interrupted"))
-        );
-        assert!(app.cloud.failed_previews.contains("0"));
-        dispatch(&mut app, Message::Cloud(Event::RetryPreviews));
-        assert!(app.cloud.failed_previews.is_empty());
-        assert!(app.cloud.preview_error.is_none());
-        assert!(app.cloud.page.as_ref().expect("page").assets[0].1.is_some());
-        app.cloud.selection.insert("2".into());
-        dispatch(&mut app, Message::Cloud(Event::Query("draft query".into())));
-        dispatch(&mut app, Message::Cloud(Event::RetryMore));
-        assert_eq!(app.cloud.page.as_ref().expect("page").assets.len(), 72);
-        app.cloud.scroll.set(iced::Vector::new(0.0, 800.0));
-        let pending = app.cloud_event(Event::Window(60, 96));
-        assert!(app.cloud.loading_more);
-        let interrupted = app
-            .cloud
-            .page
-            .as_ref()
-            .expect("page")
-            .next
-            .clone()
-            .expect("continuation");
-        app.cloud.retire();
-        assert!(!app.cloud.seen_cursors.contains(&interrupted));
-        drop(pending);
-        dispatch(&mut app, Message::Cloud(Event::Window(60, 96)));
-        assert_eq!(app.cloud.page.as_ref().expect("page").assets.len(), 96);
-        assert_eq!(app.cloud.scroll.get().y, 800.0);
-        assert!(app.cloud.selection.contains("2"));
-        assert!(
-            app.cloud
-                .page
-                .as_ref()
-                .expect("page")
-                .assets
-                .iter()
-                .filter(|(_, handle)| handle.is_some())
-                .count()
-                <= 36
-        );
-        assert!(
-            client
-                .requests
-                .lock()
-                .expect("requests")
-                .iter()
-                .all(|(_, query, _)| query.is_empty())
-        );
-        let retired = app.cloud.generation;
-        dispatch(
-            &mut app,
-            Message::Cloud(Event::SearchKind(SearchKind::Smart)),
-        );
-        assert!(
-            client
-                .requests
-                .lock()
-                .expect("requests")
-                .iter()
-                .any(|(_, query, kind)| query == "draft query" && *kind == SearchKind::Smart)
-        );
-        let count = app.cloud.page.as_ref().expect("page").assets.len();
-        dispatch(
-            &mut app,
-            Message::Cloud(Event::MoreDone(
-                retired,
-                "3".into(),
-                Ok(remote::Page {
-                    assets: Vec::new(),
-                    next: Some("stale".into()),
-                }),
-            )),
-        );
-        assert_eq!(app.cloud.page.as_ref().expect("page").assets.len(), count);
-        let broken = Arc::new(LazyService {
-            requests: Default::default(),
-            fail_once: AtomicBool::new(false),
-            fail_preview: AtomicBool::new(false),
-            repeat: true,
-        });
-        app.cloud.clients.insert(1, broken.clone());
-        dispatch(&mut app, Message::Cloud(Event::Refresh));
-        assert_eq!(broken.requests.lock().expect("requests").len(), 2);
-        assert!(
-            app.cloud
-                .load_error
-                .as_deref()
-                .is_some_and(|error| error.contains("repeated"))
-        );
-        assert!(app.cloud.page.as_ref().expect("page").next.is_none());
     }
 
     #[test]

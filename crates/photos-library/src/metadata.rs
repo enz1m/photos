@@ -17,6 +17,15 @@ pub struct Metadata {
 /// Extracts EXIF from a bounded prefix; malformed or absent EXIF is an empty result.
 #[must_use]
 pub fn inspect(bytes: &[u8]) -> Metadata {
+    parse(bytes, true)
+}
+
+/// Discovery needs capture facts but no formatted fields or export data.
+pub(crate) fn summary(bytes: &[u8]) -> Metadata {
+    parse(bytes, false)
+}
+
+fn parse(bytes: &[u8], details: bool) -> Metadata {
     let bounded = &bytes[..bytes.len().min(4 * 1024 * 1024)];
     let Ok(exif) = exif::Reader::new().read_from_container(&mut Cursor::new(bounded)) else {
         return Metadata::default();
@@ -31,10 +40,10 @@ pub fn inspect(bytes: &[u8]) -> Metadata {
     let mut offset_digitized = None;
     let mut offset_time = None;
     for field in exif.fields() {
-        if field.ifd_num == exif::In::PRIMARY && field.tag != exif::Tag::MakerNote {
+        if details && field.ifd_num == exif::In::PRIMARY && field.tag != exif::Tag::MakerNote {
             metadata.export_fields.push(field.clone());
         }
-        if metadata.fields.len() < 128 {
+        if details && metadata.fields.len() < 128 {
             let value = field.display_value().with_unit(&exif).to_string();
             metadata
                 .fields

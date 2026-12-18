@@ -1,14 +1,14 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <component type="desktop-application">
-  <id>org.enzimos.Photos</id>
+  <id>dev.enzim.Photos</id>
   <name>Photos</name>
   <summary>Browse, organize, and edit photos</summary>
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
-  <developer id="io.github.enz1m">
+  <developer id="dev.enzim">
     <name>enzUI contributors</name>
   </developer>
-  <launchable type="desktop-id">org.enzimos.Photos.desktop</launchable>
+  <launchable type="desktop-id">dev.enzim.Photos.desktop</launchable>
   <content_rating type="oars-1.1" />
   <description>
     <p>Browse photos and videos, organize albums, and make edits without changing the original image. Photos can also connect to an Immich library.</p>
@@ -21,6 +21,39 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.26" date="2026-12-16"><description><p>Screen readers can now see and read the app. The app now uses the 26.08 Freedesktop runtime.</p></description></release>
+    <release version="0.1.25" date="2026-12-16"><description><p>The app command is now enzim-photos, and integration with the desktop uses the dev.enzim service names.</p></description></release>
+    <release version="0.1.24" date="2026-12-15"><description><p>The app ID is now dev.enzim.Photos.</p></description></release>
+    <release version="0.1.23" date="2026-12-13">
+      <description><p>The gallery uses a shorter, single titlebar fade so more of each photo stays visible.</p></description>
+    </release>
+    <release version="0.1.22" date="2026-12-13">
+      <description><p>Save confirmations show the file name when the desktop portal hides the destination folder.</p></description>
+    </release>
+    <release version="0.1.21" date="2026-12-12">
+      <description><p>Refresh the library when a source drive connects or disconnects.</p></description>
+    </release>
+    <release version="0.1.20" date="2026-12-12">
+      <description><p>Print in the viewer sends the edited photo to the print dialog.</p></description>
+    </release>
+    <release version="0.1.19" date="2026-12-12">
+      <description><p>Large libraries show their first thumbnails within seconds and use less memory while importing, browsing and editing. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.</p></description>
+    </release>
+    <release version="0.1.18" date="2026-12-12">
+      <description><p>Opens faster and uses less memory.</p></description>
+    </release>
+    <release version="0.1.17" date="2026-12-10">
+      <description><p>Interface and accessibility improvements.</p></description>
+    </release>
+    <release version="0.1.16" date="2026-12-09">
+      <description><p>Maintenance release with an updated compression library. Photos works the same as before.</p></description>
+    </release>
+    <release version="0.1.15" date="2026-12-06">
+      <description><p>Photos opens AVIF images and plays animated GIF, WebP and PNG images in the Flatpak. Capture times now respect the time zone recorded by the camera.</p></description>
+    </release>
+    <release version="0.1.14" date="2026-12-04">
+      <description><p>Smart tools select subjects and objects with clean outlines, copy or save them as transparent images, and find text in photos. AI requests show progress and can be cancelled.</p></description>
+    </release>
     <release version="0.1.13" date="2026-12-02">
       <description><p>The Flatpak follows your system theme.</p></description>
     </release>

@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use iced::widget::image::Handle;
 use image::{ImageDecoder, ImageEncoder, RgbaImage};
-use photos_library::catalog::{Catalog, Photo, PhotoId};
+use photos_library::catalog::{Catalog, Photo};
 use photos_library::edit::EditRecipe;
 use photos_library::{metadata, raster, scan};
 
+pub(crate) mod ai_mask;
 pub(crate) mod formats;
 pub(crate) mod import;
 pub(crate) mod library_root;
@@ -32,13 +33,55 @@ pub(crate) fn clipboard_error(error: iced::clipboard::Error) -> String {
 }
 
 #[derive(Debug)]
+pub(crate) enum SourcePixels {
+    Decoded(RgbaImage),
+    Jpeg {
+        bytes: Vec<u8>,
+        dimensions: (u32, u32),
+        path: PathBuf,
+    },
+}
+
+impl SourcePixels {
+    pub fn dimensions(&self) -> (u32, u32) {
+        match self {
+            Self::Decoded(image) => image.dimensions(),
+            Self::Jpeg { dimensions, .. } => *dimensions,
+        }
+    }
+
+    // Only full-quality worker operations need the original raster. Keep
+    // the opened bytes stable even if the file is replaced during an edit.
+    pub fn full(
+        &self,
+        cancelled: impl Fn() -> bool + Sync,
+    ) -> Result<std::borrow::Cow<'_, RgbaImage>> {
+        match self {
+            Self::Decoded(image) => Ok(std::borrow::Cow::Borrowed(image)),
+            Self::Jpeg {
+                bytes,
+                path,
+                dimensions,
+            } => {
+                let pixels = formats::decode(path, bytes, None, &cancelled)?;
+                anyhow::ensure!(
+                    pixels.dimensions() == *dimensions,
+                    "inconsistent JPEG dimensions"
+                );
+                Ok(std::borrow::Cow::Owned(pixels))
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct LoadedPhoto {
     pub motion: Option<formats::Motion>,
     pub animate: bool,
     pub stream: Option<PathBuf>,
     pub video_info: Option<video::VideoInfo>,
     pub motion_warning: Option<String>,
-    pub pixels: RgbaImage,
+    pub pixels: SourcePixels,
     pub proxy: RgbaImage,
     pub original_preview: Handle,
     pub metadata: metadata::Metadata,
@@ -70,12 +113,12 @@ pub(crate) fn thumbnail_sized(
     }
     let bytes = raster::read_bounded(&photo.path)?;
     let pixels = formats::decode(&photo.path, &bytes, Some(limit), &cancelled)?;
-    if let Some(recipe) = recipe {
-        return preview_bounded(&reduced(&pixels, limit), recipe, limit);
-    }
-
     anyhow::ensure!(!cancelled(), "thumbnail cancelled");
-    Ok(handle(reduced(&pixels, limit)))
+    let pixels = fit(pixels, limit);
+    if let Some(recipe) = recipe {
+        return preview_bounded(&pixels, recipe, limit);
+    }
+    Ok(handle(pixels))
 }
 
 pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Result<LoadedPhoto> {
@@ -91,7 +134,7 @@ pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Re
             motion: None,
             motion_warning: None,
             original_preview: handle(proxy.clone()),
-            pixels,
+            pixels: SourcePixels::Decoded(pixels),
             proxy,
             metadata: Default::default(),
             icc_profile: None,
@@ -113,7 +156,25 @@ pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Re
         elapsed_ms = load_started.elapsed().as_millis(),
         "photo headers loaded"
     );
-    let pixels = formats::decode(path, &bytes, None, &cancelled)?;
+    let animate = formats::may_animate(path, &bytes);
+    let (pixels, proxy) = if bytes.starts_with(&[0xff, 0xd8])
+        && !scan::is_camera_raw(path)
+        && let Some((small, dimensions)) = formats::scaled_jpeg(&bytes, 1600, &cancelled)
+    {
+        (
+            SourcePixels::Jpeg {
+                bytes,
+                dimensions,
+                path: path.to_owned(),
+            },
+            fit(small, 1600),
+        )
+    } else {
+        anyhow::ensure!(!cancelled(), "photo load cancelled");
+        let pixels = formats::decode(path, &bytes, None, &cancelled)?;
+        let proxy = reduced(&pixels, 1600);
+        (SourcePixels::Decoded(pixels), proxy)
+    };
     tracing::debug!(
         elapsed_ms = load_started.elapsed().as_millis(),
         "photo pixels decoded"
@@ -122,14 +183,14 @@ pub(crate) fn load_photo(path: &Path, cancelled: impl Fn() -> bool + Sync) -> Re
     let motion = None;
     let motion_warning = None;
     anyhow::ensure!(!cancelled(), "photo load cancelled");
-    let proxy = reduced(&pixels, 1600);
+
     tracing::debug!(
         elapsed_ms = load_started.elapsed().as_millis(),
         "photo display proxy prepared"
     );
     let original_preview = handle(proxy.clone());
     Ok(LoadedPhoto {
-        animate: formats::may_animate(path, &bytes),
+        animate,
         stream,
         video_info: None,
         motion,
@@ -152,6 +213,14 @@ fn pixels_from_handle(handle: Handle) -> Result<RgbaImage> {
         } => RgbaImage::from_raw(width, height, pixels.into())
             .context("decoder returned invalid pixels"),
         _ => anyhow::bail!("decoder returned an unsupported image handle"),
+    }
+}
+
+fn fit(pixels: RgbaImage, limit: u32) -> RgbaImage {
+    if pixels.width().max(pixels.height()) <= limit {
+        pixels
+    } else {
+        reduced(&pixels, limit)
     }
 }
 
@@ -178,9 +247,8 @@ fn preview_bounded(source: &RgbaImage, recipe: &EditRecipe, limit: u32) -> Resul
             (f64::from(h) * ratio).round().max(1.0) as u32,
         ));
     }
-    let pixels = recipe.apply(source)?;
-    let pixels = reduced(&pixels, limit);
-    Ok(handle(pixels))
+    let pixels = recipe.preview(source)?;
+    Ok(handle(fit(pixels, limit)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -233,10 +301,11 @@ pub(crate) fn export_with_metadata(
     recipe: &EditRecipe,
     path: &Path,
     options: ExportOptions,
-    cancelled: impl Fn() -> bool,
+    cancelled: impl Fn() -> bool + Sync,
 ) -> Result<PathBuf> {
+    let original = source.pixels.full(&cancelled)?;
     export_encoded(
-        &source.pixels,
+        &original,
         recipe,
         path,
         options,
@@ -392,8 +461,10 @@ pub(crate) fn roots(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
 
 pub(crate) fn discovery(
     home: &Path,
-    catalog: &Catalog,
+    roots: &[PathBuf],
+    previous: &[Photo],
     cancelled: impl Fn() -> bool,
+    progress: impl FnMut(&[Photo]),
 ) -> scan::ScanReport {
     if let Err(error) = std::fs::create_dir_all(home) {
         return scan::ScanReport {
@@ -401,10 +472,12 @@ pub(crate) fn discovery(
             ..Default::default()
         };
     }
-    scan::scan(
-        &roots(home, catalog),
+    scan::rescan(
+        roots,
         scan::ScanLimits::default(),
+        previous,
         cancelled,
+        progress,
     )
 }
 
@@ -455,10 +528,6 @@ pub(crate) fn photo_key(photo: &Photo, recipe: Option<&EditRecipe>) -> String {
         photo.bytes,
         edit.finish()
     )
-}
-
-pub(crate) fn imported_ids(paths: &[PathBuf]) -> Vec<PhotoId> {
-    paths.iter().map(|path| PhotoId::for_path(path)).collect()
 }
 
 pub(crate) fn validate_source(path: &Path) -> Result<PathBuf> {

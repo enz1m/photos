@@ -167,7 +167,7 @@ fn remap_ids(catalog: &mut Catalog, recovered: &BTreeMap<PhotoId, PhotoId>) {
 mod tests {
     use super::*;
 
-    const FLATPAK_INFO: &str = "[Application]\nname=org.enzimos.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
 
     fn legacy_catalog(home: &Path) -> Catalog {
         let mut catalog = Catalog::default();
@@ -256,11 +256,14 @@ mod tests {
 
         let recovered = current.join("Recovered Photos/a.jpg");
         let kept = PhotoId::for_path(&recovered);
-        assert_eq!(std::fs::read(&recovered).unwrap(), b"legacy media");
+        assert_eq!(
+            std::fs::read(&recovered).expect("read recovered file"),
+            b"legacy media"
+        );
         assert_eq!(catalog.imported, BTreeSet::from([kept.clone()]));
         assert_eq!(catalog.favorites, BTreeSet::from([kept, unrelated]));
         assert_eq!(
-            std::fs::read(home.join("Photos/a.jpg")).unwrap(),
+            std::fs::read(home.join("Photos/a.jpg")).expect("read original file"),
             b"legacy media"
         );
         assert_eq!(

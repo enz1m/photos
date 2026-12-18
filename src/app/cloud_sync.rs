@@ -107,7 +107,7 @@ async fn client(
     catalog: PathBuf,
     account: ServiceAccount,
 ) -> Result<Arc<dyn PhotoService>, String> {
-    let store = connect_for_app("org.enzimos.Photos").await;
+    let store = connect_for_app("dev.enzim.Photos").await;
     match store.get(cloud::credential(&catalog, &account)).await {
         CredentialOutcome::Retrieved(secret) => remote::connect(
             &account,

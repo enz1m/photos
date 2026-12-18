@@ -48,10 +48,7 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             text("photos-export-a-copy"),
             text("photos-save-your-edits-as-a-new-image"),
         ),
-        Dialog::Cutout => (
-            text("photos-ai-cutout"),
-            text("photos-ai-cutout-help"),
-        ),
+        Dialog::Cutout => (text("photos-ai-cutout"), text("photos-ai-cutout-help")),
         Dialog::CleanMetadata => (
             text("photos-create-a-clean-copy"),
             text("photos-remove-exif-gps-camera-and-text-metadata-by-r"),
@@ -313,7 +310,9 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             text("photos-ai-save-png"),
             Message::FolderChosen(PickPurpose::Cutout, PathBuf::from(&app.dialog_text)),
         )),
-        Dialog::CleanMetadata => Some(("Save clean copy".into(), Message::Pick(PickPurpose::Clean))),
+        Dialog::CleanMetadata => {
+            Some(("Save clean copy".into(), Message::Pick(PickPurpose::Clean)))
+        }
         Dialog::DeleteAlbum(id) => Some(("Remove album".into(), Message::DeleteAlbum(*id))),
         Dialog::Help | Dialog::AddToAlbum | Dialog::Settings | Dialog::VideoEdit => None,
         Dialog::CloseEdits => Some((text("photos-save"), Message::SaveAndClose)),
@@ -347,20 +346,20 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
     if let Some((label, message)) = confirm {
         buttons = buttons.push(
             enz_button(label, message)
-            .kind(if matches!(dialog, Dialog::DeleteAlbum(_)) {
-                ButtonKind::Destructive
-            } else {
-                ButtonKind::Accent
-            })
-            .id(iced::advanced::widget::Id::new("photos-dialog-confirm"))
-            .size(ButtonSize::Sm)
-            .enabled(
-                !app.busy
-                    && (matches!(
-                        dialog,
-                        Dialog::DeleteAlbum(_) | Dialog::CloseEdits | Dialog::LeaveEdits
-                    ) || !app.dialog_text.trim().is_empty()),
-            ),
+                .kind(if matches!(dialog, Dialog::DeleteAlbum(_)) {
+                    ButtonKind::Destructive
+                } else {
+                    ButtonKind::Accent
+                })
+                .id(iced::advanced::widget::Id::new("photos-dialog-confirm"))
+                .size(ButtonSize::Sm)
+                .enabled(
+                    !app.busy
+                        && (matches!(
+                            dialog,
+                            Dialog::DeleteAlbum(_) | Dialog::CloseEdits | Dialog::LeaveEdits
+                        ) || !app.dialog_text.trim().is_empty()),
+                ),
         );
     }
     content = content.push(buttons);

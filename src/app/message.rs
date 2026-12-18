@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use super::state::ScanSnapshot;
 use enzui_iced_core::theme_file::integration::ThemeEvent;
 use enzui_iced_core::zoom_pan::ViewTransform;
 use enzui_iced_widgets::file_chooser::{FileResult, PortalOutcome};
@@ -8,7 +9,6 @@ use enzui_iced_widgets::modal_host::DialogEvent;
 use enzui_iced_widgets::title_bar_gesture::WindowCommand;
 use iced::widget::image::Handle;
 use photos_library::catalog::PhotoId;
-use photos_library::scan::ScanReport;
 
 use super::state::{Adjustment, Destination, Dialog, EditorTab, Grouping, PickPurpose};
 use crate::services::{LoadedPhoto, import::ImportReport};
@@ -17,6 +17,10 @@ use crate::services::{LoadedPhoto, import::ImportReport};
 pub(crate) enum Message {
     Ai(super::ai::Action),
     AiDone(u64, Result<super::ai::Output, super::ai::Failure>),
+    AiProgress(u64, super::ai::Phase),
+    AiText(iced::widget::text_editor::Action),
+    AiCopied(&'static str, Result<(), String>),
+    AiTick,
     AiCancel,
     AiOpenSettings,
     AiSettingsOpened(Result<(), ()>),
@@ -99,7 +103,8 @@ pub(crate) enum Message {
     SaveAndContinue,
     DiscardAndContinue,
     CatalogLoaded(Result<crate::services::persistence::CatalogSession, String>),
-    Scanned(u64, Arc<ScanReport>, Option<PathBuf>),
+    ScanProgress(u64, usize, Option<Arc<ScanSnapshot>>),
+    Scanned(u64, Arc<ScanSnapshot>, Option<PathBuf>),
     Refresh,
     Navigate(Destination),
     Search(String),
@@ -145,10 +150,12 @@ pub(crate) enum Message {
     ViewerCommand(super::viewer_actions::Owner, Box<Message>),
     CopyImage,
     SaveCopy,
-    /// Mobile: the open photo or video to the phone's share sheet (org.enzui.Share1), and
+    /// Mobile: the open photo or video to the phone's share sheet (dev.enzim.Share1), and
     /// whether it could
     Share,
     Shared(Result<(), String>),
+    PrintPhoto,
+    PrintFinished(Option<bool>),
     CopyPrepared(u64, Result<iced::clipboard::Image, String>),
     CopyFinished(u64, Result<(), String>),
     Favorite(PhotoId),

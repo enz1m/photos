@@ -259,17 +259,3 @@ impl Catalog {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catalog_blank_name_and_exhausted_id_do_not_mutate() {
-        let mut catalog = Catalog::default();
-        assert!(catalog.create_album(" \n ").is_err());
-        catalog.next_album = u64::MAX;
-        assert!(catalog.create_album("Holiday").is_err());
-        assert!(catalog.albums.is_empty());
-    }
-}

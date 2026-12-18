@@ -145,18 +145,25 @@ fn plan(app: &Photos, length: usize, columns: usize, sections: GallerySections) 
         let end = if sections == GallerySections::None {
             length
         } else {
-            let label = section_label(
-                app.library.photos[app.library.visible[start]].captured_at,
-                sections,
-            );
-            rows.push(RowKind::Heading(label.clone()));
-            (start + 1..length)
-                .find(|index| {
-                    section_label(
-                        app.library.photos[app.library.visible[*index]].captured_at,
-                        sections,
-                    ) != label
+            use chrono::Datelike;
+            let timestamp = |i: usize| app.library.photos[app.library.visible[i]].captured_at;
+            let period = |i| {
+                chrono::DateTime::from_timestamp(timestamp(i), 0).map(|date| {
+                    (
+                        date.year(),
+                        date.month(),
+                        if sections == GallerySections::Day {
+                            date.day()
+                        } else {
+                            0
+                        },
+                    )
                 })
+            };
+            let current = period(start);
+            rows.push(RowKind::Heading(section_label(timestamp(start), sections)));
+            (start + 1..length)
+                .find(|&index| period(index) != current)
                 .unwrap_or(length)
         };
         for row in (start..end).step_by(columns) {

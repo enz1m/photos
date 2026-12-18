@@ -1,4 +1,5 @@
 use enzui_iced_core::drag::ItemId;
+use enzui_iced_core::list_selection::SelectionOrder;
 use enzui_iced_core::marquee::{MarqueeBand, MarqueeSession, SelectionMode};
 use iced::advanced::layout::Measure;
 use iced::advanced::widget::{Operation, Tree, tree};
@@ -98,13 +99,16 @@ impl Widget<Message, iced::Theme, iced::Renderer> for SelectionSurface<'_> {
                         enzui_iced_core::desktop_settings::input().drag_threshold,
                     ));
                     state.last_selected = None;
-                    state.base = self
-                        .app
-                        .selection
-                        .selected_in_order(self.app.library.click_model.order())
-                        .into_iter()
-                        .map(|id| ItemId::new(id.0))
-                        .collect();
+                    state.base = if self.app.selection.is_empty() {
+                        Vec::new()
+                    } else {
+                        self.app
+                            .selection
+                            .selected_in_order(self.app.library.order())
+                            .into_iter()
+                            .map(|id| ItemId::new(id.0))
+                            .collect()
+                    };
                     state.generation = self.app.gallery_generation;
                 }
             }
@@ -118,13 +122,21 @@ impl Widget<Message, iced::Theme, iced::Renderer> for SelectionSurface<'_> {
                 {
                     let geometry = self.app.library.geometry.get();
                     let gallery = self.app.library.gallery_layout.borrow();
-                    let order = self.app.library.click_model.order();
+                    let library = &self.app.library;
                     let covered: Vec<_> = gallery
                         .iter()
-                        .flat_map(|layout| &layout.tile_rows)
+                        .flat_map(|layout| {
+                            let rows = &layout.tile_rows;
+                            let first = rows
+                                .partition_point(|(y, _, _)| *y + geometry.tile_height <= band.y);
+                            rows[first..]
+                                .iter()
+                                .take_while(|(y, _, _)| *y < band.bottom())
+                        })
                         .flat_map(|(y, start, count)| {
                             (*start..*start + *count).filter_map(move |index| {
-                                order
+                                library
+                                    .visible
                                     .get(index)
                                     .filter(|_| {
                                         band.intersects([
@@ -135,7 +147,7 @@ impl Widget<Message, iced::Theme, iced::Renderer> for SelectionSurface<'_> {
                                             geometry.tile_height,
                                         ])
                                     })
-                                    .map(|id| ItemId::new(&id.0))
+                                    .map(|&i| ItemId::new(&library.photos[i].id.0))
                             })
                         })
                         .collect();

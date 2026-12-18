@@ -47,7 +47,7 @@ fn search_minimum_width(app: &Photos) -> f32 {
     )
 }
 
-fn normal_geometry(app: &Photos) -> enzui_iced_widgets::app_shell::ShellGeometry {
+pub(super) fn normal_geometry(app: &Photos) -> enzui_iced_widgets::app_shell::ShellGeometry {
     enzui_iced_widgets::app_shell::enz_app_shell::<Message>(|| Space::new().into())
         .layout(ShellLayout::FloatingTitlebarSidebar)
         .state(app.nav)
@@ -86,7 +86,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     let searching = app.search_open || (app.cloud.open && app.cloud.search_open);
     let mut shell = enz_app_shell_with_geometry(move |geometry| {
         if app.cloud.open {
-            titlebar_fade(app, super::cloud::view(app, geometry), geometry)
+            super::cloud::view(app, geometry)
         } else if app.viewer.is_some() {
             super::file_target(app, super::viewer::view(app, geometry), None)
         } else if app.opening_file {
@@ -97,7 +97,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .center(Length::Fill)
             .into()
         } else {
-            titlebar_fade(app, super::gallery::view(app, *geometry), geometry)
+            super::gallery::view(app, *geometry)
         }
     })
     .layout(ShellLayout::FloatingTitlebarSidebar)
@@ -567,9 +567,17 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
     for (destination, label, icon, count) in [
         (
             Destination::Library,
-            text("photos-library"),
+            if app.scanning {
+                format!("{}…", text("photos-library"))
+            } else {
+                text("photos-library")
+            },
             "images",
-            app.library.photos.len(),
+            if app.scanning {
+                app.library.scan_count.max(app.library.photos.len())
+            } else {
+                app.library.photos.len()
+            },
         ),
         (
             Destination::Favorites,
@@ -581,11 +589,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             Destination::Imports,
             text("photos-imports"),
             "import",
-            app.library
-                .photos
-                .iter()
-                .filter(|photo| app.catalog.imported.contains(&photo.id))
-                .count(),
+            app.library.imported_count,
         ),
         (
             Destination::Albums,
@@ -755,34 +759,6 @@ pub(super) fn action_dialog(app: &Photos, prefix: &str, command: &str, dialog: D
         .id(command)
     };
     Message::DialogFrom(dialog, invoker)
-}
-
-fn titlebar_fade<'a>(
-    app: &Photos,
-    content: Element<'a, Message>,
-    geometry: &enzui_iced_widgets::app_shell::ShellGeometry,
-) -> Element<'a, Message> {
-    let tint = iced::Color {
-        a: 0.12,
-        ..app.theme.theme().palette.background
-    };
-    let fade = iced::widget::container(Space::new())
-        .width(Length::Fill)
-        .height(geometry.content_inset[0] * 2.0)
-        .style(move |_| iced::widget::container::Style {
-            background: Some(iced::Background::Gradient(
-                iced::gradient::Linear::new(iced::Radians(std::f32::consts::PI))
-                    .add_stop(0.0, tint)
-                    .add_stop(0.5, tint)
-                    .add_stop(1.0, iced::Color { a: 0.0, ..tint })
-                    .into(),
-            )),
-            ..Default::default()
-        });
-    iced::widget::stack![content, fade]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
 }
 
 // Zero-count collections have no badge.

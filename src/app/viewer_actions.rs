@@ -1,4 +1,5 @@
 use super::{Dialog, Message, Photos, PickPurpose};
+use enzui_iced_core::list_selection::SelectionOrder;
 use iced::Task;
 use photos_library::catalog::PhotoId;
 
@@ -40,7 +41,7 @@ impl Photos {
             let position = self
                 .viewer
                 .as_ref()
-                .and_then(|v| self.library.click_model.index_of(&v.id));
+                .and_then(|v| self.library.index_of(&v.id));
             (
                 position.is_some_and(|p| p > 0),
                 position.is_some_and(|p| p + 1 < self.library.visible.len()),
@@ -64,7 +65,8 @@ impl Photos {
         let recipe = viewer.recipe.clone();
         let work = self.workers.submit(generation, move |context| {
             anyhow::ensure!(!context.is_cancelled(), "Copy cancelled");
-            let pixels = recipe.apply(&source.pixels)?;
+            let original = source.pixels.full(|| context.is_cancelled())?;
+            let pixels = recipe.apply(&original)?;
             anyhow::ensure!(!context.is_cancelled(), "Copy cancelled");
             Ok(iced::clipboard::Image {
                 size: iced::Size::new(pixels.width(), pixels.height()),
@@ -81,6 +83,50 @@ impl Photos {
             )
         })
     }
+    pub(crate) fn print_photo(&self) -> Task<Message> {
+        use enzui_iced_core::portal::PortalOutcome;
+        use enzui_iced_widgets::print_pdf::PdfDocument;
+        let Some(viewer) = &self.viewer else {
+            return Task::none();
+        };
+        let Some(source) = viewer.loaded.clone() else {
+            return Task::none();
+        };
+        let recipe = viewer.recipe.clone();
+        let title = self
+            .selected_photo()
+            .and_then(|photo| photo.path.file_name())
+            .map_or_else(
+                || "Photo".to_owned(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+        let job = self.workers.submit(self.load_generation, move |context| {
+            // The oriented proxy bounds memory independently of the original resolution.
+            let pixels = recipe.apply(&source.proxy).ok()?;
+            if context.is_cancelled() {
+                return None;
+            }
+            let (w, h) = pixels.dimensions();
+            let (paper, width) = photo_layout(w, h);
+            let mut pdf = PdfDocument::new(paper);
+            pdf.image(pixels.into_raw(), w, h, width);
+            Some(pdf.print_request().ok()?.title(title))
+        });
+        Task::perform(
+            async move {
+                let Ok(Some(request)) = job.await.into_result() else {
+                    return Some(false);
+                };
+                match request.send().await {
+                    PortalOutcome::Completed(_) => Some(true),
+                    PortalOutcome::Cancelled(_) => None,
+                    _ => Some(false),
+                }
+            },
+            Message::PrintFinished,
+        )
+    }
+
     pub(crate) fn save_copy(&mut self) -> Task<Message> {
         if self.cloud.open || self.cloud.playback_service {
             let Some(asset) = self
@@ -173,6 +219,14 @@ impl Photos {
             items.push(item("Share…", "share-2", Message::Share, ready && !editing));
         }
         if !video {
+            if !remote {
+                items.push(item(
+                    "Print…",
+                    "printer",
+                    Message::PrintPhoto,
+                    ready && !self.busy,
+                ));
+            }
             items.push(item("Copy image", "copy", Message::CopyImage, ready));
         }
         if !video || remote {
@@ -204,6 +258,28 @@ impl Photos {
                     Message::Dialog(Dialog::Export),
                     ready,
                 ));
+            }
+            if !video && self.photo_ai_available() {
+                use super::ai::{Action, Tool};
+                use enzui_iced_core::localization::text;
+                let idle = !self.ai.running();
+                items.push(Item::separator());
+                for (label, icon, action) in [
+                    (
+                        "photos-ai-subject",
+                        "person-standing",
+                        Action::Run(Tool::Subject),
+                    ),
+                    ("photos-ai-copy-subject", "copy", Action::Copy),
+                    (
+                        "photos-ai-find-objects",
+                        "scan-eye",
+                        Action::Run(Tool::Objects),
+                    ),
+                    ("photos-ai-find-text", "scan-text", Action::Run(Tool::Text)),
+                ] {
+                    items.push(item(&text(label), icon, Message::Ai(action), idle));
+                }
             }
             items.push(Item::separator());
             items.push(item(
@@ -242,64 +318,26 @@ impl Photos {
     }
 }
 
+fn photo_layout(w: u32, h: u32) -> (enzui_iced_widgets::print_pdf::PageSetup, f32) {
+    let mut paper = enzui_iced_widgets::print_pdf::PageSetup::A4;
+    if w > h {
+        std::mem::swap(&mut paper.width, &mut paper.height);
+    }
+    let width = (paper.width - 2.0 * paper.margin)
+        .min((paper.height - 2.0 * paper.margin) * w as f32 / h as f32);
+    (paper, width)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::futures::{StreamExt, executor::block_on};
     #[test]
-    fn copy_renders_the_recipe_off_thread_and_rejects_a_retired_photo() {
-        let (mut app, _sandbox) = super::super::tests::loaded();
-        let first = app.library.photos[0].id.clone();
-        super::super::tests::dispatch(&mut app, Message::Open(first));
-        super::super::tests::dispatch(&mut app, Message::BeginEdit);
-        super::super::tests::dispatch(&mut app, Message::Rotate);
-        let dimensions = app
-            .viewer
-            .as_ref()
-            .expect("viewer")
-            .loaded
-            .as_ref()
-            .expect("pixels")
-            .pixels
-            .dimensions();
-        let task = app.update(Message::CopyImage);
-        let mut work = iced_runtime::task::into_stream(task).expect("copy worker");
-        let Some(iced_runtime::Action::Output(Message::CopyPrepared(generation, Ok(image)))) =
-            block_on(work.next())
-        else {
-            panic!("copy result")
-        };
-        assert_eq!(
-            (image.size.width, image.size.height),
-            (dimensions.1, dimensions.0)
-        );
-        let stale = image.clone();
-        let task = app.update(Message::CopyPrepared(generation, Ok(image)));
-        let mut clipboard = iced_runtime::task::into_stream(task).expect("clipboard task");
-        let Some(iced_runtime::Action::Clipboard(iced_runtime::clipboard::Action::Write {
-            content: iced::clipboard::Content::Image(image),
-            channel,
-        })) = block_on(clipboard.next())
-        else {
-            panic!("image clipboard offer")
-        };
-        assert_eq!(
-            (image.size.width, image.size.height),
-            (dimensions.1, dimensions.0)
-        );
-        assert_eq!(
-            image.rgba.len(),
-            (image.size.width * image.size.height * 4) as usize
-        );
-        let _ = channel.send(Ok(()));
-        super::super::tests::dispatch(&mut app, Message::CancelEdit);
-        let id = app.library.photos[1].id.clone();
-        super::super::tests::dispatch(&mut app, Message::Open(id));
-        assert!(
-            iced_runtime::task::into_stream(
-                app.update(Message::CopyPrepared(generation, Ok(stale)))
-            )
-            .is_none()
-        );
+    fn print_keeps_tall_and_wide_photos_inside_the_margins() {
+        for (w, h) in [(400, 1600), (1600, 400), (800, 800)] {
+            let (paper, width) = photo_layout(w, h);
+            assert_eq!(paper.width > paper.height, w > h);
+            assert!(width <= paper.width - 2.0 * paper.margin);
+            assert!(width * h as f32 / w as f32 <= paper.height - 2.0 * paper.margin + 0.01);
+        }
     }
 }

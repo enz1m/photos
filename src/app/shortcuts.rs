@@ -70,8 +70,17 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
         return bindings;
     }
     if let Some(viewer) = &app.viewer {
+        let copy = if app.photo_ai_available()
+            && app
+                .ai_session()
+                .is_some_and(|session| session.selection().is_some())
+        {
+            Message::Ai(super::ai::Action::Copy)
+        } else {
+            Message::CopyImage
+        };
         bindings.extend([
-            binding(app, "photos-copy-image", Message::CopyImage),
+            binding(app, "photos-copy-image", copy),
             binding(app, "photos-save-copy", Message::SaveCopy),
             binding(app, "photos-edit", Message::BeginEdit),
             binding(app, "photos-favorite", Message::Favorite(viewer.id.clone())),
@@ -100,6 +109,13 @@ pub(crate) fn back_message(app: &Photos) -> Message {
         Message::SelectionMode(false)
     } else if app.viewer.as_ref().is_some_and(|viewer| viewer.editing) {
         Message::CancelEdit
+    } else if app.viewer.is_some() && app.ai.running() {
+        Message::AiCancel
+    } else if app
+        .ai_session()
+        .is_some_and(|session| session.focus != super::ai::Focus::None)
+    {
+        Message::Ai(super::ai::Action::Clear)
     } else {
         Message::Back
     }

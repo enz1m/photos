@@ -4,15 +4,28 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use enzui_iced_core::blocking_task::{BlockingTaskError, BlockingTaskSettlement};
-use photos_library::{raster, scan};
+use photos_library::{catalog::PhotoId, raster, scan};
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct ImportReport {
+    pub ids: std::collections::BTreeSet<PhotoId>,
     pub paths: Vec<PathBuf>,
     pub skipped: usize,
     pub errors: Vec<String>,
     pub cancelled: bool,
     pub destination: Option<PathBuf>,
+}
+
+impl ImportReport {
+    /// Resolve all successful copies on the worker, including partial imports.
+    pub(crate) fn for_catalog(mut self) -> Arc<Self> {
+        self.ids = self
+            .paths
+            .iter()
+            .map(|path| PhotoId::for_path(path))
+            .collect();
+        Arc::new(self)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -78,14 +91,7 @@ pub(crate) fn from_folder_organized(
         !destination.starts_with(&source) && !source.starts_with(&destination),
         "choose a folder outside your Photos library"
     );
-    let found = scan::scan(
-        &[source],
-        scan::ScanLimits {
-            max_photos: 10_000,
-            ..Default::default()
-        },
-        &cancelled,
-    );
+    let found = scan::scan(&[source], scan::ScanLimits::default(), &cancelled);
     import_scanned(found, &destination, layout, folder, cancelled, progress)
 }
 
@@ -195,14 +201,7 @@ pub(crate) fn from_paths_organized(
         );
         roots.push(source);
     }
-    let found = scan::scan(
-        &roots,
-        scan::ScanLimits {
-            max_photos: 10_000,
-            ..Default::default()
-        },
-        &cancelled,
-    );
+    let found = scan::scan(&roots, scan::ScanLimits::default(), &cancelled);
     import_scanned(
         found,
         &destination,
@@ -257,6 +256,7 @@ fn import_scanned(
     } else {
         None
     };
+    let mut last_update = std::time::Instant::now();
     for (index, photo) in found.photos.into_iter().enumerate() {
         if cancelled() {
             report.cancelled = true;
@@ -295,10 +295,13 @@ fn import_scanned(
                 }
             }
         }
-        progress(ImportProgress {
-            completed: index + 1,
-            total,
-        });
+        if index == 0 || index + 1 == total || last_update.elapsed().as_millis() >= 100 {
+            progress(ImportProgress {
+                completed: index + 1,
+                total,
+            });
+            last_update = std::time::Instant::now();
+        }
     }
     Ok(report)
 }
@@ -622,6 +625,30 @@ mod tests {
     }
 
     #[test]
+    fn large_folder_import_counts_all_items_before_copy_and_honors_cancel() {
+        let sandbox = tempfile::tempdir().expect("library");
+        let source = sandbox.path().join("source");
+        let destination = sandbox.path().join("destination");
+        fs::create_dir(&source).expect("folder");
+        let movie = sandbox.path().join("clip.mp4");
+        fs::write(&movie, b"fixture").expect("clip");
+        for i in 0..10_001 {
+            fs::hard_link(&movie, source.join(format!("{i}.mp4"))).expect("item");
+        }
+        let count = std::cell::Cell::new(0);
+        let report = from_folder_with_progress(
+            &source,
+            &destination,
+            || count.get() > 0,
+            |progress| count.set(progress.total),
+        )
+        .expect("scan folder");
+        assert_eq!(count.get(), 10_001);
+        assert!(report.cancelled && report.paths.is_empty() && report.errors.is_empty());
+        assert_eq!(fs::read(movie).expect("source"), b"fixture");
+    }
+
+    #[test]
     fn import_progress_cancels_after_one_atomic_copy() {
         use std::cell::{Cell, RefCell};
         let sandbox = tempfile::tempdir().expect("sandbox");
@@ -656,6 +683,9 @@ mod tests {
         assert_eq!(updates.borrow().as_slice(), [(0, 3), (1, 3)]);
         assert!(report.cancelled);
         assert_eq!(report.paths.len(), 1);
+        let partial = report.for_catalog();
+        assert_eq!(partial.ids.len(), 1);
+        assert!(partial.ids.contains(&PhotoId::for_path(&partial.paths[0])));
         assert_eq!(fs::read_dir(destination).expect("destination").count(), 1);
         assert_eq!(fs::read_dir(source).expect("source").count(), 3);
     }

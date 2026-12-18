@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.1.26
+
+- Screen readers can now see and read the app.
+- The app now uses the 26.08 Freedesktop runtime.
+
+## 0.1.25
+
+- The app command is now enzim-photos, and integration with the desktop uses the dev.enzim service names.
+
+## 0.1.24
+
+- The app ID is now dev.enzim.Photos.
+
+## 0.1.23
+
+- The gallery uses a shorter, single titlebar fade so more of each photo stays visible.
+
+## 0.1.22
+
+- Save confirmations show the file name when the desktop portal hides the destination folder.
+
+## 0.1.21 — 2026-12-12
+
+- Refresh the library when a source drive connects or disconnects.
+
+## 0.1.20 — 2026-12-12
+
+- Print in the viewer sends the edited photo to the print dialog.
+
+## 0.1.19 — 2026-12-12
+
+- Large libraries show their first thumbnails within seconds and use less memory while importing, browsing and editing. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.
+
+## 0.1.18 — 2026-12-12
+
+- Opens faster and uses less memory.
+
+## 0.1.17 — 2026-12-10
+
+- Interface and accessibility improvements.
+
+## 0.1.16 — 2026-12-09
+
+- Maintenance release with an updated compression library. Photos works the same as before.
+
+## 0.1.15 — 2026-12-06
+
+- Photos opens AVIF images and plays animated GIF, WebP and PNG images in the Flatpak. Capture times now respect the time zone recorded by the camera.
+
+## 0.1.14 — 2026-12-04
+
+- Smart tools: open them from the sparkle button or by right-clicking a photo. Select the main subject, find objects and tap anything to outline it, then copy it or save it as a transparent PNG. Find text in a photo and copy it.
+- AI requests show their progress, can be cancelled, and wait briefly when the AI service is busy instead of failing.
+
 ## 0.1.11 — 2026-12-02
 
 - Large galleries scroll and discover JPEG photos faster. Pinch to zoom and drag to pan photos on a touch screen.

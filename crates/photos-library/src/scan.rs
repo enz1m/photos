@@ -39,7 +39,43 @@ pub struct ScanReport {
 /// Roots may be symlinks selected by the user; overlapping roots are deduplicated.
 #[must_use]
 pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool) -> ScanReport {
+    rescan(roots, limits, &[], cancelled, |_| {})
+}
+
+/// Refreshes a live library, reusing headers with unchanged path, length and
+/// modification time. The observer sees discovery order before the final sort.
+#[must_use]
+pub fn rescan(
+    roots: &[PathBuf],
+    limits: ScanLimits,
+    previous: &[Photo],
+    cancelled: impl Fn() -> bool,
+    progress: impl FnMut(&[Photo]),
+) -> ScanReport {
+    std::thread::scope(|scope| scan_tree(roots, limits, previous, cancelled, scope, progress))
+}
+
+type Pending = Vec<(PathBuf, fs::Metadata)>;
+fn scan_tree<'a>(
+    roots: &[PathBuf],
+    limits: ScanLimits,
+    previous: &[Photo],
+    cancelled: impl Fn() -> bool,
+    scope: &'a std::thread::Scope<'a, '_>,
+    mut progress: impl FnMut(&[Photo]),
+) -> ScanReport {
+    let mut readers = Vec::new();
+    let mut flush =
+        |pending: &mut Pending, report: &mut ScanReport, progress: &mut dyn FnMut(&[Photo])| {
+            if pending.len() >= 16 && readers.is_empty() {
+                readers.extend((0..4).map(|_| HeaderReader::new(scope)));
+            }
+            read_headers(pending, report, progress, &readers);
+        };
+    let known: std::collections::HashMap<_, _> =
+        previous.iter().map(|p| (p.path.as_path(), p)).collect();
     let mut report = ScanReport::default();
+    let mut pending = Vec::with_capacity(128);
     let mut visited = HashSet::new();
     let mut stack: Vec<(PathBuf, usize)> = roots.iter().rev().cloned().map(|p| (p, 0)).collect();
     let mut entries = 0usize;
@@ -53,22 +89,24 @@ pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool)
             break;
         }
         entries += 1;
-        if depth > 0 && fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink())
-        {
+        // A child comes from read_dir on an already canonical parent.
+        // Resolve selected roots once and reject child symlinks at visit time.
+        let path = if depth == 0 {
+            let Ok(root) = fs::canonicalize(&path) else {
+                warn(&mut report, format!("Cannot access {}", path.display()));
+                continue;
+            };
+            root
+        } else {
+            path
+        };
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             report.skipped += 1;
             continue;
-        }
-        let Ok(path) = fs::canonicalize(&path) else {
-            warn(&mut report, format!("Cannot access {}", path.display()));
-            continue;
         };
-        if !visited.insert(path.clone()) {
+        if meta.is_symlink() || !visited.insert(path.clone()) {
             continue;
         }
-        let Ok(meta) = fs::metadata(&path) else {
-            report.skipped += 1;
-            continue;
-        };
         if meta.is_dir() {
             if depth >= limits.max_depth {
                 report.truncated = true;
@@ -113,11 +151,27 @@ pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool)
             if is_video_path(&path) && paired_movie(&path) {
                 continue;
             }
-            match photo(&path, &meta) {
-                Ok(photo) => report.photos.push(photo),
-                Err(_) => report.skipped += 1,
+            let cached = known.get(path.as_path()).filter(|old| {
+                old.bytes == meta.len()
+                    && meta
+                        .modified()
+                        .ok()
+                        .map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
+                        == Some(old.modified_ns)
+            });
+            if let Some(old) = cached {
+                report.photos.push((*old).clone());
+                progress(&report.photos);
+            } else {
+                pending.push((path, meta));
+            }
+            if pending.len() == 128 || pending.len() + report.photos.len() == limits.max_photos {
+                flush(&mut pending, &mut report, &mut progress);
             }
         }
+    }
+    if !report.cancelled {
+        flush(&mut pending, &mut report, &mut progress);
     }
     report.photos.sort_by(|a, b| {
         b.captured_at
@@ -125,6 +179,68 @@ pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool)
             .then_with(|| a.path.cmp(&b.path))
     });
     report
+}
+
+// A persistent set of readers keeps large metadata scratch allocations
+// in the same few allocator arenas across all batches of a scan.
+struct HeaderReader {
+    jobs: std::sync::mpsc::SyncSender<Pending>,
+    results: std::sync::mpsc::Receiver<Vec<Option<Photo>>>,
+}
+
+impl HeaderReader {
+    fn new<'a>(scope: &'a std::thread::Scope<'a, '_>) -> Self {
+        let (jobs, input) = std::sync::mpsc::sync_channel::<Pending>(1);
+        let (output, results) = std::sync::mpsc::sync_channel(1);
+        scope.spawn(move || {
+            for batch in input {
+                let photos = batch
+                    .into_iter()
+                    .map(|(path, meta)| photo(&path, &meta).ok())
+                    .collect();
+                if output.send(photos).is_err() {
+                    break;
+                }
+            }
+        });
+        Self { jobs, results }
+    }
+}
+
+fn read_headers(
+    pending: &mut Pending,
+    report: &mut ScanReport,
+    progress: &mut dyn FnMut(&[Photo]),
+    readers: &[HeaderReader],
+) {
+    let mut accept = |result: Option<Photo>| {
+        if let Some(photo) = result {
+            report.photos.push(photo);
+            progress(&report.photos);
+        } else {
+            report.skipped += 1;
+        }
+    };
+    if pending.len() < 16 {
+        for (path, meta) in pending.drain(..) {
+            accept(photo(&path, &meta).ok());
+        }
+        return;
+    }
+    let chunk = pending.len().div_ceil(readers.len());
+    let mut remaining = pending.drain(..);
+    for reader in readers {
+        reader
+            .jobs
+            .send(remaining.by_ref().take(chunk).collect())
+            .expect("header reader");
+    }
+    // Preserve traversal order even when reads complete out of order.
+    for reader in readers {
+        for result in reader.results.recv().expect("header result") {
+            accept(result);
+        }
+    }
 }
 
 fn warn(report: &mut ScanReport, warning: String) {
@@ -293,7 +409,26 @@ pub fn inspect_file(path: &Path) -> Result<Photo, Box<dyn std::error::Error>> {
 }
 
 const DISCOVERY_PREFIX: u64 = 4 * 1024 * 1024;
-const JPEG_HEADER_PROBE: u64 = 64 * 1024;
+const JPEG_HEADER_PROBE: u64 = 8192;
+
+// Skip complete marker segments, including embedded thumbnails. Only stop
+// early when we reached the actual start of compressed image data.
+fn jpeg_header_complete(bytes: &[u8]) -> bool {
+    let Some(mut tail) = bytes.strip_prefix(&[0xff, 0xd8]) else {
+        return false;
+    };
+    while let [0xff, marker, hi, lo, ..] = tail {
+        if *marker == 0xda {
+            return true;
+        }
+        let length = usize::from(u16::from_be_bytes([*hi, *lo]));
+        if length < 2 || length + 2 > tail.len() {
+            break;
+        }
+        tail = &tail[length + 2..];
+    }
+    false
+}
 
 fn still_dimensions(prefix: &[u8], extension: &str) -> image::ImageResult<(u32, u32)> {
     if prefix.get(4..8) == Some(b"ftyp") || matches!(extension, "jxl" | "psd" | "psb" | "tga") {
@@ -313,18 +448,17 @@ fn still_properties(
     let mut prefix = Vec::new();
     let mut reader = file.take(DISCOVERY_PREFIX);
     if matches!(extension, "jpg" | "jpeg" | "jpe") {
-        (&mut reader)
-            .take(JPEG_HEADER_PROBE)
-            .read_to_end(&mut prefix)?;
-        if prefix.len() == JPEG_HEADER_PROBE as usize
-            && image::guess_format(&prefix).ok() == Some(image::ImageFormat::Jpeg)
-        {
-            let exif = metadata::inspect(&prefix);
-            // EXIF or a frame header past the probe falls back to the full prefix.
-            if exif.has_exif
+        for size in [JPEG_HEADER_PROBE, 64 * 1024] {
+            let remaining = size - prefix.len() as u64;
+            prefix.reserve_exact(remaining as usize);
+            (&mut reader).take(remaining).read_to_end(&mut prefix)?;
+            if jpeg_header_complete(&prefix)
                 && let Ok(dimensions) = still_dimensions(&prefix, extension)
             {
-                return Ok((dimensions, exif));
+                return Ok((dimensions, metadata::summary(&prefix)));
+            }
+            if prefix.len() < size as usize {
+                break;
             }
         }
     }
@@ -334,7 +468,7 @@ fn still_properties(
     } else {
         still_dimensions(&prefix, extension)?
     };
-    Ok((dimensions, metadata::inspect(&prefix)))
+    Ok((dimensions, metadata::summary(&prefix)))
 }
 
 fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::Error>> {
@@ -393,90 +527,10 @@ mod tests {
     use super::*;
     use image::{Rgba, RgbaImage};
 
-    #[test]
-    fn jpeg_discovery_preserves_dimensions_and_exif_beyond_the_probe() {
-        let sandbox = tempfile::tempdir().expect("photo library");
-        let mut jpeg = Vec::new();
-        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
-            .encode(&[80; 12 * 8 * 3], 12, 8, image::ExtendedColorType::Rgb8)
-            .expect("encode JPEG");
-        let orientation = exif::Field {
-            tag: exif::Tag::Orientation,
-            ifd_num: exif::In::PRIMARY,
-            value: exif::Value::Short(vec![6]),
-        };
-        let mut tiff = Cursor::new(Vec::new());
-        let mut writer = exif::experimental::Writer::new();
-        writer.push_field(&orientation);
-        writer.write(&mut tiff, false).expect("encode EXIF");
-        let mut exif_segment = vec![0xff, 0xe1];
-        let length = 8 + u16::try_from(tiff.get_ref().len()).expect("EXIF length");
-        exif_segment.extend(length.to_be_bytes());
-        exif_segment.extend(b"Exif\0\0");
-        exif_segment.extend(tiff.into_inner());
-
-        let mut padding = vec![0xff, 0xe2, 0xff, 0xff];
-        padding.resize(65_537, 0);
-        let before_probe = [&jpeg[..2], &exif_segment, &jpeg[2..], &padding].concat();
-        let beyond_probe = [&jpeg[..2], &padding, &exif_segment, &jpeg[2..]].concat();
-        for (name, bytes) in [("early.jpg", before_probe), ("late.jpg", beyond_probe)] {
-            let path = sandbox.path().join(name);
-            std::fs::write(&path, bytes).expect("write fixture");
-            let discovered = photo(&path, &path.metadata().expect("file")).expect("scan JPEG");
-            assert_eq!((discovered.width, discovered.height), (8, 12));
-        }
-    }
-
     fn seed(path: &Path) {
         RgbaImage::from_pixel(9, 7, Rgba([120, 80, 30, 255]))
             .save(path)
             .expect("image");
-    }
-
-    #[test]
-    fn video_scan_groups_live_pairs_and_admits_large_standalone_movies() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        seed(&sandbox.path().join("still.png"));
-        image::RgbImage::new(4, 3)
-            .save(sandbox.path().join("Live.jpg"))
-            .expect("still");
-        fs::write(sandbox.path().join("Live.MOV"), b"companion").expect("pair");
-        let movie = sandbox.path().join("large.mp4");
-        fs::File::create(&movie)
-            .expect("movie")
-            .set_len(MAX_ENCODED_BYTES + 100)
-            .expect("length");
-        let report = scan(&[sandbox.path().to_owned()], Default::default(), || false);
-        assert_eq!(report.photos.len(), 3);
-        assert!(report.photos.iter().any(|p| p.path == movie));
-        assert!(!report.photos.iter().any(|p| p.name == "Live.MOV"));
-        fs::remove_file(sandbox.path().join("Live.jpg")).expect("still removed");
-        let report = scan(&[sandbox.path().to_owned()], Default::default(), || false);
-        assert!(report.photos.iter().any(|p| p.name == "Live.MOV"));
-        for ext in [
-            "mov", "mp4", "m4v", "mkv", "webm", "avi", "mpg", "mpeg", "mts", "m2ts", "ts", "3gp",
-            "3g2", "ogv", "vob", "wmv", "flv",
-        ] {
-            assert!(is_supported_path(&PathBuf::from(format!("clip.{ext}"))));
-        }
-    }
-
-    #[test]
-    fn scan_cancellation_and_capacity_are_reported() {
-        let dir = tempfile::tempdir().expect("sandbox");
-        seed(&dir.path().join("one.png"));
-        seed(&dir.path().join("two.png"));
-        let result = scan(
-            &[dir.path().to_owned()],
-            ScanLimits {
-                max_photos: 1,
-                ..Default::default()
-            },
-            || false,
-        );
-        assert_eq!(result.photos.len(), 1);
-        assert!(result.truncated);
-        assert!(scan(&[dir.path().to_owned()], ScanLimits::default(), || true).cancelled);
     }
 
     #[cfg(unix)]

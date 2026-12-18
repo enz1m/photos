@@ -53,6 +53,16 @@ impl Photos {
                 std::process::exit(1);
             }
         };
+        // A slow source must not queue catalog saves behind directory I/O.
+        let scanner = BlockingTaskOwner::new(
+            "photos-scan",
+            NonZeroUsize::MIN,
+            NonZeroUsize::new(4).expect("nonzero capacity"),
+        )
+        .unwrap_or_else(|error| {
+            tracing::error!(%error, "cannot start scanner");
+            std::process::exit(1);
+        });
         let interactive = BlockingTaskOwner::new(
             "photos-viewer",
             NonZeroUsize::MIN,
@@ -116,6 +126,8 @@ impl Photos {
             library: Default::default(),
             theme,
             workers,
+            scanner,
+            scan_cancel: Default::default(),
             interactive,
             thumbnails,
             thumbnail_store,
@@ -273,6 +285,7 @@ impl Photos {
                 iced::time::every(std::time::Duration::from_secs(60))
                     .map(|_| Message::Cloud(cloud::Event::Sync(cloud_sync::Event::Tick)))
             },
+            crate::mount_watch::subscription(&self.catalog.sources).map(|_| Message::Refresh),
             self.instance.subscription(|_| Message::InstanceWake),
             self.theme.subscription().map(Message::Theme),
             self.viewer
@@ -295,6 +308,12 @@ impl Photos {
                     1.0 / crate::services::formats::MOTION_FPS,
                 ))
                 .map(|_| Message::MotionTick)
+            } else {
+                Subscription::none()
+            },
+            // Outline reveals redraw every frame until they settle.
+            if self.ai.revealed.is_some() && !self.theme.reduced_motion() {
+                iced::window::frames().map(|_| Message::AiTick)
             } else {
                 Subscription::none()
             },

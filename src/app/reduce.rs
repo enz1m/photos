@@ -1,3 +1,4 @@
+use enzui_iced_core::list_selection::SelectionOrder;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -101,6 +102,17 @@ impl Photos {
         match message {
             Message::Ai(action) => return self.start_ai(action),
             Message::AiDone(generation, result) => return self.finish_ai(generation, result),
+            Message::AiProgress(generation, phase) => self.ai_progress(generation, phase),
+            Message::AiText(action) => self.ai_text_action(action),
+            Message::AiCopied(done, Ok(())) => {
+                self.notice(enzui_iced_core::localization::text(done), false);
+            }
+            Message::AiCopied(_, Err(error)) => self.notice(error, true),
+            Message::AiTick => {
+                if !self.ai.animating(std::time::Instant::now()) {
+                    self.ai.revealed = None;
+                }
+            }
             Message::AiCancel => self.ai.cancel(),
             Message::AiOpenSettings => return self.open_ai_settings(),
             Message::AiSettingsOpened(Ok(())) => {}
@@ -494,8 +506,10 @@ impl Photos {
                         self.launch.file = Some(photo.path.clone());
                         let id = photo.id.clone();
                         self.end_folder_browse();
-                        self.library.photos = vec![photo.clone()];
-                        self.refresh_folder_counts();
+                        self.library.photos = Arc::new(vec![photo.clone()]);
+                        self.library.index = super::state::PhotoIndex::build(&self.library.photos);
+                        self.library.imported_count =
+                            usize::from(self.catalog.imported.contains(&id));
                         self.refresh_projection();
                         let browse = self.start_folder_browse(&photo);
                         if let Some((_, generation, opening)) = self.prepare_photo(id) {
@@ -578,6 +592,19 @@ impl Photos {
                 self.library.failed.clear();
                 return self.scan();
             }
+            Message::ScanProgress(generation, count, sample) => {
+                if generation != self.scan_generation || !self.scanning || self.scan_requested {
+                    return Task::none();
+                }
+                self.library.scan_count = count;
+                if self.library.photos.is_empty()
+                    && let Some(sample) = sample
+                {
+                    let retire = self.replace_scan(Arc::unwrap_or_clone(sample));
+                    self.refresh_projection();
+                    return Task::batch([retire, self.schedule_thumbnails()]);
+                }
+            }
             Message::Scanned(generation, report, canonical_home) => {
                 if generation != self.scan_generation {
                     return Task::none();
@@ -603,21 +630,17 @@ impl Photos {
                         .find(|photo| &photo.path == path)
                         .cloned()
                 });
-                let siblings = self.folder_photos_missing_from(&report.photos);
-                self.library.photos = report.photos.clone();
-                if let Some(photo) = direct
-                    && !self.library.photos.iter().any(|item| item.id == photo.id)
-                {
-                    self.library.photos.push(photo);
-                }
-                for photo in siblings {
-                    if !self.library.photos.iter().any(|item| item.id == photo.id) {
-                        self.library.photos.push(photo);
+                let mut snapshot = Arc::unwrap_or_clone(report);
+                let siblings = self.folder_photos_missing_from(&snapshot.index);
+                for photo in direct.into_iter().chain(siblings) {
+                    if !snapshot.index.by_id.contains_key(&photo.id) {
+                        snapshot.index.push(&photo);
+                        Arc::make_mut(&mut snapshot.photos).push(photo);
                     }
                 }
-                self.refresh_folder_counts();
+                let retire = self.replace_scan(snapshot);
                 self.refresh_projection();
-                return self.schedule_thumbnails();
+                return Task::batch([retire, self.schedule_thumbnails()]);
             }
             Message::Navigate(destination) => {
                 self.ai.matches = None;
@@ -777,6 +800,7 @@ impl Photos {
             Message::ClearThumbnailCache => {
                 self.thumbnail_store.invalidate();
                 self.library.cache.borrow_mut().clear();
+                self.library.cancel_thumbnails();
                 self.library.inflight.clear();
                 self.library.failed.clear();
                 return Task::batch([self.refresh_thumbnail_cache(), self.schedule_thumbnails()]);
@@ -793,14 +817,24 @@ impl Photos {
                 if generation != self.thumbnail_store.generation() {
                     return Task::none();
                 }
-                self.library.inflight.remove(&key);
+                let Some((cancelled, _)) = self.library.inflight.remove(&key) else {
+                    return Task::none();
+                };
+                if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                    return self.schedule_thumbnails();
+                }
                 match result {
                     Ok(handle) => self.library.cache.borrow_mut().insert(key, handle),
                     Err(_) => {
                         self.library.failed.insert(key);
                     }
                 }
-                return Task::batch([self.schedule_thumbnails(), self.refresh_thumbnail_cache()]);
+                let next = self.schedule_thumbnails();
+                return if self.library.inflight.is_empty() {
+                    Task::batch([next, self.refresh_thumbnail_cache()])
+                } else {
+                    next
+                };
             }
             Message::OpenPhotoAction(id, action) => {
                 let load = self.open_photo(id);
@@ -837,7 +871,7 @@ impl Photos {
 
                 match self
                     .selection
-                    .on_pointer_click(&self.library.click_model, &id, modifiers)
+                    .on_pointer_click(&self.library, &id, modifiers)
                 {
                     enzui_iced_core::list_selection::ClickOutcome::Activated(id) => {
                         return self.update(Message::Open(id));
@@ -848,9 +882,8 @@ impl Photos {
                         } else {
                             self.selection.enter_selection_mode();
                             if was_empty {
-                                let selected = self
-                                    .selection
-                                    .selected_in_order(self.library.click_model.order());
+                                let selected =
+                                    self.selection.selected_in_order(self.library.order());
                                 self.selection.replace(selected, Some(id.clone()), Some(id));
                             }
                         }
@@ -867,16 +900,11 @@ impl Photos {
             }
             Message::SelectAll => {
                 self.selection.enter_selection_mode();
-                self.selection.replace(
-                    self.library.click_model.order().iter().cloned(),
-                    None,
-                    None,
-                );
+                self.selection
+                    .replace(self.library.order().iter().cloned(), None, None);
             }
             Message::FavoriteSelection => {
-                let selected = self
-                    .selection
-                    .selected_in_order(self.library.click_model.order());
+                let selected = self.selection.selected_in_order(self.library.order());
                 self.catalog.favorites.extend(selected);
                 self.selection.leave_selection_mode();
                 self.refresh_projection();
@@ -948,6 +976,19 @@ impl Photos {
                 }
             }
             Message::CopyImage => return self.copy_image(),
+            Message::PrintPhoto => return self.print_photo(),
+            Message::PrintFinished(result) => {
+                if let Some(ok) = result {
+                    self.notice(
+                        if ok {
+                            "Sent to the printer"
+                        } else {
+                            "Could not print the photo"
+                        },
+                        !ok,
+                    );
+                }
+            }
             Message::SaveCopy => return self.save_copy(),
             Message::Share => {
                 let Some(photo) = self.selected_photo() else {
@@ -1018,6 +1059,9 @@ impl Photos {
             }
             Message::ToggleInfo => {
                 self.catalog.viewer_info = !self.catalog.viewer_info;
+                if self.catalog.viewer_info {
+                    self.ai.panel = false;
+                }
                 if let Some(viewer) = self.viewer.as_mut() {
                     viewer.info = self.catalog.viewer_info;
                 }
@@ -1471,8 +1515,7 @@ impl Photos {
                 let ids = if let Some(viewer) = &self.viewer {
                     vec![viewer.id.clone()]
                 } else {
-                    self.selection
-                        .selected_in_order(self.library.click_model.order())
+                    self.selection.selected_in_order(self.library.order())
                 };
                 if !ids.is_empty()
                     && let Some(album) = self.catalog.albums.iter_mut().find(|a| a.id == album_id)
@@ -1491,8 +1534,7 @@ impl Photos {
                     let ids = if let Some(viewer) = &self.viewer {
                         vec![viewer.id.clone()]
                     } else {
-                        self.selection
-                            .selected_in_order(self.library.click_model.order())
+                        self.selection.selected_in_order(self.library.order())
                     };
                     if let Some(album) = self.catalog.albums.iter_mut().find(|album| album.id == id)
                     {
@@ -1606,9 +1648,8 @@ impl Photos {
                 self.busy = false;
                 match result {
                     Ok(report) => {
-                        self.catalog
-                            .imported
-                            .extend(crate::services::imported_ids(&report.paths));
+                        let mut report = Arc::unwrap_or_clone(report);
+                        self.catalog.imported.append(&mut report.ids);
                         if !report.paths.is_empty()
                             && let Some(root) = &report.destination
                             && root != &self.paths.photos
@@ -1641,7 +1682,10 @@ impl Photos {
                     editor.exporting = false;
                 }
                 match result {
-                    Ok(path) => self.notice(format!("Saved {}", path.display()), false),
+                    Ok(path) => self.notice(
+                        format!("Saved {}", self.saved_location(&path).display()),
+                        false,
+                    ),
                     Err(error) => self.notice(error, true),
                 }
                 return self.continue_close();
@@ -1983,7 +2027,7 @@ impl Photos {
                             let _ = progress.send_progress(update);
                         },
                     )
-                    .map(Arc::new)
+                    .map(crate::services::import::ImportReport::for_catalog)
                     .map_err(|e| e.to_string())
                 });
                 Task::batch([

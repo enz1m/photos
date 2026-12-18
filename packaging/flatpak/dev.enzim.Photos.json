@@ -1,17 +1,18 @@
 {
-  "app-id": "org.enzimos.Photos",
+  "app-id": "dev.enzim.Photos",
   "branch": "stable",
   "runtime": "org.freedesktop.Platform",
-  "runtime-version": "25.08",
+  "runtime-version": "26.08",
   "sdk": "org.freedesktop.Sdk",
   "sdk-extensions": [
     "org.freedesktop.Sdk.Extension.rust-stable"
   ],
-  "command": "enz-photos",
+  "command": "enzim-photos",
   "finish-args": [
-    "--talk-name=org.enzimos.AI1",
-    "--talk-name=dev.enzui.Settings",
+    "--talk-name=dev.enzim.AI1",
+    "--talk-name=dev.enzim.Settings",
     "--socket=wayland",
+    "--talk-name=org.a11y.Bus",
     "--device=dri",
     "--share=network",
     "--socket=pulseaudio",
@@ -28,15 +29,15 @@
       "name": "photos",
       "buildsystem": "simple",
       "build-commands": [
-        "cargo build --locked --offline --release --jobs \"${FLATPAK_BUILDER_N_JOBS:-2}\" --bin enz-photos",
-        "install -Dm755 target/release/enz-photos /app/bin/enz-photos",
-        "install -Dm644 assets/org.enzimos.Photos.desktop /app/share/applications/org.enzimos.Photos.desktop",
-        "install -Dm644 packaging/flatpak/org.enzimos.Photos.metainfo.xml /app/share/metainfo/org.enzimos.Photos.metainfo.xml",
-        "install -Dm644 assets/org.enzimos.Photos.svg /app/share/icons/hicolor/scalable/apps/org.enzimos.Photos.svg",
-        "install -Dm644 LICENSE /app/share/licenses/org.enzimos.Photos/LICENSE",
-        "install -Dm644 assets/org.enzimos.Photos-mime.xml /app/share/mime/packages/org.enzimos.Photos.xml",
-        "install -Dm644 vendor/gst-curl/LICENSE-MIT /app/share/licenses/org.enzimos.Photos/gst-curl/LICENSE-MIT",
-        "install -Dm644 vendor/gst-curl/UPSTREAM.json /app/share/licenses/org.enzimos.Photos/gst-curl/UPSTREAM.json"
+        "cargo build --locked --offline --release --jobs \"${FLATPAK_BUILDER_N_JOBS:-2}\" --bin enzim-photos",
+        "install -Dm755 target/release/enzim-photos /app/bin/enzim-photos",
+        "install -Dm644 assets/dev.enzim.Photos.desktop /app/share/applications/dev.enzim.Photos.desktop",
+        "install -Dm644 packaging/flatpak/dev.enzim.Photos.metainfo.xml /app/share/metainfo/dev.enzim.Photos.metainfo.xml",
+        "install -Dm644 assets/dev.enzim.Photos.svg /app/share/icons/hicolor/scalable/apps/dev.enzim.Photos.svg",
+        "install -Dm644 LICENSE /app/share/licenses/dev.enzim.Photos/LICENSE",
+        "install -Dm644 assets/dev.enzim.Photos-mime.xml /app/share/mime/packages/dev.enzim.Photos.xml",
+        "install -Dm644 vendor/gst-curl/LICENSE-MIT /app/share/licenses/dev.enzim.Photos/gst-curl/LICENSE-MIT",
+        "install -Dm644 vendor/gst-curl/UPSTREAM.json /app/share/licenses/dev.enzim.Photos/gst-curl/UPSTREAM.json"
       ],
       "sources": [
         {
@@ -47,8 +48,8 @@
         },
         {
           "type": "archive",
-          "url": "https://github.com/enz1m/photos/releases/download/v0.1.13/photos-cargo-vendor-0.1.13.tar.xz",
-          "sha256": "2a88651b423914b849045ed35af741eb88751a1d787ee74ace2f4d66090e7b1c",
+          "url": "https://github.com/enz1m/photos/releases/download/v0.1.25/photos-cargo-vendor-0.1.25.tar.xz",
+          "sha256": "d6f31af44aa9bf7608741423b259cf575aa622f42af7eb0d79ac61966225ff58",
           "strip-components": 1
         },
         {
@@ -59,49 +60,49 @@
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/curltask.h",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/curltask.h",
           "sha256": "7f1345be5a02f64e31c60c18c4efd7adff4a27707451ccbf136808d296cccbc8",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/gstcurldefaults.h",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/gstcurldefaults.h",
           "sha256": "aa2f2b5d93dec5e4fa01f2bf7461d3bb5e172eb72353090a696769f2b1fbebb9",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/gstcurlhttpsrc.c",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/gstcurlhttpsrc.c",
           "sha256": "981deb93767dd761e5a2f2f9e08341e5aa326763370e22010b8692715a90cc55",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/gstcurlhttpsrc.h",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/gstcurlhttpsrc.h",
           "sha256": "939de61e58a61e1da2c59c90919f792c16daf95433cd84a7533f705d964026ef",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/gstcurlqueue.c",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/gstcurlqueue.c",
           "sha256": "7969732900f1471c0bb97ee2b91be3a0e6574643e47b8dc70e774ce2b586d7fb",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/gstcurlqueue.h",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/gstcurlqueue.h",
           "sha256": "79d4f47039fd10fcf6cd5df148ecfa5cec83bd96da8f59596f283c680d5a5452",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/LICENSE-MIT",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/LICENSE-MIT",
           "sha256": "2d0aca3b536e1a2b45061c368cffe4a388aa75f3baa1dfc93636dba8945de78a",
           "dest": "vendor/gst-curl"
         },
         {
           "type": "file",
-          "url": "https://raw.githubusercontent.com/enz1m/enzui/63046a9428e23e520211a68423e96f99fc94bca9/vendor/gst-curl/UPSTREAM.json",
+          "url": "https://raw.githubusercontent.com/enz1m/enzui/c09cd5f58395ca1d36f3e7bfab0f7b1758a8a8e4/vendor/gst-curl/UPSTREAM.json",
           "sha256": "10a2d7dec4d14f642a8c3840b56e958b9a7c676a9855bb9c60c35affbc5d79a2",
           "dest": "vendor/gst-curl"
         }
