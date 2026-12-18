@@ -4,6 +4,8 @@ A local-first photo library and reversible editor built with
 [enzUI](https://github.com/enz1m/enzui). Browse your collection, organize albums,
 and edit or export copies while keeping originals unchanged.
 
+[Photos on enzim.dev](https://enzim.dev/apps/photos)
+
 <table>
   <tr>
     <td align="center">
