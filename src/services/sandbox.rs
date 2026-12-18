@@ -1,11 +1,11 @@
 //! Keep bubblewrap where available. On hosts without namespaces require
-//! enzui-confine and use the system codecs under its syscall filter.
+//! enzimos-confine and use the system codecs under its syscall filter.
 
 pub(crate) fn launcher() -> &'static str {
     if Path::new("/.flatpak-info").exists() {
-        "/app/bin/enzui-confine"
+        "/app/bin/enzimos-confine"
     } else {
-        "/usr/local/bin/enzui-confine"
+        "/usr/local/bin/enzimos-confine"
     }
 }
 
