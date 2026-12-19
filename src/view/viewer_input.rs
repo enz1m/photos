@@ -13,7 +13,7 @@ pub(super) fn surface<'a>(app: &'a Photos, child: Element<'a, Message>) -> Eleme
             Message::OpenContext(crate::app::context::Target::Viewer(owner.clone()), at)
         })
         .id(iced::widget::Id::new("photos-image-actions"))
-        .label("Photo actions")
+        .label(enzui_iced_core::localization::text("photos-image-actions"))
         .into_element()
     };
     Element::new(ViewerInput { app, child: image })

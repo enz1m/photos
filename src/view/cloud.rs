@@ -434,7 +434,7 @@ fn pulse<'a>() -> Element<'a, Message> {
     use enzui_iced_widgets::skeleton::{SkeletonKind, enz_skeleton};
     container(
         enz_skeleton(SkeletonKind::Circle)
-            .label("Loading photo service")
+            .label(enzui_iced_core::localization::text("photos-loading-service"))
             .into_element(),
     )
     .center_x(Length::Fill)
@@ -920,7 +920,7 @@ fn load_footer(app: &Photos) -> Element<'_, Message> {
                 enz_text(error).size(TextSize::Footnote).width(Length::Fill),
                 enz_toolbar_icon("refresh-cw", event(app, Event::RetryMore))
                     .aria_label("Retry loading")
-                    .tooltip("Retry loading")
+                    .tooltip(enzui_iced_core::localization::text("photos-retry-loading"))
                     .id(iced::widget::Id::new("photos-service-retry-loading"))
             ]
             .spacing(8.0),
@@ -937,7 +937,7 @@ fn load_footer(app: &Photos) -> Element<'_, Message> {
                 super::settings::info("service-preview-error", "preview error", error),
                 enz_toolbar_icon("refresh-cw", event(app, Event::RetryPreviews))
                     .aria_label("Retry previews")
-                    .tooltip("Retry previews")
+                    .tooltip(enzui_iced_core::localization::text("photos-retry-previews"))
                     .id(iced::widget::Id::new("photos-service-retry-previews"))
             ]
             .spacing(4.0),
