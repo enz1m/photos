@@ -225,4 +225,6 @@ pub(crate) enum Message {
     PersistenceFinished(u64, Result<(), String>),
     ToggleOverflow,
     CloseOverflow,
+    #[cfg(feature = "center")]
+    Center(enzui_iced_agent::center::ConnectorEvent),
 }

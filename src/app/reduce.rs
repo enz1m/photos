@@ -11,6 +11,10 @@ use super::{Destination, Dialog, Message, Photos, PickPurpose};
 
 impl Photos {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
+        #[cfg(feature = "center")]
+        if let Message::Center(event) = message {
+            return self.center_event(event);
+        }
         if let Some(dialog) = &self.dialog {
             self.dialogs.set_policy(
                 dialog,
@@ -100,6 +104,8 @@ impl Photos {
             self.ai.settings_hint = None;
         }
         match message {
+            #[cfg(feature = "center")]
+            Message::Center(_) => {}
             Message::Ai(action) => return self.start_ai(action),
             Message::AiDone(generation, result) => return self.finish_ai(generation, result),
             Message::AiProgress(generation, phase) => self.ai_progress(generation, phase),
@@ -640,7 +646,11 @@ impl Photos {
                 }
                 let retire = self.replace_scan(snapshot);
                 self.refresh_projection();
-                return Task::batch([retire, self.schedule_thumbnails()]);
+                #[cfg(feature = "center")]
+                let center_ready = self.mark_center_loaded();
+                #[cfg(not(feature = "center"))]
+                let center_ready = Task::none();
+                return Task::batch([retire, self.schedule_thumbnails(), center_ready]);
             }
             Message::Navigate(destination) => {
                 self.ai.matches = None;

@@ -111,7 +111,7 @@ impl Photos {
             .map_err(|e| e.to_string())
         });
         let file = launch.file.clone();
-        let app = Self {
+        let mut app = Self {
             instance: enzui_iced_widgets::single_instance::SingleInstance::standalone(),
             opening_file: file.is_some(),
             launch,
@@ -195,7 +195,19 @@ impl Photos {
             native_drops: Vec::new(),
             folder: Default::default(),
             display_paths: Default::default(),
+            #[cfg(feature = "center")]
+            center: None,
+            #[cfg(feature = "center")]
+            waiting_center_calls: Vec::new(),
+            #[cfg(feature = "center")]
+            center_loaded: false,
+            #[cfg(feature = "center")]
+            center_present_requested: false,
         };
+        #[cfg(feature = "center")]
+        if !cfg!(test) {
+            app.start_center();
+        }
         let load = Task::perform(load, |settled| {
             Message::CatalogLoaded(
                 settled
@@ -286,6 +298,8 @@ impl Photos {
             crate::mount_watch::subscription(&self.catalog.sources).map(|_| Message::Refresh),
             self.instance.subscription(|_| Message::InstanceWake),
             self.theme.subscription().map(Message::Theme),
+            #[cfg(feature = "center")]
+            self.center_subscription(),
             self.viewer
                 .as_ref()
                 .and_then(|v| v.stream.as_ref())

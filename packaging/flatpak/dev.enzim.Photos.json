@@ -19,6 +19,8 @@
     "--talk-name=org.freedesktop.secrets",
     "--filesystem=xdg-pictures:create",
     "--filesystem=xdg-videos:ro",
+    "--filesystem=xdg-run/enzui:ro",
+    "--filesystem=~/.local/state/enzui/apps/dev.enzim.Photos.credential.json:ro",
     "--filesystem=xdg-run/enzui-activity:ro"
   ],
   "build-options": {
@@ -29,8 +31,10 @@
       "name": "photos",
       "buildsystem": "simple",
       "build-commands": [
-        "cargo build --locked --offline --release --jobs \"${FLATPAK_BUILDER_N_JOBS:-2}\" --bin enzim-photos",
+        "cargo build --locked --offline --release --jobs \"${FLATPAK_BUILDER_N_JOBS:-2}\" --features center --bin enzim-photos",
         "install -Dm755 target/release/enzim-photos /app/bin/enzim-photos",
+        "mkdir -p /app/share/enzui/agent-apps",
+        "/app/bin/enzim-photos --export-agent-manifest > /app/share/enzui/agent-apps/dev.enzim.Photos.json",
         "install -Dm644 assets/dev.enzim.Photos.desktop /app/share/applications/dev.enzim.Photos.desktop",
         "install -Dm644 packaging/flatpak/dev.enzim.Photos.metainfo.xml /app/share/metainfo/dev.enzim.Photos.metainfo.xml",
         "install -Dm644 assets/dev.enzim.Photos.svg /app/share/icons/hicolor/scalable/apps/dev.enzim.Photos.svg",

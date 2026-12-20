@@ -418,6 +418,15 @@ pub(crate) struct Photos {
     pub busy: bool,
     pub import_generation: u64,
     pub import_progress: Option<crate::services::import::ImportProgress>,
+    #[cfg(feature = "center")]
+    pub(crate) center: Option<enzui_iced_agent::center::CenterHost<crate::center::CenterCall>>,
+    #[cfg(feature = "center")]
+    pub(crate) waiting_center_calls:
+        Vec<(enzui_iced_agent::center::CenterCall, crate::center::CenterCall)>,
+    #[cfg(feature = "center")]
+    pub(crate) center_loaded: bool,
+    #[cfg(feature = "center")]
+    pub(crate) center_present_requested: bool,
     /// The import's progress notice was closed; the import goes on and its
     /// result is still reported. The next import shows its progress again.
     pub import_progress_hidden: bool,
