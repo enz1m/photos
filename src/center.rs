@@ -406,8 +406,6 @@ impl Photos {
 enum BgMsg {
     App(Box<Message>),
     TaskRefused,
-    #[cfg(test)]
-    TestListAlbums,
 }
 
 struct Background {
@@ -416,6 +414,8 @@ struct Background {
     tasks: Arc<TaskHost<BgMsg>>,
     #[cfg(test)]
     allow_idle_without_host: bool,
+    #[cfg(test)]
+    test_query: Option<String>,
     #[cfg(test)]
     test_reply: Option<Result<serde_json::Value, CenterFailure>>,
 }
@@ -429,19 +429,26 @@ impl BackgroundApp for Background {
                 if matches!(*msg, Message::InstanceWake) {
                     self.present = true;
                 }
-                let task = self.app.update(*msg);
+                #[cfg_attr(not(test), allow(unused_mut))]
+                let mut task = self.app.update(*msg).map(|m| BgMsg::App(Box::new(m)));
                 if self.app.center_present_requested {
                     self.present = true;
                 }
-                task.map(|m| BgMsg::App(Box::new(m)))
+                #[cfg(test)]
+                if self.app.center_loaded
+                    && self.test_reply.is_none()
+                    && let Some(query) = self.test_query.take()
+                {
+                    let (t, reply) = self.app.apply_center_call(CenterCall::SearchPhotos {
+                        query: Some(query),
+                        limit: 10,
+                    });
+                    self.test_reply = Some(reply);
+                    task = Task::batch([task, t.map(|m| BgMsg::App(Box::new(m)))]);
+                }
+                task
             }
             BgMsg::TaskRefused => Task::none(),
-            #[cfg(test)]
-            BgMsg::TestListAlbums => {
-                let (task, reply) = self.app.apply_center_call(CenterCall::ListAlbums);
-                self.test_reply = Some(reply);
-                task.map(|m| BgMsg::App(Box::new(m)))
-            }
         }
     }
 
@@ -521,6 +528,8 @@ pub(crate) fn run_background(
             #[cfg(test)]
             allow_idle_without_host: false,
             #[cfg(test)]
+            test_query: None,
+            #[cfg(test)]
             test_reply: None,
         },
         boot.map(|m| BgMsg::App(Box::new(m))),
@@ -555,32 +564,51 @@ mod tests {
 
     #[test]
     fn background_worker_completes_cold_start_scan_serves_call_and_exits_on_idle() {
-        let paths = crate::platform::Paths::discover();
+        let root = std::env::temp_dir().join(format!("enzim-photos-bg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let photos_dir = root.join("photos");
+        std::fs::create_dir_all(&photos_dir).expect("create photos dir");
+        // Write a minimal valid 1x1 PNG so the cold-start scanner indexes it.
+        const TINY_PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00,
+            0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08,
+            0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D,
+            0xB0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        std::fs::write(photos_dir.join("beach_sunset.png"), TINY_PNG).expect("write png");
+        let paths = crate::platform::Paths {
+            photos: photos_dir,
+            catalog: root.join("catalog.json"),
+            storage: crate::platform::Paths::discover().storage,
+        };
         let tasks = Arc::new(TaskHost::spawn().expect("task host"));
         let (app, boot) = Photos::new_launch(paths, crate::platform::Launch::default());
-        let call = Task::perform(async {}, |()| BgMsg::TestListAlbums);
         let exit = run_background_loop(
             Background {
                 app,
                 present: false,
                 tasks: Arc::clone(&tasks),
                 allow_idle_without_host: true,
+                test_query: Some("beach".to_owned()),
                 test_reply: None,
             },
-            Task::batch([boot.map(|m| BgMsg::App(Box::new(m))), call]),
+            boot.map(|m| BgMsg::App(Box::new(m))),
             &tasks,
             Duration::from_millis(80),
         )
         .expect("background loop");
+        let _ = std::fs::remove_dir_all(&root);
         let BackgroundExit::Idle(bg) = exit else {
             panic!("expected BackgroundExit::Idle");
         };
         assert!(bg.app.center_loaded, "cold-start scan must complete");
         let reply = bg
             .test_reply
-            .expect("call delivered via task subscription")
-            .expect("list_albums succeeded");
-        assert!(reply["albums"].is_array());
+            .expect("call delivered after center_loaded")
+            .expect("search_photos succeeded");
+        assert_eq!(reply["total"], 1);
+        assert_eq!(reply["photos"][0]["name"], "beach_sunset.png");
         assert!(!tasks.has_work());
     }
 }
