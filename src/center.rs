@@ -427,7 +427,10 @@ impl BackgroundApp for Background {
         match message {
             BgMsg::App(msg) => {
                 if matches!(*msg, Message::InstanceWake) {
-                    self.present = true;
+                    if !self.app.instance.drain(None).0.is_empty() {
+                        self.present = true;
+                    }
+                    return Task::none();
                 }
                 #[cfg_attr(not(test), allow(unused_mut))]
                 let mut task = self.app.update(*msg).map(|m| BgMsg::App(Box::new(m)));
