@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.29 — 2026-12-20
+
+- Add headless Assistant tools to search photos, list albums, open, and add to albums.
+
 ## 0.1.28
 
 - Open About in Settings to see the app version, licence, website and source code.
