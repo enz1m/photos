@@ -15,6 +15,7 @@ use crate::services::{LoadedPhoto, import::ImportReport};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
+    AboutLink(enzui_iced_widgets::about_dialog::AboutLink),
     Ai(super::ai::Action),
     AiDone(u64, Result<super::ai::Output, super::ai::Failure>),
     AiProgress(u64, super::ai::Phase),

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod about;
 mod app;
 mod localization;
 mod mount_watch;

@@ -735,6 +735,9 @@ impl Photos {
                 return Task::batch([self.changed(), self.schedule_thumbnails()]);
             }
             Message::Shortcut(event) => return self.edit_shortcut(event),
+            Message::AboutLink(link) => {
+                link.open();
+            }
             Message::SettingsPage(page) => {
                 self.cloud.sync.close_form();
                 self.shortcut_capture = None;

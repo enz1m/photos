@@ -133,7 +133,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
                 .feedback(app.shortcut_feedback.as_ref().map(|(action, reason)| (action.as_str(), reason.as_str()))).into_element(),
         ].spacing(8.0);
         let selected = match app.settings_page.as_str() {
-            "imports" | "shortcuts" | "services" => app.settings_page.as_str(),
+            "imports" | "shortcuts" | "services" | "about" => app.settings_page.as_str(),
             _ => "gallery",
         };
         let builder = enz_settings_dialog(true, size)
@@ -144,6 +144,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .page(SettingsPage::new("imports", "Imports"), import)
             .page(SettingsPage::new("shortcuts", "Shortcuts"), shortcuts)
             .page_lazy(SettingsPage::new("services", "Services"), move || super::cloud::settings(app))
+            .page_lazy(enzui_iced_widgets::about_dialog::about_page(), || crate::about::INFO.page(Message::AboutLink))
             .selected(selected)
             .on_select(Message::SettingsPage)
             .stacked_navigation(app.settings_page_open, Message::SettingsBack)
