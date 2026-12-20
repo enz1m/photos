@@ -434,7 +434,9 @@ fn pulse<'a>() -> Element<'a, Message> {
     use enzui_iced_widgets::skeleton::{SkeletonKind, enz_skeleton};
     container(
         enz_skeleton(SkeletonKind::Circle)
-            .label(enzui_iced_core::localization::text("photos-loading-service"))
+            .label(enzui_iced_core::localization::text(
+                "photos-loading-service",
+            ))
             .into_element(),
     )
     .center_x(Length::Fill)
