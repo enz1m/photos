@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.30 — 2026-12-20
+
+- Keep headless Assistant background worker headless on empty startup single-instance wake.
+
 ## 0.1.29 — 2026-12-20
 
 - Add headless Assistant tools to search photos, list albums, open, and add to albums.
