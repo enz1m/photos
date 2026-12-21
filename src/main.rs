@@ -10,6 +10,8 @@ mod platform;
 mod services;
 mod view;
 
+pub(crate) const ADD_FOLDER_ACTION_PREFIX: &str = "add-folder:";
+
 fn main() -> iced::Result {
     #[cfg(feature = "center")]
     let mut background = false;
@@ -63,21 +65,19 @@ fn main() -> iced::Result {
         }
     }
 
-    let mut instance = Some(if launch.add_folder.is_some()
-        || std::env::var_os("ENZ_PHOTOS_STATE").is_some()
-        || std::env::var_os("ENZ_PHOTOS_LIBRARY").is_some()
-    {
-        enzui_iced_widgets::single_instance::SingleInstance::standalone()
-    } else {
-        match enzui_iced_widgets::single_instance::SingleInstance::start("dev.enzim.Photos") {
-            enzui_iced_widgets::single_instance::InstanceStart::Forwarded => return Ok(()),
-            enzui_iced_widgets::single_instance::InstanceStart::Owner(instance, _) => instance,
-        }
-    });
     #[cfg(feature = "center")]
-    let presented = if background {
-        match center::run_background(instance.take().expect("owned instance"), launch.clone()) {
-            Ok(Some(app)) => Some(app),
+    let (instance, presented) = if background {
+        let service = match enzui_iced_agent_app::claim_background(center::CENTER_APP_ID) {
+            Ok(Some(service)) => service,
+            Ok(None) => return Ok(()),
+            Err(error) => {
+                eprintln!("enzim-photos: background mode: {error}");
+                std::process::exit(1);
+            }
+        };
+        let instance = enzui_iced_widgets::single_instance::SingleInstance::from_service(service);
+        match center::run_background(instance, launch.clone()) {
+            Ok(Some(presented)) => (None, Some(presented)),
             Ok(None) => return Ok(()),
             Err(error) => {
                 eprintln!("enzim-photos: background mode: {error}");
@@ -85,7 +85,23 @@ fn main() -> iced::Result {
             }
         }
     } else {
-        None
+        match claim_gui_instance(&launch) {
+            Ok(Some(instance)) => (Some(instance), None),
+            Ok(None) => return Ok(()),
+            Err(error) => {
+                eprintln!("enzim-photos: {error}");
+                std::process::exit(1);
+            }
+        }
+    };
+    #[cfg(not(feature = "center"))]
+    let instance = match claim_gui_instance(&launch) {
+        Ok(Some(instance)) => Some(instance),
+        Ok(None) => return Ok(()),
+        Err(error) => {
+            eprintln!("enzim-photos: {error}");
+            std::process::exit(1);
+        }
     };
     #[cfg(feature = "center")]
     let boot = std::sync::Mutex::new(Some((instance, presented)));
@@ -111,8 +127,9 @@ fn main() -> iced::Result {
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .take()
                         .unwrap_or((None, None));
-                    if let Some(app) = pres {
-                        return (app, iced::Task::none());
+                    if let Some((mut app, intents)) = pres {
+                        let task = app.present_task(intents);
+                        return (app, task);
                     }
                     let (mut app, task) =
                         app::Photos::new_launch(platform::Paths::discover(), launch.clone());
@@ -149,4 +166,110 @@ fn main() -> iced::Result {
         ),
         enzui_iced_widgets::app_setup::AppServices::default().localizer(localization::catalog()),
     )
+}
+
+fn has_isolated_storage_override() -> bool {
+    std::env::var_os("ENZ_PHOTOS_STATE").is_some()
+        || std::env::var_os("ENZ_PHOTOS_LIBRARY").is_some()
+}
+
+fn path_to_file_uri(path: &std::path::Path) -> Option<String> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(path)
+    };
+    url::Url::from_file_path(absolute).ok().map(String::from)
+}
+
+fn gui_launch_intent(
+    launch: &platform::Launch,
+) -> Option<enzui_iced_core::activation::ApplicationIntent> {
+    if let Some(folder) = launch.add_folder.as_deref() {
+        return path_to_file_uri(folder).map(|uri| {
+            enzui_iced_core::activation::ApplicationIntent::ActivateAction {
+                name: format!("{ADD_FOLDER_ACTION_PREFIX}{uri}"),
+            }
+        });
+    }
+    if let Some(file) = launch.file.as_deref() {
+        return path_to_file_uri(file)
+            .map(|uri| enzui_iced_core::activation::ApplicationIntent::Open(vec![uri]));
+    }
+    None
+}
+
+fn claim_gui_instance(
+    launch: &platform::Launch,
+) -> Result<Option<enzui_iced_widgets::single_instance::SingleInstance>, String> {
+    if has_isolated_storage_override() {
+        return Ok(Some(
+            enzui_iced_widgets::single_instance::SingleInstance::standalone(),
+        ));
+    }
+    let started = match gui_launch_intent(launch) {
+        Some(intent) => enzui_iced_widgets::single_instance::SingleInstance::try_start_with_intent(
+            "dev.enzim.Photos",
+            &intent,
+        ),
+        None => enzui_iced_widgets::single_instance::SingleInstance::try_start("dev.enzim.Photos"),
+    };
+    claim_gui_result(started)
+}
+
+fn claim_gui_result(
+    started: Result<
+        enzui_iced_widgets::single_instance::InstanceStart,
+        enzui_iced_core::activation::dbus::ApplicationServiceError,
+    >,
+) -> Result<Option<enzui_iced_widgets::single_instance::SingleInstance>, String> {
+    use enzui_iced_widgets::single_instance::InstanceStart;
+    match started {
+        Ok(InstanceStart::Forwarded) => Ok(None),
+        Ok(InstanceStart::Owner(instance, _)) if instance.is_shared() => Ok(Some(instance)),
+        Ok(InstanceStart::Owner(_, _)) => {
+            Err("could not establish single-writer ownership".to_owned())
+        }
+        Err(error) => Err(format!("could not establish single-writer ownership: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod single_writer_tests {
+    use super::*;
+    use enzui_iced_core::activation::ApplicationIntent;
+    use enzui_iced_widgets::single_instance::{InstanceStart, SingleInstance};
+
+    #[test]
+    fn unreachable_bus_refuses_to_start_second_writer() {
+        let result = claim_gui_result(SingleInstance::try_start_on(
+            "dev.enzim.Photos",
+            "unix:path=/nonexistent/enzim-photos-single-writer-test.sock",
+            &ApplicationIntent::Activate,
+        ));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn unshared_owner_is_rejected() {
+        let result = claim_gui_result(Ok(InstanceStart::Owner(
+            SingleInstance::standalone(),
+            ApplicationIntent::Activate,
+        )));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn add_folder_builds_dedicated_action_intent_not_open() {
+        let launch = platform::Launch {
+            add_folder: Some(std::path::PathBuf::from("/tmp/enzim-photos-folder")),
+            ..platform::Launch::default()
+        };
+        assert_eq!(
+            gui_launch_intent(&launch),
+            Some(ApplicationIntent::ActivateAction {
+                name: "add-folder:file:///tmp/enzim-photos-folder".to_owned()
+            })
+        );
+    }
 }

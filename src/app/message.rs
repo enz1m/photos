@@ -227,4 +227,6 @@ pub(crate) enum Message {
     CloseOverflow,
     #[cfg(feature = "center")]
     Center(enzui_iced_agent::center::ConnectorEvent),
+    #[cfg(feature = "center")]
+    BackgroundTaskRefused,
 }

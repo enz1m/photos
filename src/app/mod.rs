@@ -97,7 +97,7 @@ impl Photos {
                 )?;
                 let mut changed = session.migration.changed;
                 if let Some(path) = add_folder {
-                    let folder = crate::services::validate_source(&path)?;
+                    let folder = crate::services::validate_source(&path, &storage.home)?;
                     if !session.catalog.sources.contains(&folder) {
                         session.catalog.sources.push(folder);
                         changed = true;
@@ -111,6 +111,7 @@ impl Photos {
             .map_err(|e| e.to_string())
         });
         let file = launch.file.clone();
+        #[cfg_attr(not(feature = "center"), allow(unused_mut))]
         let mut app = Self {
             instance: enzui_iced_widgets::single_instance::SingleInstance::standalone(),
             opening_file: file.is_some(),
@@ -192,6 +193,7 @@ impl Photos {
             overflow_open: false,
             close_requested: false,
             pending_navigation: None,
+            pending_add_folders: std::collections::VecDeque::new(),
             native_drops: Vec::new(),
             folder: Default::default(),
             display_paths: Default::default(),
@@ -203,6 +205,8 @@ impl Photos {
             center_loaded: false,
             #[cfg(feature = "center")]
             center_present_requested: false,
+            #[cfg(feature = "center")]
+            background_tasks: None,
         };
         #[cfg(feature = "center")]
         if !cfg!(test) {
@@ -300,6 +304,8 @@ impl Photos {
             self.theme.subscription().map(Message::Theme),
             #[cfg(feature = "center")]
             self.center_subscription(),
+            #[cfg(feature = "center")]
+            self.background_tasks_subscription(),
             self.viewer
                 .as_ref()
                 .and_then(|v| v.stream.as_ref())
@@ -359,5 +365,82 @@ impl Photos {
                 }
             }),
         ])
+    }
+
+    pub(crate) fn pump_pending_add_folders(&mut self) -> Task<Message> {
+        if self.catalog_authority.is_none() || self.persistence_blocked || self.busy {
+            return Task::none();
+        }
+        while let Some(path) = self.pending_add_folders.pop_front() {
+            let task = self.folder_chosen(PickPurpose::Source, path);
+            if self.busy {
+                return task;
+            }
+        }
+        Task::none()
+    }
+
+    pub(crate) fn apply_forwarded_intents(
+        &mut self,
+        intents: Vec<enzui_iced_core::activation::ApplicationIntent>,
+    ) -> Task<Message> {
+        use enzui_iced_core::activation::ApplicationIntent;
+        let mut tasks = Vec::new();
+        for intent in intents {
+            match intent {
+                ApplicationIntent::ActivateAction { name } => {
+                    if let Some(uri) = name.strip_prefix(crate::ADD_FOLDER_ACTION_PREFIX) {
+                        match enzui_iced_core::portal::uri::file_uri_to_path(uri) {
+                            Ok(path) => self.pending_add_folders.push_back(path),
+                            Err(error) => self.notice(error.to_string(), true),
+                        }
+                    }
+                }
+                ApplicationIntent::Open(uris) => {
+                    if uris.len() != 1 {
+                        self.notice("Open one local media file at a time.", true);
+                        continue;
+                    }
+                    match enzui_iced_core::portal::uri::file_uri_to_path(&uris[0]) {
+                        Ok(path) if path.is_dir() => {
+                            self.notice(
+                                "Open a single photo or video file, or use --add-folder to add a library folder.",
+                                true,
+                            );
+                        }
+                        Ok(path) => tasks.push(self.update(Message::OpenExternal(path))),
+                        Err(error) => self.notice(error.to_string(), true),
+                    }
+                }
+                ApplicationIntent::Activate => {}
+            }
+        }
+        tasks.push(self.pump_pending_add_folders());
+        Task::batch(tasks)
+    }
+
+    #[cfg(feature = "center")]
+    fn background_tasks_subscription(&self) -> Subscription<Message> {
+        self.background_tasks
+            .as_ref()
+            .map_or_else(Subscription::none, |tasks| {
+                tasks.subscription(1, |delivered| match delivered {
+                    Ok(message) => message,
+                    Err(_) => Message::BackgroundTaskRefused,
+                })
+            })
+    }
+
+    #[cfg(feature = "center")]
+    pub(crate) fn present_task(
+        &mut self,
+        intents: Vec<enzui_iced_core::activation::ApplicationIntent>,
+    ) -> Task<Message> {
+        let deferred = self
+            .background_tasks
+            .as_ref()
+            .map_or_else(Task::none, |tasks| tasks.take_deferred());
+        let forwarded = self.apply_forwarded_intents(intents);
+        Task::batch([deferred, forwarded])
     }
 }

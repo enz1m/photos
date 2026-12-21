@@ -105,7 +105,7 @@ impl Photos {
         }
         match message {
             #[cfg(feature = "center")]
-            Message::Center(_) => {}
+            Message::Center(_) | Message::BackgroundTaskRefused => {}
             Message::Ai(action) => return self.start_ai(action),
             Message::AiDone(generation, result) => return self.finish_ai(generation, result),
             Message::AiProgress(generation, phase) => self.ai_progress(generation, phase),
@@ -145,20 +145,8 @@ impl Photos {
             Message::Cloud(event) => return self.cloud_event(event),
             Message::InstanceWake => {
                 let (intents, raise) = self.instance.drain(None);
-                let mut tasks = vec![raise];
-                for intent in intents {
-                    if let enzui_iced_core::activation::ApplicationIntent::Open(uris) = intent {
-                        if uris.len() != 1 {
-                            self.notice("Open one local media file at a time.", true);
-                            continue;
-                        }
-                        match enzui_iced_core::portal::uri::file_uri_to_path(&uris[0]) {
-                            Ok(path) => tasks.push(self.update(Message::OpenExternal(path))),
-                            Err(error) => self.notice(error.to_string(), true),
-                        }
-                    }
-                }
-                return Task::batch(tasks);
+                let applied = self.apply_forwarded_intents(intents);
+                return Task::batch([raise, applied]);
             }
             Message::OpenExternal(path) => {
                 self.cloud.playback_service = false;
@@ -482,11 +470,12 @@ impl Photos {
             }
             Message::FrameSaved(generation, result) => {
                 self.busy = false;
+                let pump = self.pump_pending_add_folders();
                 if generation != self.load_generation {
                     return if result.is_ok() {
-                        self.scan()
+                        Task::batch([self.scan(), pump])
                     } else {
-                        Task::none()
+                        pump
                     };
                 }
                 match result {
@@ -498,10 +487,11 @@ impl Photos {
                             ),
                             false,
                         );
-                        return self.scan();
+                        return Task::batch([self.scan(), pump]);
                     }
                     Err(error) => self.notice(error, true),
                 }
+                return pump;
             }
             Message::FileOpened(generation, result) => {
                 if generation != self.load_generation || !self.opening_file {
@@ -589,10 +579,11 @@ impl Photos {
                         }
                     }
                 }
+                let pending_folder = self.pump_pending_add_folders();
                 if self.opening_file {
-                    return preview;
+                    return Task::batch([preview, pending_folder]);
                 }
-                return Task::batch([preview, self.scan()]);
+                return Task::batch([preview, self.scan(), pending_folder]);
             }
             Message::Refresh => {
                 self.library.failed.clear();
@@ -1596,24 +1587,33 @@ impl Photos {
                 self.busy = false;
                 match result {
                     Ok(path) => {
-                        if !self.catalog.sources.contains(&path)
-                            && path != self.paths.photos
-                            && Some(&path) != self.canonical_home.as_ref()
-                        {
-                            self.catalog.sources.push(path);
+                        if self.catalog_authority.is_none() && !self.persistence_blocked {
+                            self.pending_add_folders.push_front(path);
+                            return self.continue_close();
                         }
-                        self.notice("Source folder added. Photos are read in place.", false);
-                        let dismiss = self.dismiss_dialog();
-                        return Task::batch([
-                            dismiss,
-                            self.changed(),
-                            self.scan(),
-                            self.continue_close(),
-                        ]);
+                        let canonical_home = std::fs::canonicalize(&self.paths.storage.home).ok();
+                        if path.parent().is_none() {
+                            self.notice("cannot add the filesystem root as a source folder", true);
+                        } else if canonical_home.as_ref() == Some(&path) {
+                            self.notice("cannot add your home folder as a source folder", true);
+                        } else {
+                            if !self.catalog.sources.contains(&path) && path != self.paths.photos {
+                                self.catalog.sources.push(path);
+                            }
+                            self.notice("Source folder added. Photos are read in place.", false);
+                            let dismiss = self.dismiss_dialog();
+                            return Task::batch([
+                                dismiss,
+                                self.changed(),
+                                self.scan(),
+                                self.continue_close(),
+                                self.pump_pending_add_folders(),
+                            ]);
+                        }
                     }
                     Err(error) => self.notice(error, true),
                 }
-                return self.continue_close();
+                return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
             Message::RemoveSource(path) => {
                 self.catalog.sources.retain(|source| source != &path);
@@ -1670,11 +1670,16 @@ impl Photos {
                         }
                         self.notice(notice, !report.errors.is_empty() || report.cancelled);
                         self.destination = Destination::Imports;
-                        return Task::batch([self.changed(), self.scan(), self.continue_close()]);
+                        return Task::batch([
+                            self.changed(),
+                            self.scan(),
+                            self.continue_close(),
+                            self.pump_pending_add_folders(),
+                        ]);
                     }
                     Err(error) => self.notice(error, true),
                 }
-                return self.continue_close();
+                return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
             Message::ExportFinished(result) => {
                 self.busy = false;
@@ -1688,7 +1693,7 @@ impl Photos {
                     ),
                     Err(error) => self.notice(error, true),
                 }
-                return self.continue_close();
+                return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
             Message::PersistenceFinished(revision, result) => {
                 self.settle_native_drops(revision, result.is_ok());
@@ -1956,7 +1961,7 @@ impl Photos {
         self.prepare_chooser(request, operation, options)
     }
 
-    fn folder_chosen(&mut self, purpose: PickPurpose, path: PathBuf) -> Task<Message> {
+    pub(super) fn folder_chosen(&mut self, purpose: PickPurpose, path: PathBuf) -> Task<Message> {
         if self.busy {
             return Task::none();
         }
@@ -1991,8 +1996,9 @@ impl Photos {
             }
             PickPurpose::Source => {
                 self.busy = true;
+                let home = self.paths.storage.home.clone();
                 let work = self.workers.submit(0, move |_| {
-                    crate::services::validate_source(&path).map_err(|e| e.to_string())
+                    crate::services::validate_source(&path, &home).map_err(|e| e.to_string())
                 });
                 Task::perform(work, |settled| {
                     Message::SourceValidated(

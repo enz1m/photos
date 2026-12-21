@@ -427,6 +427,9 @@ pub(crate) struct Photos {
     pub(crate) center_loaded: bool,
     #[cfg(feature = "center")]
     pub(crate) center_present_requested: bool,
+    #[cfg(feature = "center")]
+    pub(crate) background_tasks:
+        Option<Arc<enzui_iced_agent::center::task_host::TaskHost<super::Message>>>,
     /// The import's progress notice was closed; the import goes on and its
     /// result is still reported. The next import shows its progress again.
     pub import_progress_hidden: bool,
@@ -465,6 +468,7 @@ pub(crate) struct Photos {
     pub overflow_open: bool,
     pub close_requested: bool,
     pub pending_navigation: Option<Box<super::Message>>,
+    pub pending_add_folders: std::collections::VecDeque<PathBuf>,
     pub folder: super::folder_browse::FolderBrowse,
     /// Host locations of document-portal files, shown instead of the sandbox path.
     pub display_paths: BTreeMap<PathBuf, PathBuf>,
