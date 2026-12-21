@@ -289,3 +289,5 @@ photos-object-scissors = مقص
 photos-object-teddy-bear = دب محشو
 photos-object-hair-drier = مجفف شعر
 photos-object-toothbrush = فرشاة أسنان
+photos-remove-folder-confirm-title = إزالة مجلد المصدر؟
+photos-remove-folder-confirm-body = تتم إزالة ارتباط المجلد من الصور فقط. تبقى ملفاتك على القرص.

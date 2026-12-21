@@ -107,6 +107,7 @@ pub(crate) enum Dialog {
     CleanMetadata,
     Cutout,
     DeleteAlbum(u64),
+    ConfirmRemoveSource(PathBuf),
     RenameAlbum(u64),
     CloseEdits,
     LeaveEdits,

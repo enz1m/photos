@@ -287,3 +287,5 @@ photos-retry-loading = Повторить загрузку
 photos-retry-previews = Повторить предварительный просмотр
 photos-image-actions = Фото-действия
 photos-clear-thumbnail-cache = Очистить кэш миниатюр
+photos-remove-folder-confirm-title = Удалить исходную папку?
+photos-remove-folder-confirm-body = Из Фото будет удалена только ссылка на папку. Ваши файлы останутся на диске.

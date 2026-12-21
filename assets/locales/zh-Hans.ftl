@@ -287,3 +287,5 @@ photos-retry-loading = 重试加载
 photos-retry-previews = 重试预览
 photos-image-actions = 照片操作
 photos-clear-thumbnail-cache = 清除缩略图缓存
+photos-remove-folder-confirm-title = 移除源文件夹？
+photos-remove-folder-confirm-body = 仅从“照片”中移除该文件夹链接。您的文件仍保留在磁盘上。

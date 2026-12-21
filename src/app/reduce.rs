@@ -1623,8 +1623,13 @@ impl Photos {
                 if self.destination == Destination::Source(path) {
                     self.destination = Destination::Library;
                 }
+                let close_confirm = if matches!(self.dialog, Some(Dialog::ConfirmRemoveSource(_))) {
+                    self.open_dialog(Dialog::Sources)
+                } else {
+                    Task::none()
+                };
                 self.notice("Source folder removed. Its files are unchanged.", false);
-                return Task::batch([self.changed(), self.scan()]);
+                return Task::batch([close_confirm, self.changed(), self.scan()]);
             }
             Message::ImportProgress(generation, progress) => {
                 if generation == self.import_generation && self.import_cancel.is_some() {
@@ -1811,10 +1816,19 @@ impl Photos {
         self.cancel_chooser();
         let settings = matches!(dialog, Dialog::Settings);
         self.overflow_open = false;
+        let focus_path = matches!(dialog, Dialog::Sources);
         let focus = if let Some(previous) = self.dialog.take() {
             self.dialogs.hand_off(&previous, dialog.clone())
         } else {
             self.dialogs.open(dialog.clone(), invoker)
+        };
+        let focus = if focus_path {
+            Task::batch([
+                focus,
+                iced::widget::operation::focus(iced::advanced::widget::Id::new("photos-dialog-path")),
+            ])
+        } else {
+            focus
         };
         self.dialog = Some(dialog);
         if settings {

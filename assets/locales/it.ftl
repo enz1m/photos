@@ -280,3 +280,5 @@ photos-object-scissors = Forbici
 photos-object-teddy-bear = Orsacchiotto
 photos-object-hair-drier = Asciugacapelli
 photos-object-toothbrush = Spazzolino
+photos-remove-folder-confirm-title = Rimuovere la cartella di origine?
+photos-remove-folder-confirm-body = Viene rimosso solo il collegamento alla cartella da Foto. I tuoi file restano sul disco.

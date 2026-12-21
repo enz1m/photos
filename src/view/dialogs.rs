@@ -57,6 +57,10 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             text("photos-remove-album"),
             text("photos-only-the-album-is-removed-your-photos-stay-in"),
         ),
+        Dialog::ConfirmRemoveSource(_) => (
+            text("photos-remove-folder-confirm-title"),
+            text("photos-remove-folder-confirm-body"),
+        ),
         Dialog::CloseEdits => (
             text("photos-save-edits-before-closing"),
             text("photos-the-original-is-unchanged-save-the-reversible"),
@@ -111,10 +115,14 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                         .tone(TextTone::Muted),
                 );
             }
-            content = content.push(
-                enzui_iced_widgets::scroll_view::enz_scroll_view(choices)
-                    .height(Length::Fixed(220.0)),
-            );
+            if app.catalog.albums.len() > 5 {
+                content = content.push(
+                    enzui_iced_widgets::scroll_view::enz_scroll_view(choices)
+                        .height(Length::Fixed(220.0)),
+                );
+            } else {
+                content = content.push(choices);
+            }
         }
         Dialog::Sources => {
             content =
@@ -126,24 +134,30 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                         enz_text(source.to_string_lossy())
                             .size(TextSize::Footnote)
                             .width(Length::Fill),
-                        enz_button(text("photos-remove"), Message::RemoveSource(source.clone()))
-                            .id(iced::advanced::widget::Id::from(format!(
-                                "photos-remove-source-{}",
-                                photos_library::catalog::PhotoId::for_path(source).0
-                            )))
-                            .kind(ButtonKind::Quiet)
-                            .size(ButtonSize::Sm)
+                        enz_button(
+                            text("photos-remove"),
+                            Message::Dialog(Dialog::ConfirmRemoveSource(source.clone()))
+                        )
+                        .id(iced::advanced::widget::Id::from(format!(
+                            "photos-remove-source-{}",
+                            photos_library::catalog::PhotoId::for_path(source).0
+                        )))
+                        .kind(ButtonKind::Quiet)
+                        .size(ButtonSize::Sm)
                     ]
-                    .spacing(8.0),
+                    .spacing(8.0)
+                    .align_y(iced::Alignment::Center),
                 );
             }
-            if !app.catalog.sources.is_empty() {
+            if app.catalog.sources.len() > 4 {
                 content = content.push(
                     enzui_iced_widgets::scroll_view::enz_scroll_view(sources)
                         .height(Length::Fixed(160.0)),
                 );
+            } else if !app.catalog.sources.is_empty() {
+                content = content.push(sources);
             }
-            content = content.push(path_field(app)).push(
+            content = content.push(path_field(app, Some(PickPurpose::Source))).push(
                 enz_button(
                     text("photos-choose-folder"),
                     Message::Pick(PickPurpose::Source),
@@ -262,7 +276,7 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                     );
                 }
             }
-            content = content.push(path_field(app));
+            content = content.push(path_field(app, None));
             if matches!(purpose, PickPurpose::Import | PickPurpose::Cutout) {
                 content = content.push(
                     enz_button(text("photos-browse"), Message::Pick(purpose))
@@ -285,6 +299,9 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
         | Dialog::VideoEdit
         | Dialog::CloseEdits
         | Dialog::LeaveEdits => {}
+        Dialog::ConfirmRemoveSource(path) => {
+            content = content.push(enz_text(path.to_string_lossy()).size(TextSize::Footnote));
+        }
     }
 
     if let Some((notice, true)) = &app.notice {
@@ -314,6 +331,9 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             Some(("Save clean copy".into(), Message::Pick(PickPurpose::Clean)))
         }
         Dialog::DeleteAlbum(id) => Some(("Remove album".into(), Message::DeleteAlbum(*id))),
+        Dialog::ConfirmRemoveSource(path) => {
+            Some((text("photos-remove-folder"), Message::RemoveSource(path.clone())))
+        }
         Dialog::Help | Dialog::AddToAlbum | Dialog::Settings | Dialog::VideoEdit => None,
         Dialog::CloseEdits => Some((text("photos-save"), Message::SaveAndClose)),
         Dialog::LeaveEdits => Some((text("photos-save"), Message::SaveAndContinue)),
@@ -346,7 +366,7 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
     if let Some((label, message)) = confirm {
         buttons = buttons.push(
             enz_button(label, message)
-                .kind(if matches!(dialog, Dialog::DeleteAlbum(_)) {
+                .kind(if matches!(dialog, Dialog::DeleteAlbum(_) | Dialog::ConfirmRemoveSource(_)) {
                     ButtonKind::Destructive
                 } else {
                     ButtonKind::Accent
@@ -357,7 +377,10 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
                     !app.busy
                         && (matches!(
                             dialog,
-                            Dialog::DeleteAlbum(_) | Dialog::CloseEdits | Dialog::LeaveEdits
+                            Dialog::DeleteAlbum(_)
+                            | Dialog::ConfirmRemoveSource(_)
+                            | Dialog::CloseEdits
+                            | Dialog::LeaveEdits
                         ) || !app.dialog_text.trim().is_empty()),
                 ),
         );
@@ -379,15 +402,23 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
     .into_element()
 }
 
-fn path_field(app: &Photos) -> Element<'_, Message> {
-    enz_text_field(
+fn path_field(app: &Photos, submit: Option<PickPurpose>) -> Element<'_, Message> {
+    let mut field = enz_text_field(
         "Local path",
         "/home/you/Pictures",
         &app.dialog_text,
         Message::DialogText,
     )
-    .id(iced::advanced::widget::Id::new("photos-dialog-path"))
-    .into()
+    .id(iced::advanced::widget::Id::new("photos-dialog-path"));
+    if let Some(purpose) = submit
+        && !app.dialog_text.trim().is_empty()
+    {
+        field = field.on_submit(Message::FolderChosen(
+            purpose,
+            PathBuf::from(&app.dialog_text),
+        ));
+    }
+    field.into()
 }
 
 fn export_switcher_tokens() -> enzui_iced_widgets::view_switcher::SwitcherTokens {

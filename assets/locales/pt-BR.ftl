@@ -280,3 +280,5 @@ photos-object-scissors = Tesoura
 photos-object-teddy-bear = Ursinho de pelúcia
 photos-object-hair-drier = Secador de cabelo
 photos-object-toothbrush = Escova de dentes
+photos-remove-folder-confirm-title = Remover pasta de origem?
+photos-remove-folder-confirm-body = Apenas o vínculo da pasta é removido do Fotos. Seus arquivos continuam no disco.

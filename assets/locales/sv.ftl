@@ -280,3 +280,5 @@ photos-object-scissors = Sax
 photos-object-teddy-bear = Teddybjörn
 photos-object-hair-drier = Hårtork
 photos-object-toothbrush = Tandborste
+photos-remove-folder-confirm-title = Ta bort källmapp?
+photos-remove-folder-confirm-body = Endast mapplänken tas bort från Foton. Dina filer ligger kvar på disken.

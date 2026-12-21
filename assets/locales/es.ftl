@@ -280,3 +280,5 @@ photos-object-scissors = Tijeras
 photos-object-teddy-bear = Osito de peluche
 photos-object-hair-drier = Secador de pelo
 photos-object-toothbrush = Cepillo de dientes
+photos-remove-folder-confirm-title = ¿Quitar carpeta de origen?
+photos-remove-folder-confirm-body = Solo se quita el enlace de la carpeta en Fotos. Tus archivos permanecen en el disco.
