@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.31" date="2026-12-21">
+      <description><p>Enforce single-writer ownership across GUI, background worker, and --add-folder launches, and carry in-flight work and forwarded intents across worker-to-GUI handoff.</p></description>
+    </release>
     <release version="0.1.30" date="2026-12-20">
       <description><p>Keep headless Assistant background worker headless on empty startup single-instance wake.</p></description>
     </release>

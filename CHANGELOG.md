@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31 — 2026-12-21
+
+- Enforce single-writer ownership across GUI, background worker, and --add-folder launches, and carry in-flight work and forwarded intents across worker-to-GUI handoff.
+
 ## 0.1.30 — 2026-12-20
 
 - Keep headless Assistant background worker headless on empty startup single-instance wake.
