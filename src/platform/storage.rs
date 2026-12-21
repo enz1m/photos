@@ -398,3 +398,103 @@ mod tests {
         assert!(!native.can_browse(Path::new("/run/user/1000/doc/X1")));
     }
 }
+
+
+const HOST_PATH_XATTR: &std::ffi::CStr = c"user.document-portal.host-path";
+
+/// Whether `path` lies inside a Flatpak document-portal mount
+/// (`/run/flatpak/doc/<id>/...` or `/run/user/<uid>/doc/<id>/...`).
+pub(crate) fn is_document_portal_path(path: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Component;
+    let mut parts = path.components().filter_map(|part| match part {
+        Component::Normal(name) => Some(name.as_bytes()),
+        _ => None,
+    });
+    if !path.is_absolute() || parts.next() != Some(b"run") {
+        return false;
+    }
+    match parts.next() {
+        Some(b"flatpak") => parts.next() == Some(b"doc") && parts.next().is_some(),
+        Some(b"user") => {
+            parts
+                .next()
+                .is_some_and(|uid| !uid.is_empty() && uid.iter().all(u8::is_ascii_digit))
+                && parts.next() == Some(b"doc")
+                && parts.next().is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Resolve the host path published by the Flatpak document portal for `path`, if any.
+pub(crate) fn document_portal_host_path(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    if !is_document_portal_path(path) {
+        return None;
+    }
+    let mut buffer = [0u8; 4096];
+    let read = rustix::fs::getxattr(path, HOST_PATH_XATTR, &mut buffer[..]).ok()?;
+    let mut bytes = buffer[..read].to_vec();
+    if bytes.last() == Some(&0) {
+        bytes.pop();
+    }
+    let host = std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes));
+    host.is_absolute().then_some(host)
+}
+
+/// Human-readable display label for a source folder path, resolving Flatpak
+/// document-portal mounts to their host path (with `~` for home) or folder name.
+pub(crate) fn display_source_path(path: &std::path::Path, home: &std::path::Path) -> String {
+    let resolved = document_portal_host_path(path);
+    let shown = match resolved.as_deref() {
+        Some(host) => host,
+        None if is_document_portal_path(path) => {
+            return path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        }
+        None => path,
+    };
+    if let Ok(rel) = shown.strip_prefix(home) {
+        if rel.as_os_str().is_empty() {
+            "~".into()
+        } else {
+            format!("~/{}", rel.display())
+        }
+    } else {
+        shown.to_string_lossy().into_owned()
+    }
+}
+
+#[cfg(test)]
+mod portal_display_tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn flatpak_document_portal_paths_display_human_name() {
+        let home = Path::new("/home/user");
+        assert!(is_document_portal_path(Path::new(
+            "/run/flatpak/doc/64FjJA8s8XAwSlA7_3OoMQ/ExtraPhotos"
+        )));
+        assert!(is_document_portal_path(Path::new(
+            "/run/user/1000/doc/abc123/ExtraPhotos"
+        )));
+        assert!(!is_document_portal_path(Path::new(
+            "/home/user/Documents/ExtraPhotos"
+        )));
+        assert_eq!(
+            display_source_path(
+                Path::new("/run/flatpak/doc/64FjJA8s8XAwSlA7_3OoMQ/ExtraPhotos"),
+                home
+            ),
+            "ExtraPhotos"
+        );
+        assert_eq!(
+            display_source_path(Path::new("/home/user/Pictures/Photos"), home),
+            "~/Pictures/Photos"
+        );
+    }
+}

@@ -125,13 +125,21 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             }
         }
         Dialog::Sources => {
-            content =
-                content.push(enz_text(app.paths.photos.to_string_lossy()).size(TextSize::Footnote));
+            content = content.push(
+                enz_text(crate::platform::storage::display_source_path(
+                    &app.paths.photos,
+                    &app.paths.storage.home,
+                ))
+                .size(TextSize::Footnote),
+            );
             let mut sources = Column::new().spacing(8.0);
             for source in &app.catalog.sources {
                 sources = sources.push(
                     row![
-                        enz_text(source.to_string_lossy())
+                        enz_text(crate::platform::storage::display_source_path(
+                            source,
+                            &app.paths.storage.home,
+                        ))
                             .size(TextSize::Footnote)
                             .width(Length::Fill),
                         enz_button(
