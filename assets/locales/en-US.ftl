@@ -289,3 +289,5 @@ photos-image-actions = Photo actions
 photos-clear-thumbnail-cache = Clear thumbnail cache
 photos-remove-folder-confirm-title = Remove source folder?
 photos-remove-folder-confirm-body = Only the folder link is removed from Photos. Your files stay on disk.
+photos-services = Services
+photos-add-service = Add service

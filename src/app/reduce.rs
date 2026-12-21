@@ -1109,6 +1109,9 @@ impl Photos {
             Message::ExportMetadata(keep) => self.export_options.keep_metadata = keep,
             Message::Toast(event) => {
                 self.toasts.update(event);
+                if self.toasts.is_empty() {
+                    self.notice = None;
+                }
             }
             Message::ExportQuality(value) => {
                 self.export_options.quality = value.clamp(1.0, 100.0) as u8
@@ -1593,9 +1596,9 @@ impl Photos {
                         }
                         let canonical_home = std::fs::canonicalize(&self.paths.storage.home).ok();
                         if path.parent().is_none() {
-                            self.notice("cannot add the filesystem root as a source folder", true);
+                            self.notice("Cannot add the filesystem root as a source folder.", true);
                         } else if canonical_home.as_ref() == Some(&path) {
-                            self.notice("cannot add your home folder as a source folder", true);
+                            self.notice("Cannot add your home folder as a source folder.", true);
                         } else {
                             if !self.catalog.sources.contains(&path) && path != self.paths.photos {
                                 self.catalog.sources.push(path);

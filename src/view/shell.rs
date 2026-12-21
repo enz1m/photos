@@ -681,7 +681,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             source.clone(),
         ));
     }
-    sidebar = sidebar.push_section("Services");
+    sidebar = sidebar.push_section(text("photos-services"));
     for account in &app.catalog.services {
         sidebar = sidebar.push(
             enz_sidebar_row(
@@ -697,7 +697,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
         );
     }
     sidebar = sidebar.push(
-        enz_sidebar_row("Add service", Message::Cloud(crate::app::cloud::Event::New))
+        enz_sidebar_row(text("photos-add-service"), Message::Cloud(crate::app::cloud::Event::New))
             .id(iced::widget::Id::new("photos-nav-services"))
             .icon("plus"),
     );

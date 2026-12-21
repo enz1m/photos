@@ -143,7 +143,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .page(SettingsPage::new("gallery", "General"), general)
             .page(SettingsPage::new("imports", "Imports"), import)
             .page(SettingsPage::new("shortcuts", "Shortcuts"), shortcuts)
-            .page_lazy(SettingsPage::new("services", "Services"), move || super::cloud::settings(app))
+            .page_lazy(SettingsPage::new("services", enzui_iced_core::localization::text("photos-services")), move || super::cloud::settings(app))
             .page_lazy(enzui_iced_widgets::about_dialog::about_page(), || crate::about::INFO.page(Message::AboutLink))
             .selected(selected)
             .on_select(Message::SettingsPage)

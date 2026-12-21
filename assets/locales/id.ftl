@@ -289,3 +289,5 @@ photos-image-actions = Tindakan foto
 photos-clear-thumbnail-cache = Hapus cache gambar kecil
 photos-remove-folder-confirm-title = Hapus folder sumber?
 photos-remove-folder-confirm-body = Hanya tautan folder yang dihapus dari Foto. File Anda tetap ada di disk.
+photos-services = Layanan
+photos-add-service = Tambah layanan

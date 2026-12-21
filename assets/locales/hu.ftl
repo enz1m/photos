@@ -281,3 +281,5 @@ photos-object-hair-drier = Hajszárító
 photos-object-toothbrush = Fogkefe
 photos-remove-folder-confirm-title = Eltávolítja a forrásmappát?
 photos-remove-folder-confirm-body = Csak a mappahivatkozás kerül eltávolításra a Fotókból. A fájljai a lemezen maradnak.
+photos-services = Szolgáltatások
+photos-add-service = Szolgáltatás hozzáadása

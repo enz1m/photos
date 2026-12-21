@@ -713,6 +713,7 @@ impl Photos {
                 } else {
                     enzui_iced_widgets::toast::ToastTone::Success
                 })
+                .duration(std::time::Duration::from_secs(if error { 6 } else { 4 }))
                 .coalesce_key("photos-status"),
         );
         self.notice = Some((text, error));

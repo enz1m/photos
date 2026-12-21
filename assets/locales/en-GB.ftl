@@ -119,3 +119,5 @@ photos-object-hair-drier = Hair dryer
 photos-object-toothbrush = Toothbrush
 photos-remove-folder-confirm-title = Remove source folder?
 photos-remove-folder-confirm-body = Only the folder link is removed from Photos. Your files stay on disk.
+photos-services = Services
+photos-add-service = Add service

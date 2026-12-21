@@ -282,3 +282,5 @@ photos-object-hair-drier = Asciugacapelli
 photos-object-toothbrush = Spazzolino
 photos-remove-folder-confirm-title = Rimuovere la cartella di origine?
 photos-remove-folder-confirm-body = Viene rimosso solo il collegamento alla cartella da Foto. I tuoi file restano sul disco.
+photos-services = Servizi
+photos-add-service = Aggiungi servizio

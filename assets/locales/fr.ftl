@@ -282,3 +282,5 @@ photos-object-hair-drier = Sèche-cheveux
 photos-object-toothbrush = Brosse à dents
 photos-remove-folder-confirm-title = Retirer le dossier source ?
 photos-remove-folder-confirm-body = Seul le lien vers le dossier est retiré de Photos. Vos fichiers restent sur le disque.
+photos-services = Services
+photos-add-service = Ajouter un service

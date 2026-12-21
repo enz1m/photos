@@ -289,3 +289,5 @@ photos-image-actions = ফটো অ্যাকশন
 photos-clear-thumbnail-cache = থাম্বনেইল ক্যাশে সাফ করুন
 photos-remove-folder-confirm-title = উৎস ফোল্ডার সরাবেন?
 photos-remove-folder-confirm-body = শুধুমাত্র ফোল্ডারের লিঙ্ক ফটোস থেকে সরানো হবে। আপনার ফাইলগুলো ডিস্কে থাকবে।
+photos-services = পরিষেবাসমূহ
+photos-add-service = পরিষেবা যোগ করুন

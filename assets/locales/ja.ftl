@@ -289,3 +289,5 @@ photos-image-actions = 写真のアクション
 photos-clear-thumbnail-cache = サムネイルキャッシュをクリア
 photos-remove-folder-confirm-title = ソースフォルダーを削除しますか？
 photos-remove-folder-confirm-body = 写真からフォルダーのリンクのみが削除されます。ファイルはディスクに残ります。
+photos-services = サービス
+photos-add-service = サービスを追加

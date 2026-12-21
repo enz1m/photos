@@ -282,3 +282,5 @@ photos-object-hair-drier = Föhn
 photos-object-toothbrush = Tandenborstel
 photos-remove-folder-confirm-title = Bronmap verwijderen?
 photos-remove-folder-confirm-body = Alleen de koppeling naar de map wordt uit Foto’s verwijderd. Je bestanden blijven op schijf staan.
+photos-services = Services
+photos-add-service = Service toevoegen

@@ -282,3 +282,5 @@ photos-object-hair-drier = Secador de pelo
 photos-object-toothbrush = Cepillo de dientes
 photos-remove-folder-confirm-title = ¿Quitar carpeta de origen?
 photos-remove-folder-confirm-body = Solo se quita el enlace de la carpeta en Fotos. Tus archivos permanecen en el disco.
+photos-services = Servicios
+photos-add-service = Añadir servicio

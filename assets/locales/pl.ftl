@@ -286,3 +286,5 @@ photos-object-hair-drier = Suszarka do włosów
 photos-object-toothbrush = Szczoteczka do zębów
 photos-remove-folder-confirm-title = Usunąć folder źródłowy?
 photos-remove-folder-confirm-body = Z aplikacji Zdjęcia zostanie usunięte tylko powiązanie folderu. Twoje pliki pozostaną na dysku.
+photos-services = Usługi
+photos-add-service = Dodaj usługę

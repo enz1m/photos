@@ -366,3 +366,23 @@ fn folder_browse_in_flatpak_explains_unreadable_folders_and_keeps_writes_persist
     );
     assert!(image::open(&kept).is_ok());
 }
+
+
+#[test]
+fn notices_auto_dismiss_for_both_success_and_error() {
+    let (paths, _sandbox) = fixture();
+    let (mut app, _) = Photos::new_at(paths);
+    app.notice("Source folder added. Photos are read in place.", false);
+    assert!(app.toasts.next_expiry().is_some());
+    let after_success = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let _ = app.update(Message::Toast(enzui_iced_widgets::toast_host::ToastEvent::Tick(after_success)));
+    assert!(app.toasts.is_empty());
+    assert!(app.notice.is_none());
+
+    app.notice("Cannot access that folder.", true);
+    assert!(app.toasts.next_expiry().is_some());
+    let after_error = std::time::Instant::now() + std::time::Duration::from_secs(7);
+    let _ = app.update(Message::Toast(enzui_iced_widgets::toast_host::ToastEvent::Tick(after_error)));
+    assert!(app.toasts.is_empty());
+    assert!(app.notice.is_none());
+}

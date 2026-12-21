@@ -529,19 +529,23 @@ pub(crate) fn photo_key(photo: &Photo, recipe: Option<&EditRecipe>) -> String {
 }
 
 pub(crate) fn validate_source(path: &Path, home: &Path) -> Result<PathBuf> {
-    anyhow::ensure!(path.is_absolute(), "choose an absolute folder path");
-    let path = std::fs::canonicalize(path).context("cannot access source folder")?;
-    anyhow::ensure!(path.is_dir(), "choose an existing folder");
+    anyhow::ensure!(path.is_absolute(), "Choose an absolute folder path.");
+    let path = std::fs::canonicalize(path).context(
+        "Cannot access that folder. Use Choose folder… to grant Photos access to folders outside Pictures.",
+    )?;
+    anyhow::ensure!(path.is_dir(), "Choose an existing folder.");
     anyhow::ensure!(
         path.parent().is_some(),
-        "cannot add the filesystem root as a source folder"
+        "Cannot add the filesystem root as a source folder."
     );
     if let Ok(canonical_home) = std::fs::canonicalize(home) {
         anyhow::ensure!(
             path != canonical_home,
-            "cannot add your home folder as a source folder"
+            "Cannot add your home folder as a source folder."
         );
     }
-    std::fs::read_dir(&path).context("cannot read source folder")?;
+    std::fs::read_dir(&path).context(
+        "Cannot read that folder. Use Choose folder… to grant Photos access.",
+    )?;
     Ok(path)
 }

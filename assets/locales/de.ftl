@@ -283,3 +283,5 @@ photos-object-hair-drier = Föhn
 photos-object-toothbrush = Zahnbürste
 photos-remove-folder-confirm-title = Quellordner entfernen?
 photos-remove-folder-confirm-body = Nur der Verweis auf den Ordner wird aus Fotos entfernt. Ihre Dateien bleiben auf dem Datenträger.
+photos-services = Dienste
+photos-add-service = Dienst hinzufügen
