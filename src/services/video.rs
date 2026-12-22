@@ -72,35 +72,46 @@ fn run(
     .arg("--as=1073741824")
     .arg(format!("--fsize={file_limit}"))
     .arg(format!("--cpu={timeout}"))
-    .args([
-        "--",
-        "/usr/bin/bwrap",
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--ro-bind",
-        "/usr",
-        "/usr",
-        "--symlink",
-        "usr/lib",
-        "/lib",
-        "--symlink",
-        "usr/lib",
-        "/lib64",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-        "--ro-bind",
-    ])
-    .arg(path)
-    .arg("/input")
+    .arg("--")
     .env("OMP_NUM_THREADS", "1");
-    if let Some(output) = output_dir {
-        request = request.arg("--bind").arg(output).arg("/output");
-    }
+    // Bubblewrap cannot start inside a Flatpak, which already confines the tool. It then sees
+    // the real paths instead of the bound ones.
+    let nested = !in_flatpak();
+    let args: Vec<OsString> = if nested {
+        request = request
+            .args([
+                "/usr/bin/bwrap",
+                "--unshare-all",
+                "--die-with-parent",
+                "--new-session",
+                "--ro-bind",
+                "/usr",
+                "/usr",
+                "--symlink",
+                "usr/lib",
+                "/lib",
+                "--symlink",
+                "usr/lib",
+                "/lib64",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--tmpfs",
+                "/tmp",
+                "--ro-bind",
+            ])
+            .arg(path)
+            .arg("/input");
+        if let Some(output) = output_dir {
+            request = request.arg("--bind").arg(output).arg("/output");
+        }
+        args
+    } else {
+        args.into_iter()
+            .map(|arg| real_path(arg, path, output_dir))
+            .collect()
+    };
     let cancel = CancelToken::new();
     let finished = AtomicBool::new(false);
     let output = std::thread::scope(|scope| {
@@ -114,7 +125,8 @@ fn run(
             }
         });
         // The held descriptor prevents inode reuse; the in-namespace check rejects a swapped bind source.
-        let request = request.args(["/usr/bin/sh", "-c", "test \"$(/usr/bin/stat -Lc '%d:%i' /input)\" = \"$1\" || exit 66; shift; exec \"$@\"", "photos-decoder"])
+        let request = request.args(["/usr/bin/sh", "-c", "test \"$(/usr/bin/stat -Lc '%d:%i' \"$1\")\" = \"$2\" || exit 66; shift 2; exec \"$@\"", "photos-decoder"])
+            .arg(if nested { Path::new("/input") } else { path })
             .arg(format!("{}:{}", identity.dev(), identity.ino())).args(args);
         let result = enzui_services::process_transport::run(request, &cancel);
         finished.store(true, Ordering::Release);
@@ -132,11 +144,26 @@ fn run(
     Ok(output.stdout)
 }
 
+fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
+/// Turns the paths a confined tool sees into the real ones.
+fn real_path(arg: OsString, input: &Path, output: Option<&Path>) -> OsString {
+    if arg == "/input" {
+        return input.into();
+    }
+    match (Path::new(&arg).strip_prefix("/output"), output) {
+        (Ok(name), Some(output)) => output.join(name).into(),
+        _ => arg,
+    }
+}
+
 /// Whether the bubblewrap-confined FFmpeg tools can run; a Flatpak cannot nest that sandbox.
 fn confined_tools_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
-        !Path::new("/.flatpak-info").exists()
+        !in_flatpak()
             && [
                 "/usr/bin/prlimit",
                 "/usr/bin/bwrap",
