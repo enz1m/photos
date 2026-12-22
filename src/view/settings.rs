@@ -2,7 +2,7 @@ use enzui_iced_core::localization::text;
 use enzui_iced_core::placement::Alignment;
 use enzui_iced_widgets::button::enz_button;
 use enzui_iced_widgets::menu_button::enz_kebab_menu_button;
-use enzui_iced_widgets::preferences_row::enz_preferences_row;
+use enzui_iced_widgets::preferences_row::{EnzPreferencesRow, enz_preferences_row};
 use enzui_iced_widgets::row_card::{enz_row_card, enz_row_page};
 use enzui_iced_widgets::settings_dialog::{SettingsPage, enz_settings_dialog};
 use enzui_iced_widgets::text::{TextSize, TextTone, enz_text};
@@ -52,6 +52,16 @@ pub(super) fn choice<'a>(
     current: &str,
     choices: Vec<(String, Message)>,
 ) -> Element<'a, Message> {
+    choice_row(app, key, title, current, choices).into_element()
+}
+
+fn choice_row<'a>(
+    app: &Photos,
+    key: &'static str,
+    title: &'static str,
+    current: &str,
+    choices: Vec<(String, Message)>,
+) -> EnzPreferencesRow<'a, Message> {
     enz_preferences_row(title)
         .id(iced::widget::Id::from(format!("photos-setting-{key}")))
         .accessory_width(150.0)
@@ -63,7 +73,6 @@ pub(super) fn choice<'a>(
             Message::SettingsMenu(None),
             choices,
         )
-        .into_element()
 }
 
 fn section<'a>(
@@ -190,29 +199,30 @@ fn folders_page(app: &Photos, width: f32) -> Element<'_, Message> {
 pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     responsive(move |size| {
         let prefs = &app.catalog.settings;
-        let sections = choice(app, "sections", "Date separators", match prefs.sections { GallerySections::None => "None", GallerySections::Month => "Months", GallerySections::Day => "Days" }, vec![
+        let sections = choice_row(app, "sections", "Date separators", match prefs.sections { GallerySections::None => "None", GallerySections::Month => "Months", GallerySections::Day => "Days" }, vec![
             ("None".into(), Message::GallerySections(GallerySections::None)),
             ("Months".into(), Message::GallerySections(GallerySections::Month)),
             ("Days".into(), Message::GallerySections(GallerySections::Day)),
-        ]);
-        let sorting = choice(app, "sort", "Photo order", if prefs.oldest_first { "Oldest first" } else { "Newest first" }, vec![
+        ]).icon("calendar-days").into_element();
+        let sorting = choice_row(app, "sort", "Photo order", if prefs.oldest_first { "Oldest first" } else { "Newest first" }, vec![
             ("Newest first".into(), Message::OldestFirst(false)), ("Oldest first".into(), Message::OldestFirst(true)),
-        ]);
+        ]).icon("arrow-up-down").into_element();
         let cache_label = if prefs.thumbnail_cache_mb == 0 { "Off".into() } else { format!("{} MB", prefs.thumbnail_cache_mb) };
-        let cache = choice(app, "thumbnail-cache", "Cache limit", &cache_label, [0, 10, 30, 50, 100, 250, 500].into_iter().map(|mb| (if mb == 0 { "Off".into() } else { format!("{mb} MB") }, Message::ThumbnailCacheLimit(mb))).collect());
+        let cache = choice_row(app, "thumbnail-cache", "Cache limit", &cache_label, [0, 10, 30, 50, 100, 250, 500].into_iter().map(|mb| (if mb == 0 { "Off".into() } else { format!("{mb} MB") }, Message::ThumbnailCacheLimit(mb))).collect()).icon("hard-drive").into_element();
         let usage = enz_preferences_row(format!("{:.1} MB · {} previews", app.thumbnail_usage.bytes as f64 / 1_000_000.0, app.thumbnail_usage.entries))
+            .icon("images")
             .control(enz_toolbar_icon("trash-2", Message::ClearThumbnailCache).aria_label(text("photos-clear-cache")).tooltip(text("photos-clear-thumbnail-cache")).id(iced::widget::Id::new("photos-clear-thumbnail-cache")))
             .accessory_width(32.0).label_min_width(100.0).id(iced::widget::Id::new("photos-cache-usage"));
         let general = enz_row_page([
             section("Library", "library", "Date separators group photo rows. Sorting changes their chronological order.", vec![sections, sorting]),
             section(&text("photos-ai-title"), "local-ai", &text("photos-ai-search-help"),
-                vec![enz_preferences_row(text("photos-ai-search")).switch(prefs.description_search, Message::DescriptionSearch)
+                vec![enz_preferences_row(text("photos-ai-search")).icon("sparkles").switch(prefs.description_search, Message::DescriptionSearch)
                     .id(iced::widget::Id::new("photos-setting-description-search")).into()]),
             section("Previews", "previews", "Local thumbnail previews are saved on disk between launches. Clearing this cache never removes photos. Recent remote thumbnails are kept separately in memory.", vec![cache, usage.into()]),
             section("Display", "display", "Full thumbnails fit the whole photo inside each tile. The information panel setting is remembered when reopening Photos.", vec![
-                enz_preferences_row("Show full thumbnails").switch(prefs.contain_thumbnails, Message::ContainThumbnails).id(iced::widget::Id::new("photos-setting-contain")).into(),
-                enz_preferences_row("Show names on hover").switch(prefs.show_names, Message::ShowNames).id(iced::widget::Id::new("photos-setting-names")).into(),
-                enz_preferences_row("Show photo information").switch(app.catalog.viewer_info, |_| Message::ToggleInfo).id(iced::widget::Id::new("photos-setting-info")).into(),
+                enz_preferences_row("Show full thumbnails").icon("image").switch(prefs.contain_thumbnails, Message::ContainThumbnails).id(iced::widget::Id::new("photos-setting-contain")).into(),
+                enz_preferences_row("Show names on hover").icon("tag").switch(prefs.show_names, Message::ShowNames).id(iced::widget::Id::new("photos-setting-names")).into(),
+                enz_preferences_row("Show photo information").icon("info").switch(app.catalog.viewer_info, |_| Message::ToggleInfo).id(iced::widget::Id::new("photos-setting-info")).into(),
             ]),
         ]);
         let mut folders = vec![app.paths.photos.clone()];
@@ -223,10 +233,10 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             if folders.iter().filter(|folder| *folder != &app.paths.photos && folder.file_name() == path.file_name()).count() > 1 { format!("{name} · {}", path.parent().unwrap_or(path).display()) } else { name.into_owned() }
         };
-        let destination = choice(app, "destination", "Import into", &label(app.import_destination()), folders.iter().map(|folder| (label(folder), Message::ImportDestination(folder.clone()))).collect());
-        let layout = choice(app, "layout", "Folder layout", match prefs.import_layout { ImportLayout::Flat => "One folder", ImportLayout::PerImport => "Per import", ImportLayout::YearMonth => "Year / month" }, vec![
+        let destination = choice_row(app, "destination", "Import into", &label(app.import_destination()), folders.iter().map(|folder| (label(folder), Message::ImportDestination(folder.clone()))).collect()).icon("folder-input").into_element();
+        let layout = choice_row(app, "layout", "Folder layout", match prefs.import_layout { ImportLayout::Flat => "One folder", ImportLayout::PerImport => "Per import", ImportLayout::YearMonth => "Year / month" }, vec![
             ("One folder".into(), Message::ImportLayout(ImportLayout::Flat)), ("Per import".into(), Message::ImportLayout(ImportLayout::PerImport)), ("Year / month".into(), Message::ImportLayout(ImportLayout::YearMonth)),
-        ]);
+        ]).icon("folder-tree").into_element();
         let example = match prefs.import_layout { ImportLayout::Flat => "Photos / IMG_0001.jpg", ImportLayout::PerImport => "Photos / 2026-10-09 143000 Camera / IMG_0001.jpg", ImportLayout::YearMonth => "Photos / 2026 / 10 / IMG_0001.jpg" };
         let import_help = format!("Imports create new copies and never replace originals. Add destination folders on the Folders page. Current destination: {}. Example layout: {example}. Year/month uses the capture date, falling back to the file date.", app.import_destination().display());
         let import = section("Import copies", "import-copies", &import_help, vec![destination, layout]);
