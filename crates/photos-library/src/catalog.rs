@@ -161,6 +161,9 @@ pub struct Catalog {
     pub viewer_info: bool,
     pub settings: PhotoSettings,
     pub sources: Vec<PathBuf>,
+    /// Library folders whose photos are not shown. A photo belongs to the
+    /// deepest library folder that holds it.
+    pub hidden_folders: BTreeSet<PathBuf>,
     pub favorites: BTreeSet<PhotoId>,
     pub object_labels: BTreeMap<PhotoId, ObjectLabels>,
     pub albums: Vec<Album>,
@@ -184,6 +187,7 @@ impl Default for Catalog {
             viewer_info: false,
             settings: PhotoSettings::default(),
             sources: Vec::new(),
+            hidden_folders: BTreeSet::new(),
             favorites: BTreeSet::new(),
             object_labels: BTreeMap::new(),
             albums: Vec::new(),

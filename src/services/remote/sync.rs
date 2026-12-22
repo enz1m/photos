@@ -43,6 +43,7 @@ pub(crate) struct Report {
 }
 
 pub(crate) struct UploadScope {
+    pub skip: Vec<PathBuf>,
     pub roots: Vec<PathBuf>,
     pub members: Option<BTreeSet<PhotoId>>,
     pub excluded: BTreeSet<PhotoId>,
@@ -176,12 +177,15 @@ fn execute(
         }
     }
     if matches!(plan.direction, SyncDirection::Upload | SyncDirection::Both) {
-        let scan = photos_library::scan::scan(
+        let scan = photos_library::scan::rescan(
             scope.map_or(std::slice::from_ref(&folder), |scope| {
                 scope.roots.as_slice()
             }),
+            scope.map_or(&[], |scope| scope.skip.as_slice()),
             Default::default(),
+            &[],
             cancelled,
+            |_| {},
         );
         ensure!(
             !scan.cancelled && !scan.truncated && scan.warnings.is_empty(),

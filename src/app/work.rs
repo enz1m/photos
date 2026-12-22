@@ -198,6 +198,7 @@ impl Photos {
         let generation = self.scan_generation;
         let home = self.paths.photos.clone();
         let roots = crate::services::roots(&home, &self.catalog);
+        let hidden: Vec<_> = self.catalog.hidden_folders.iter().cloned().collect();
         let previous = Arc::clone(&self.library.photos);
         self.library.scan_count = 0;
         let (mut sender, progress) = iced::futures::channel::mpsc::channel(1);
@@ -208,6 +209,7 @@ impl Photos {
             let report = crate::services::discovery(
                 &home,
                 &roots,
+                &hidden,
                 &previous,
                 || cancelled.load(Ordering::Relaxed) || context.is_cancelled(),
                 |photos| {

@@ -451,15 +451,19 @@ fn save_new(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// The library folders whose photos are shown.
 pub(crate) fn roots(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
-    std::iter::once(home.to_owned())
-        .chain(catalog.sources.iter().cloned())
+    std::iter::once(home)
+        .chain(catalog.sources.iter().map(PathBuf::as_path))
+        .filter(|root| !catalog.hidden_folders.contains(*root))
+        .map(Path::to_owned)
         .collect()
 }
 
 pub(crate) fn discovery(
     home: &Path,
     roots: &[PathBuf],
+    hidden: &[PathBuf],
     previous: &[Photo],
     cancelled: impl Fn() -> bool,
     progress: impl FnMut(&[Photo]),
@@ -472,6 +476,10 @@ pub(crate) fn discovery(
     }
     scan::rescan(
         roots,
+        &hidden
+            .iter()
+            .filter_map(|folder| std::fs::canonicalize(folder).ok())
+            .collect::<Vec<_>>(),
         scan::ScanLimits::default(),
         previous,
         cancelled,
@@ -544,8 +552,7 @@ pub(crate) fn validate_source(path: &Path, home: &Path) -> Result<PathBuf> {
             "Cannot add your home folder as a source folder."
         );
     }
-    std::fs::read_dir(&path).context(
-        "Cannot read that folder. Use Choose folder… to grant Photos access.",
-    )?;
+    std::fs::read_dir(&path)
+        .context("Cannot read that folder. Use Choose folder… to grant Photos access.")?;
     Ok(path)
 }

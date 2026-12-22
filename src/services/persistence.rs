@@ -118,6 +118,13 @@ fn parse(body: &str) -> Result<Catalog> {
     );
     anyhow::ensure!(
         catalog
+            .hidden_folders
+            .iter()
+            .all(|folder| folder.is_absolute()),
+        "catalog contains relative hidden folders"
+    );
+    anyhow::ensure!(
+        catalog
             .library_root
             .as_ref()
             .is_none_or(|root| root.is_absolute()),

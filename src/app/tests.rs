@@ -46,23 +46,6 @@ fn export_notice_uses_the_filename_until_a_portal_location_is_known() {
     );
 }
 
-#[test]
-fn a_double_click_on_remove_does_not_confirm_it() {
-    let (mut app, sandbox) = loaded();
-    let source = sandbox.path().join("Extra");
-    app.catalog.sources.push(source.clone());
-    dispatch(
-        &mut app,
-        Message::Dialog(Dialog::ConfirmRemoveSource(source.clone())),
-    );
-    dispatch(&mut app, Message::RemoveSource(source.clone()));
-    assert_eq!(app.catalog.sources, [source.clone()]);
-
-    app.dialog_opened = std::time::Instant::now() - std::time::Duration::from_secs(1);
-    dispatch(&mut app, Message::RemoveSource(source));
-    assert!(app.catalog.sources.is_empty());
-}
-
 pub(super) fn dispatch(app: &mut Photos, message: Message) {
     let localizer = crate::localization::catalog();
     localizer.select(vec!["en-US".parse().expect("locale")]);
@@ -384,7 +367,6 @@ fn folder_browse_in_flatpak_explains_unreadable_folders_and_keeps_writes_persist
     assert!(image::open(&kept).is_ok());
 }
 
-
 #[test]
 fn notices_auto_dismiss_for_both_success_and_error() {
     let (paths, _sandbox) = fixture();
@@ -392,14 +374,57 @@ fn notices_auto_dismiss_for_both_success_and_error() {
     app.notice("Source folder added. Photos are read in place.", false);
     assert!(app.toasts.next_expiry().is_some());
     let after_success = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let _ = app.update(Message::Toast(enzui_iced_widgets::toast_host::ToastEvent::Tick(after_success)));
+    let _ = app.update(Message::Toast(
+        enzui_iced_widgets::toast_host::ToastEvent::Tick(after_success),
+    ));
     assert!(app.toasts.is_empty());
     assert!(app.notice.is_none());
 
     app.notice("Cannot access that folder.", true);
     assert!(app.toasts.next_expiry().is_some());
     let after_error = std::time::Instant::now() + std::time::Duration::from_secs(7);
-    let _ = app.update(Message::Toast(enzui_iced_widgets::toast_host::ToastEvent::Tick(after_error)));
+    let _ = app.update(Message::Toast(
+        enzui_iced_widgets::toast_host::ToastEvent::Tick(after_error),
+    ));
     assert!(app.toasts.is_empty());
     assert!(app.notice.is_none());
+}
+
+#[test]
+fn hidden_folders_stay_out_of_the_library() {
+    let (mut app, sandbox) = app();
+    let home = app.paths.photos.clone();
+    let hidden = home.join("Receipts");
+    let shown = hidden.join("Travel");
+    let other = sandbox.path().join("Camera");
+    for (folder, name) in [
+        (&hidden, "receipt.png"),
+        (&shown, "beach.png"),
+        (&other, "camera.png"),
+    ] {
+        std::fs::create_dir_all(folder).expect("folder");
+        std::fs::copy(home.join("first.png"), folder.join(name)).expect("photo");
+    }
+    app.catalog.sources = vec![hidden.clone(), shown, other.clone()];
+    let _ = app.show_folder(hidden, false);
+    let _ = app.show_folder(other, false);
+
+    let saved = serde_json::to_string(&app.catalog).expect("catalog");
+    let catalog: photos_library::catalog::Catalog = serde_json::from_str(&saved).expect("catalog");
+    let skip: Vec<_> = catalog.hidden_folders.iter().cloned().collect();
+    let found = crate::services::discovery(
+        &home,
+        &crate::services::roots(&home, &catalog),
+        &skip,
+        &[],
+        || false,
+        |_| {},
+    );
+    let mut names: Vec<_> = found
+        .photos
+        .iter()
+        .filter_map(|photo| photo.path.file_name()?.to_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["beach.png", "first.png", "second.png"]);
 }

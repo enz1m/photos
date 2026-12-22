@@ -154,7 +154,10 @@ impl Photos {
                         if self.catalog.sources.contains(&path) {
                             actions.push(("photos-remove-folder", Message::RemoveSource(path)));
                         }
-                        actions.push(("photos-add-folder", Message::Dialog(Dialog::Sources)));
+                        actions.push((
+                            "photos-add-folder",
+                            Message::Pick(super::PickPurpose::Source),
+                        ));
                     }
                     _ => actions.push(("photos-rescan", Message::Refresh)),
                 }

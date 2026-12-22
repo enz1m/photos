@@ -4,6 +4,7 @@ pub(crate) mod cloud;
 pub(crate) mod cloud_sync;
 pub(crate) mod context;
 mod folder_browse;
+mod folders;
 mod import_activity;
 mod message;
 mod native_drop;
@@ -163,7 +164,6 @@ impl Photos {
             import_cancel: None,
             import_activity: Default::default(),
             dialog: None,
-            dialog_opened: std::time::Instant::now(),
             dialogs: Default::default(),
             dialog_text: String::new(),
             shortcuts: shortcuts::restore("").expect("empty shortcut overrides"),
@@ -172,6 +172,8 @@ impl Photos {
             settings_page: "gallery".into(),
             settings_page_open: false,
             settings_menu: None,
+            folder_menu: Default::default(),
+            removed_folder: None,
             export_options: Default::default(),
             toasts: enzui_iced_widgets::toast_host::ToastHost::new()
                 .max_visible(2)

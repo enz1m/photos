@@ -544,14 +544,16 @@ impl Photos {
             ),
             _ => None,
         };
-        let mut roots = vec![self.paths.photos.clone()];
-        for root in &self.catalog.sources {
-            if !roots.contains(root) {
-                roots.push(root.clone());
-            }
-        }
+        // An album keeps its photos whether or not their folder is shown.
+        let roots = if members.is_none() {
+            crate::services::roots(&self.paths.photos, &self.catalog)
+        } else {
+            let home = std::iter::once(&self.paths.photos);
+            home.chain(&self.catalog.sources).cloned().collect()
+        };
         Ok(Some(UploadScope {
             roots,
+            skip: self.catalog.hidden_folders.iter().cloned().collect(),
             members,
             excluded: self.catalog.hidden.clone(),
         }))

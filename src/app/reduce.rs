@@ -9,8 +9,6 @@ use photos_library::edit::{Crop, EditRecipe};
 
 use super::{Destination, Dialog, Message, Photos, PickPurpose};
 
-const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
-
 impl Photos {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         #[cfg(feature = "center")]
@@ -50,6 +48,7 @@ impl Photos {
                     | Message::RemoveFromAlbum
                     | Message::DeleteAlbum(_)
                     | Message::RemoveSource(_)
+                    | Message::ShowFolder(..)
                     | Message::SaveEdit
                     | Message::SaveAndClose
                     | Message::SaveAndContinue
@@ -1066,31 +1065,12 @@ impl Photos {
                     .and_then(|photo| photo.path.parent())
                     .map(PathBuf::from)
                 {
-                    let generation = self.load_generation;
-                    let work = self.workers.submit(generation, move |_| {
-                        std::process::Command::new("xdg-open")
-                            .arg(parent)
-                            .status()
-                            .map_err(|e| e.to_string())
-                            .and_then(|status| {
-                                if status.success() {
-                                    Ok(())
-                                } else {
-                                    Err("Could not open the containing folder".to_owned())
-                                }
-                            })
-                    });
-                    return Task::perform(work, move |settled| {
-                        Message::FolderOpened(
-                            generation,
-                            settled
-                                .into_result()
-                                .map_err(|e| e.to_string())
-                                .and_then(|r| r),
-                        )
-                    });
+                    return self.open_folder(parent);
                 }
             }
+            Message::OpenFolders => return self.open_folders_page(),
+            Message::FolderMenu(folder, event) => return self.folder_menu_event(folder, &event),
+            Message::ShowFolder(folder, shown) => return self.show_folder(folder, shown),
             Message::FolderOpened(generation, result) => {
                 if generation == self.load_generation
                     && let Err(error) = result
@@ -1110,7 +1090,14 @@ impl Photos {
             }
             Message::ExportMetadata(keep) => self.export_options.keep_metadata = keep,
             Message::Toast(event) => {
+                let undo = matches!(
+                    event,
+                    enzui_iced_widgets::toast_host::ToastEvent::Action(..)
+                );
                 self.toasts.update(event);
+                if undo {
+                    return self.restore_folder();
+                }
                 if self.toasts.is_empty() {
                     self.notice = None;
                 }
@@ -1602,13 +1589,15 @@ impl Photos {
                         } else if canonical_home.as_ref() == Some(&path) {
                             self.notice("Cannot add your home folder as a source folder.", true);
                         } else {
+                            self.catalog.hidden_folders.remove(&path);
                             if !self.catalog.sources.contains(&path) && path != self.paths.photos {
                                 self.catalog.sources.push(path);
                             }
-                            self.notice("Source folder added. Photos are read in place.", false);
-                            let dismiss = self.dismiss_dialog();
+                            self.notice(
+                                enzui_iced_core::localization::text("photos-folder-added"),
+                                false,
+                            );
                             return Task::batch([
-                                dismiss,
                                 self.changed(),
                                 self.scan(),
                                 self.continue_close(),
@@ -1620,27 +1609,7 @@ impl Photos {
                 }
                 return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
-            // The confirmation appears under the pointer, so the second press of a
-            // double click must not answer it.
-            Message::RemoveSource(_)
-                if matches!(self.dialog, Some(Dialog::ConfirmRemoveSource(_)))
-                    && self.dialog_opened.elapsed() < DOUBLE_CLICK => {}
-            Message::RemoveSource(path) => {
-                self.catalog.sources.retain(|source| source != &path);
-                if self.catalog.settings.import_destination.as_ref() == Some(&path) {
-                    self.catalog.settings.import_destination = None;
-                }
-                if self.destination == Destination::Source(path) {
-                    self.destination = Destination::Library;
-                }
-                let close_confirm = if matches!(self.dialog, Some(Dialog::ConfirmRemoveSource(_))) {
-                    self.open_dialog(Dialog::Sources)
-                } else {
-                    Task::none()
-                };
-                self.notice("Source folder removed. Its files are unchanged.", false);
-                return Task::batch([close_confirm, self.changed(), self.scan()]);
-            }
+            Message::RemoveSource(path) => return self.remove_folder(path),
             Message::ImportProgress(generation, progress) => {
                 if generation == self.import_generation && self.import_cancel.is_some() {
                     self.import_activity.progress(progress);
@@ -1667,10 +1636,12 @@ impl Photos {
                         self.catalog.imported.append(&mut report.ids);
                         if !report.paths.is_empty()
                             && let Some(root) = &report.destination
-                            && root != &self.paths.photos
-                            && !self.catalog.sources.contains(root)
                         {
-                            self.catalog.sources.push(root.clone());
+                            // New photos would otherwise not appear.
+                            self.catalog.hidden_folders.remove(root);
+                            if root != &self.paths.photos && !self.catalog.sources.contains(root) {
+                                self.catalog.sources.push(root.clone());
+                            }
                         }
                         let mut notice = format_import_notice(report.paths.len(), report.skipped);
                         if let Some(error) = report.errors.first() {
@@ -1746,7 +1717,7 @@ impl Photos {
             .map_or_else(Task::none, |command| self.update(command))
     }
 
-    fn open_dialog(&mut self, dialog: Dialog) -> Task<Message> {
+    pub(super) fn open_dialog(&mut self, dialog: Dialog) -> Task<Message> {
         self.open_dialog_from(dialog, None)
     }
 
@@ -1777,7 +1748,6 @@ impl Photos {
         if matches!(dialog, Dialog::Settings) {
             self.settings_menu = None;
         }
-        self.dialog_opened = std::time::Instant::now();
         self.dialog_text = match dialog {
             Dialog::RenameAlbum(id) => self
                 .catalog
@@ -1823,19 +1793,10 @@ impl Photos {
         self.cancel_chooser();
         let settings = matches!(dialog, Dialog::Settings);
         self.overflow_open = false;
-        let focus_path = matches!(dialog, Dialog::Sources);
         let focus = if let Some(previous) = self.dialog.take() {
             self.dialogs.hand_off(&previous, dialog.clone())
         } else {
             self.dialogs.open(dialog.clone(), invoker)
-        };
-        let focus = if focus_path {
-            Task::batch([
-                focus,
-                iced::widget::operation::focus(iced::advanced::widget::Id::new("photos-dialog-path")),
-            ])
-        } else {
-            focus
         };
         self.dialog = Some(dialog);
         if settings {
@@ -2142,7 +2103,6 @@ impl Photos {
         ])
     }
 }
-
 
 fn format_import_notice(imported: usize, skipped: usize) -> String {
     let noun = if imported == 1 { "item" } else { "items" };

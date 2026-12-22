@@ -217,6 +217,10 @@ pub(crate) enum Message {
     FolderChosen(PickPurpose, PathBuf),
     SourceValidated(Result<PathBuf, String>),
     RemoveSource(PathBuf),
+    /// Opens the Folders page of Settings.
+    OpenFolders,
+    ShowFolder(PathBuf, bool),
+    FolderMenu(PathBuf, enzui_iced_widgets::menu_button::MenuButtonEvent),
     ImportFinished(u64, Result<Arc<ImportReport>, String>),
     ImportProgress(u64, crate::services::import::ImportProgress),
     CancelImport,

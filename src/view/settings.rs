@@ -1,8 +1,12 @@
 use enzui_iced_core::localization::text;
+use enzui_iced_core::placement::Alignment;
+use enzui_iced_widgets::button::enz_button;
+use enzui_iced_widgets::menu_button::enz_kebab_menu_button;
 use enzui_iced_widgets::preferences_group::enz_preferences_group;
 use enzui_iced_widgets::preferences_row::enz_preferences_row;
+use enzui_iced_widgets::row_card::enz_row_card;
 use enzui_iced_widgets::settings_dialog::{DialogSize, SettingsPage, enz_settings_dialog};
-use enzui_iced_widgets::text::{TextSize, enz_text};
+use enzui_iced_widgets::text::{TextSize, TextTone, enz_text};
 use enzui_iced_widgets::toolbar_icon::enz_toolbar_icon;
 use iced::widget::{Space, column, container, responsive, row};
 use iced::{Element, Length};
@@ -82,6 +86,113 @@ fn section<'a>(
     .into_element()
 }
 
+/// The folder's name and where it is, such as "Trip to Lisbon" and "Pictures".
+fn folder_place(app: &Photos, folder: &std::path::Path) -> (String, Option<String>) {
+    let shown = crate::platform::storage::display_source_path(folder, &app.paths.storage.home);
+    let Some((place, name)) = shown.rsplit_once('/') else {
+        return (shown, None);
+    };
+    let place = match place {
+        "~" => text("photos-folder-in-home"),
+        "" => "/".to_owned(),
+        _ => place
+            .strip_prefix("~/")
+            .map_or_else(|| place.to_owned(), |place| place.replace('/', " / ")),
+    };
+    (name.to_owned(), Some(place))
+}
+
+fn folder_row<'a>(app: &'a Photos, folder: &'a std::path::PathBuf) -> Element<'a, Message> {
+    let shown = !app.catalog.hidden_folders.contains(folder);
+    let (name, place) = folder_place(app, folder);
+    let photos = match app.folder_count(folder) {
+        _ if !shown => text("photos-folder-hidden"),
+        0 if app.scanning => String::new(),
+        0 => text("photos-folder-empty"),
+        count => enzui_iced_core::localized!("photos-photo-count", "count" => count),
+    };
+    let detail = [place.unwrap_or_default(), photos]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let id = photos_library::catalog::PhotoId::for_path(folder).0;
+    let menu = &app.folder_menu;
+    let menu = enz_kebab_menu_button(
+        &menu.model,
+        if menu.folder.as_ref() == Some(folder) {
+            &menu.state
+        } else {
+            &menu.closed
+        },
+        |event| Message::FolderMenu(folder.clone(), event),
+    )
+    .trigger_icon("ellipsis")
+    .alignment(Alignment::End)
+    .aria_label(enzui_iced_core::localized!(
+        "photos-folder-actions",
+        "name" => name.clone(),
+    ))
+    .menu_id(iced::widget::Id::from(format!("photos-folder-menu-{id}")));
+    enz_preferences_row(name)
+        .subtitle(detail)
+        .icon(if *folder == app.paths.photos {
+            "folder-heart"
+        } else {
+            "folder"
+        })
+        .switch(shown, |shown| Message::ShowFolder(folder.clone(), shown))
+        .id(iced::widget::Id::from(format!("photos-folder-shown-{id}")))
+        .trailing(container(menu).padding(iced::Padding::ZERO.right(8.0)))
+        .into_element()
+}
+
+fn folders_page(app: &Photos, width: f32) -> Element<'_, Message> {
+    let pick = Message::Pick(crate::app::PickPurpose::Source);
+    let id = iced::widget::Id::new("photos-add-folder");
+    // The heading keeps the line to itself when both don't fit.
+    let add: Element<'_, Message> = if width < enzui_iced_theme::text_scale::ui_px(360.0) {
+        enz_toolbar_icon("plus", pick)
+            .enabled(!app.busy)
+            .aria_label(text("photos-add-folder-choose"))
+            .tooltip(text("photos-add-folder-choose"))
+            .id(id)
+            .into_element()
+    } else {
+        enz_button(text("photos-add-folder-choose"), pick)
+            .icon("plus")
+            .enabled(!app.busy)
+            .id(id)
+            .into_element()
+    };
+    let rows = std::iter::once(&app.paths.photos)
+        .chain(
+            app.catalog
+                .sources
+                .iter()
+                .filter(|source| **source != app.paths.photos),
+        )
+        .map(|folder| {
+            use std::hash::{BuildHasher as _, BuildHasherDefault, DefaultHasher};
+            let key = BuildHasherDefault::<DefaultHasher>::default().hash_one(folder);
+            (key, folder_row(app, folder))
+        });
+    column![
+        heading(
+            &text("photos-folders-in-library"),
+            "folders",
+            &text("photos-photos-reads-these-folders-in-place-adding-a-"),
+            Some(add),
+        ),
+        enz_row_card(rows),
+        enz_text(text("photos-folders-hide-note"))
+            .size(TextSize::Footnote)
+            .tone(TextTone::Muted),
+    ]
+    .spacing(12.0)
+    .into()
+}
+
 pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     responsive(move |size| {
         let prefs = &app.catalog.settings;
@@ -123,7 +234,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             ("One folder".into(), Message::ImportLayout(ImportLayout::Flat)), ("Per import".into(), Message::ImportLayout(ImportLayout::PerImport)), ("Year / month".into(), Message::ImportLayout(ImportLayout::YearMonth)),
         ]);
         let example = match prefs.import_layout { ImportLayout::Flat => "Photos / IMG_0001.jpg", ImportLayout::PerImport => "Photos / 2026-10-09 143000 Camera / IMG_0001.jpg", ImportLayout::YearMonth => "Photos / 2026 / 10 / IMG_0001.jpg" };
-        let import_help = format!("Imports create new copies and never replace originals. Add destination folders from the library sidebar. Current destination: {}. Example layout: {example}. Year/month uses the capture date, falling back to the file date.", app.import_destination().display());
+        let import_help = format!("Imports create new copies and never replace originals. Add destination folders on the Folders page. Current destination: {}. Example layout: {example}. Year/month uses the capture date, falling back to the file date.", app.import_destination().display());
         let import = section("Import copies", "import-copies", &import_help, column![destination, layout].into());
         let shortcuts = column![
             container(heading("Keyboard shortcuts", "shortcuts", "Click a shortcut to record a replacement. Escape cancels recording; Backspace restores its default. Reset all shortcuts restores every default.", None))
@@ -133,7 +244,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
                 .feedback(app.shortcut_feedback.as_ref().map(|(action, reason)| (action.as_str(), reason.as_str()))).into_element(),
         ].spacing(8.0);
         let selected = match app.settings_page.as_str() {
-            "imports" | "shortcuts" | "services" | "about" => app.settings_page.as_str(),
+            "folders" | "imports" | "shortcuts" | "services" | "about" => app.settings_page.as_str(),
             _ => "gallery",
         };
         let builder = enz_settings_dialog(true, size)
@@ -141,6 +252,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .page_id_prefix("photos-settings-dialog")
             .size(DialogSize::Small)
             .page(SettingsPage::new("gallery", "General"), general)
+            .page(SettingsPage::new("folders", text("photos-folders")), folders_page(app, size.width))
             .page(SettingsPage::new("imports", "Imports"), import)
             .page(SettingsPage::new("shortcuts", "Shortcuts"), shortcuts)
             .page_lazy(SettingsPage::new("services", enzui_iced_core::localization::text("photos-services")), move || super::cloud::settings(app))

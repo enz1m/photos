@@ -615,10 +615,11 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
                 enzui_iced_widgets::section_header::enz_section_header(text("photos-folders"))
                     .width(Length::Shrink),
                 Space::new().width(Length::Fill),
-                enz_toolbar_icon("folder-plus", Message::Dialog(Dialog::Sources))
+                enz_toolbar_icon("folder-cog", Message::OpenFolders)
                     .id(iced::widget::Id::new("photos-sources"))
                     .size(32.0, 16.0)
-                    .aria_label(text("photos-sources")),
+                    .aria_label(text("photos-folders-manage"))
+                    .tooltip(text("photos-folders-manage")),
             ]
             .align_y(iced::Alignment::Center),
         )
@@ -628,30 +629,39 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
                 .left(enzui_iced_widgets::sidebar_row::default_label_inset_x()),
         ),
     );
-    sidebar = sidebar.push(super::folder_target(
-        app,
-        enz_sidebar_row(
-            app.paths.storage.label(&app.paths.photos),
-            Message::Navigate(Destination::Source(app.paths.photos.clone())),
-        )
-        .id(iced::advanced::widget::Id::new("photos-nav-home"))
-        .on_context(move |at| {
-            Message::OpenContext(
-                crate::app::context::Target::Sidebar(Destination::Source(app.paths.photos.clone())),
-                at,
+    if !app.catalog.hidden_folders.contains(&app.paths.photos) {
+        sidebar = sidebar.push(super::folder_target(
+            app,
+            enz_sidebar_row(
+                app.paths.storage.label(&app.paths.photos),
+                Message::Navigate(Destination::Source(app.paths.photos.clone())),
             )
-        })
-        .count(nonzero_count(app.folder_count(&app.paths.photos)))
-        .id_prefix("photos-nav-home")
-        .icon("folder-heart")
-        .selected(
-            !app.cloud.open && app.destination == Destination::Source(app.paths.photos.clone()),
-        )
-        .reduced_motion(app.theme.reduced_motion())
-        .into(),
-        app.paths.photos.clone(),
-    ));
-    for source in &app.catalog.sources {
+            .id(iced::advanced::widget::Id::new("photos-nav-home"))
+            .on_context(move |at| {
+                Message::OpenContext(
+                    crate::app::context::Target::Sidebar(Destination::Source(
+                        app.paths.photos.clone(),
+                    )),
+                    at,
+                )
+            })
+            .count(nonzero_count(app.folder_count(&app.paths.photos)))
+            .id_prefix("photos-nav-home")
+            .icon("folder-heart")
+            .selected(
+                !app.cloud.open && app.destination == Destination::Source(app.paths.photos.clone()),
+            )
+            .reduced_motion(app.theme.reduced_motion())
+            .into(),
+            app.paths.photos.clone(),
+        ));
+    }
+    for source in app
+        .catalog
+        .sources
+        .iter()
+        .filter(|source| !app.catalog.hidden_folders.contains(*source))
+    {
         let label = source.file_name().unwrap_or_default().to_string_lossy();
         sidebar = sidebar.push(super::folder_target(
             app,
@@ -697,9 +707,12 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
         );
     }
     sidebar = sidebar.push(
-        enz_sidebar_row(text("photos-add-service"), Message::Cloud(crate::app::cloud::Event::New))
-            .id(iced::widget::Id::new("photos-nav-services"))
-            .icon("plus"),
+        enz_sidebar_row(
+            text("photos-add-service"),
+            Message::Cloud(crate::app::cloud::Event::New),
+        )
+        .id(iced::widget::Id::new("photos-nav-services"))
+        .icon("plus"),
     );
     enzui_iced_widgets::scroll_view::enz_scroll_view(sidebar.into_element()).into()
 }

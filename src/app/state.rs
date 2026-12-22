@@ -102,12 +102,10 @@ pub(crate) enum Dialog {
     NewAlbum,
     AddToAlbum,
     Import,
-    Sources,
     Export,
     CleanMetadata,
     Cutout,
     DeleteAlbum(u64),
-    ConfirmRemoveSource(PathBuf),
     RenameAlbum(u64),
     CloseEdits,
     LeaveEdits,
@@ -422,8 +420,10 @@ pub(crate) struct Photos {
     #[cfg(feature = "center")]
     pub(crate) center: Option<enzui_iced_agent::center::CenterHost<crate::center::CenterCall>>,
     #[cfg(feature = "center")]
-    pub(crate) waiting_center_calls:
-        Vec<(enzui_iced_agent::center::CenterCall, crate::center::CenterCall)>,
+    pub(crate) waiting_center_calls: Vec<(
+        enzui_iced_agent::center::CenterCall,
+        crate::center::CenterCall,
+    )>,
     #[cfg(feature = "center")]
     pub(crate) center_loaded: bool,
     #[cfg(feature = "center")]
@@ -437,7 +437,6 @@ pub(crate) struct Photos {
     pub import_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub(super) import_activity: super::import_activity::ImportActivity,
     pub dialog: Option<Dialog>,
-    pub(super) dialog_opened: std::time::Instant,
     pub dialogs: DialogStack<Dialog>,
     pub dialog_text: String,
     pub shortcuts: enzui_iced_core::EditableShortcutCatalog<()>,
@@ -448,6 +447,8 @@ pub(crate) struct Photos {
     /// settings navigation. Kept between opens, like the page itself.
     pub settings_page_open: bool,
     pub settings_menu: Option<String>,
+    pub folder_menu: super::folders::FolderMenu,
+    pub removed_folder: Option<super::folders::RemovedFolder>,
     pub export_options: crate::services::ExportOptions,
     pub toasts: enzui_iced_widgets::toast_host::ToastHost,
     pub chooser: ChooserSession<PickRequest>,

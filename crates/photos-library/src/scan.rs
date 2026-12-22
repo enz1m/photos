@@ -39,25 +39,28 @@ pub struct ScanReport {
 /// Roots may be symlinks selected by the user; overlapping roots are deduplicated.
 #[must_use]
 pub fn scan(roots: &[PathBuf], limits: ScanLimits, cancelled: impl Fn() -> bool) -> ScanReport {
-    rescan(roots, limits, &[], cancelled, |_| {})
+    rescan(roots, &[], limits, &[], cancelled, |_| {})
 }
 
 /// Refreshes a live library, reusing headers with unchanged path, length and
 /// modification time. The observer sees discovery order before the final sort.
+/// Folders in `skip` are left out below a root; one that is itself a root is read.
 #[must_use]
 pub fn rescan(
     roots: &[PathBuf],
+    skip: &[PathBuf],
     limits: ScanLimits,
     previous: &[Photo],
     cancelled: impl Fn() -> bool,
     progress: impl FnMut(&[Photo]),
 ) -> ScanReport {
-    std::thread::scope(|scope| scan_tree(roots, limits, previous, cancelled, scope, progress))
+    std::thread::scope(|scope| scan_tree(roots, skip, limits, previous, cancelled, scope, progress))
 }
 
 type Pending = Vec<(PathBuf, fs::Metadata)>;
 fn scan_tree<'a>(
     roots: &[PathBuf],
+    skip: &[PathBuf],
     limits: ScanLimits,
     previous: &[Photo],
     cancelled: impl Fn() -> bool,
@@ -108,6 +111,9 @@ fn scan_tree<'a>(
             continue;
         }
         if meta.is_dir() {
+            if depth > 0 && skip.contains(&path) {
+                continue;
+            }
             if depth >= limits.max_depth {
                 report.truncated = true;
                 continue;
