@@ -422,9 +422,34 @@ fn export_encoded(
         _ => anyhow::bail!("choose a .png, .jpg, or .webp destination"),
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
-    save_new(path, &bytes)
-        .context("could not create export; existing files are never overwritten")?;
+    save_new(path, &bytes).map_err(|error| explain_save_failure(error, path))?;
     Ok(path.to_owned())
+}
+
+/// Says in plain words why a new file could not be written.
+pub(crate) fn explain_save_failure(error: anyhow::Error, path: &Path) -> anyhow::Error {
+    use std::io::ErrorKind;
+    let kind = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .map(std::io::Error::kind);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let reason = match kind {
+        Some(ErrorKind::AlreadyExists) => {
+            format!("“{name}” already exists. Choose another name.")
+        }
+        Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {
+            format!("There is not enough space to save “{name}”.")
+        }
+        Some(ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem) => {
+            format!("You don’t have permission to save “{name}” in this folder.")
+        }
+        Some(ErrorKind::NotFound) => {
+            format!("Could not save “{name}”: the folder no longer exists.")
+        }
+        _ => return error,
+    };
+    error.context(reason)
 }
 
 /// Creates a new file; document-portal files are written in place because the portal

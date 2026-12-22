@@ -303,3 +303,22 @@ fn large_jpeg_uses_oriented_proxy_and_exports_the_opened_original() {
     );
     assert_eq!(std::fs::read(path).expect("current source"), b"replaced");
 }
+
+#[test]
+fn saving_onto_an_existing_file_keeps_it_and_says_so() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let output = sandbox.path().join("holiday.png");
+    std::fs::write(&output, b"kept").expect("existing file");
+    let error = export(
+        &image::RgbaImage::new(2, 2),
+        &EditRecipe::default(),
+        &output,
+        || false,
+    )
+    .expect_err("existing file");
+    assert_eq!(
+        error.to_string(),
+        "“holiday.png” already exists. Choose another name."
+    );
+    assert_eq!(std::fs::read(output).expect("existing file"), b"kept");
+}

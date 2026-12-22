@@ -451,7 +451,11 @@ pub(crate) fn export(
     );
     anyhow::ensure!(
         !destination.try_exists()?,
-        "choose a new filename; existing media is never overwritten"
+        "“{}” already exists. Choose another name.",
+        destination
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
     );
     let info = probe(path, cancelled)?;
     let end = if edit.end > 0.0 {
@@ -538,7 +542,8 @@ pub(crate) fn export(
         .map(OsString::from),
     );
     run(path, args, 1024, Some(temporary.path()), cancelled)?;
-    copy_atomic(&temporary.path().join("result.mp4"), destination, cancelled)?;
+    copy_atomic(&temporary.path().join("result.mp4"), destination, cancelled)
+        .map_err(|error| super::explain_save_failure(error, destination))?;
     Ok(destination.to_owned())
 }
 
