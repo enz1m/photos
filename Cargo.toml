@@ -55,7 +55,7 @@ iced_runtime = { git = "https://github.com/enz1m/enzim-iced.git", rev = "2857313
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
-opt-level = 2
+opt-level = 1
 debug = 0
 incremental = false
 
