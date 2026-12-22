@@ -330,3 +330,6 @@ photos-selected-count = { $count ->
     [one] { $count } चुनी गई
    *[other] { $count } चुनी गईं
 }
+photos-imported = { $count } आयात हुईं
+photos-import-known = { $count } पहले से आपकी लाइब्रेरी में हैं
+photos-import-skipped = { $count } छोड़ी गईं

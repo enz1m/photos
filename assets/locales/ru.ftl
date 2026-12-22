@@ -323,3 +323,6 @@ photos-days-left = { $count ->
 }
 photos-delete-for-good = Удалить { $count } фото навсегда?
 photos-selected-count = Выбрано: { $count }
+photos-imported = Импортировано: { $count }
+photos-import-known = Уже в библиотеке: { $count }
+photos-import-skipped = Пропущено: { $count }

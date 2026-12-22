@@ -326,3 +326,6 @@ photos-delete-for-good = { $count ->
    *[other] { $count } foto’s definitief verwijderen?
 }
 photos-selected-count = { $count } geselecteerd
+photos-imported = { $count } geïmporteerd
+photos-import-known = { $count } al in je bibliotheek
+photos-import-skipped = { $count } overgeslagen

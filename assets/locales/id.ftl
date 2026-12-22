@@ -318,3 +318,6 @@ photos-deleted-for-good = { $count } foto dihapus permanen
 photos-days-left = { $count } hari lagi
 photos-delete-for-good = Hapus { $count } foto secara permanen?
 photos-selected-count = { $count } dipilih
+photos-imported = { $count } diimpor
+photos-import-known = { $count } sudah ada di pustaka Anda
+photos-import-skipped = { $count } dilewati

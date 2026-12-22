@@ -310,3 +310,6 @@ photos-deleted-for-good = { $count } fotó véglegesen törölve
 photos-days-left = Még { $count } nap
 photos-delete-for-good = Véglegesen töröl { $count } fotót?
 photos-selected-count = { $count } kijelölve
+photos-imported = { $count } importálva
+photos-import-known = { $count } már a könyvtáradban van
+photos-import-skipped = { $count } kihagyva

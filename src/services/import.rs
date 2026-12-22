@@ -1,4 +1,6 @@
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,6 +12,9 @@ use photos_library::{catalog::PhotoId, raster, scan};
 pub(crate) struct ImportReport {
     pub ids: std::collections::BTreeSet<PhotoId>,
     pub paths: Vec<PathBuf>,
+    /// Files that were already in the destination, in place of the copies.
+    pub known: Vec<PathBuf>,
+    pub known_ids: Vec<PhotoId>,
     pub skipped: usize,
     pub errors: Vec<String>,
     pub cancelled: bool,
@@ -21,6 +26,11 @@ impl ImportReport {
     pub(crate) fn for_catalog(mut self) -> Arc<Self> {
         self.ids = self
             .paths
+            .iter()
+            .map(|path| PhotoId::for_path(path))
+            .collect();
+        self.known_ids = self
+            .known
             .iter()
             .map(|path| PhotoId::for_path(path))
             .collect();
@@ -237,10 +247,10 @@ fn import_scanned(
         completed: 0,
         total,
     });
-    let session = if layout == photos_library::catalog::ImportLayout::PerImport
-        && total > 0
-        && !cancelled()
-    {
+    let sizes = found.photos.iter().map(|photo| photo.bytes).collect();
+    let mut existing = Existing::find(destination, &sizes, &cancelled);
+    let mut session = None;
+    let new_session = || {
         let source_name = folder.file_name().unwrap_or_default().to_string_lossy();
         let source_name: String = source_name
             .chars()
@@ -252,9 +262,7 @@ fn import_scanned(
             chrono::Utc::now().format("%Y-%m-%d %H%M%S"),
             source_name
         );
-        Some(create_session_folder(destination, &name)?)
-    } else {
-        None
+        create_session_folder(destination, &name)
     };
     let mut last_update = std::time::Instant::now();
     for (index, photo) in found.photos.into_iter().enumerate() {
@@ -264,8 +272,14 @@ fn import_scanned(
         }
         let copy_cancelled = std::cell::Cell::new(false);
         let result = (|| {
-            let target = if let Some(session) = &session {
-                session.clone()
+            if let Some(known) = existing.same_as(&photo.path, photo.bytes, &cancelled) {
+                return Ok((known, true));
+            }
+            let target = if layout == photos_library::catalog::ImportLayout::PerImport {
+                match &session {
+                    Some(folder) => PathBuf::clone(folder),
+                    None => session.insert(new_session()?).clone(),
+                }
             } else if layout == photos_library::catalog::ImportLayout::YearMonth {
                 let date = chrono::DateTime::<chrono::Utc>::from_timestamp(photo.captured_at, 0);
                 let subfolder = date.map_or_else(
@@ -281,9 +295,14 @@ fn import_scanned(
                 copy_cancelled.set(stop);
                 stop
             })
+            .map(|path| (path, false))
         })();
         match result {
-            Ok(path) => report.paths.push(path),
+            Ok((path, true)) => report.known.push(path),
+            Ok((path, false)) => {
+                existing.add(photo.bytes, path.clone());
+                report.paths.push(path);
+            }
             Err(_) if copy_cancelled.get() => {
                 report.cancelled = true;
                 break;
@@ -304,6 +323,82 @@ fn import_scanned(
         }
     }
     Ok(report)
+}
+
+/// The files of an import destination that could be the same as a file being imported.
+struct Existing(HashMap<u64, Vec<PathBuf>>);
+
+impl Existing {
+    fn find(root: &Path, sizes: &HashSet<u64>, cancelled: impl Fn() -> bool) -> Self {
+        let mut existing = Self(HashMap::new());
+        let mut folders = vec![root.to_owned()];
+        while let Some(folder) = folders.pop() {
+            if cancelled() {
+                break;
+            }
+            for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+                let Ok(meta) = entry.metadata() else { continue };
+                let path = entry.path();
+                if meta.is_dir() && entry.file_name() != scan::DELETED_FOLDER {
+                    folders.push(path);
+                } else if meta.is_file()
+                    && sizes.contains(&meta.len())
+                    && scan::is_supported_path(&path)
+                {
+                    existing.add(meta.len(), path);
+                }
+            }
+        }
+        existing
+    }
+
+    fn add(&mut self, size: u64, path: PathBuf) {
+        self.0.entry(size).or_default().push(path);
+    }
+
+    /// A file with the same bytes, and the same movie if it is a live photo. A file that can't
+    /// be read is not the same as any other.
+    fn same_as(&self, path: &Path, size: u64, cancelled: impl Fn() -> bool) -> Option<PathBuf> {
+        let candidates = self.0.get(&size)?;
+        let movie = super::formats::motion_companion(path);
+        candidates
+            .iter()
+            .find(|candidate| {
+                same_bytes(path, candidate, &cancelled).unwrap_or(false)
+                    && match (&movie, super::formats::motion_companion(candidate)) {
+                        (Some(movie), Some(other)) => {
+                            same_bytes(movie, &other, &cancelled).unwrap_or(false)
+                        }
+                        (movie, other) => movie.is_none() && other.is_none(),
+                    }
+            })
+            .cloned()
+    }
+}
+
+fn same_bytes(one: &Path, other: &Path, cancelled: impl Fn() -> bool) -> std::io::Result<bool> {
+    let (mut one, mut other) = (fs::File::open(one)?, fs::File::open(other)?);
+    if one.metadata()?.len() != other.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut left, mut right) = (vec![0; 256 * 1024], vec![0; 256 * 1024]);
+    loop {
+        if cancelled() {
+            return Ok(false);
+        }
+        let read = one.read(&mut left)?;
+        if read == 0 {
+            // The other file may have grown since its size was read.
+            return Ok(other.read(&mut right[..1])? == 0);
+        }
+        match other.read_exact(&mut right[..read]) {
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(false),
+            result => result?,
+        }
+        if left[..read] != right[..read] {
+            return Ok(false);
+        }
+    }
 }
 
 pub(super) fn create_date_folder(root: &Path, relative: &Path) -> Result<PathBuf> {
@@ -408,15 +503,38 @@ mod tests {
             b"existing movie"
         );
         let again = from_folder(&source, &destination, || false).expect("repeat import");
-        assert_eq!(again.paths, vec![destination.join("Live (2).jpg")]);
-        assert_eq!(
-            fs::read(destination.join("Live (2).MOV")).expect("second companion"),
-            b"source movie"
-        );
+        assert!(again.paths.is_empty());
+        assert_eq!(again.known, vec![destination.join("Live (1).jpg")]);
+        fs::write(source.join("Live.MOV"), b"SOURCE MOVIE").expect("other movie");
+        let changed = from_folder(&source, &destination, || false).expect("other movie import");
+        assert_eq!(changed.paths, vec![destination.join("Live (2).jpg")]);
         assert_eq!(
             fs::read(source.join("Live.MOV")).expect("source unchanged"),
-            b"source movie"
+            b"SOURCE MOVIE"
         );
+    }
+
+    #[test]
+    fn only_a_file_with_the_same_bytes_is_already_there() {
+        let sandbox = tempfile::tempdir().expect("sandbox");
+        let source = sandbox.path().join("source");
+        let destination = sandbox.path().join("destination");
+        fs::create_dir(&source).expect("source");
+        fs::create_dir_all(destination.join("Trip")).expect("destination");
+        for (name, shade) in [("same.bmp", 10), ("other.bmp", 20)] {
+            image::RgbImage::from_pixel(4, 3, image::Rgb([shade; 3]))
+                .save(source.join(name))
+                .expect("photo");
+        }
+        fs::copy(
+            source.join("same.bmp"),
+            destination.join("Trip/renamed.bmp"),
+        )
+        .expect("known photo");
+        fs::copy(source.join("same.bmp"), destination.join("other.bmp")).expect("same name");
+        let report = from_folder(&source, &destination, || false).expect("import");
+        assert_eq!(report.paths, vec![destination.join("other (1).bmp")]);
+        assert_eq!(report.known.len(), 1);
     }
 
     #[test]
@@ -437,6 +555,9 @@ mod tests {
             |_| {},
         )
         .expect("import");
+        RgbaImage::new(5, 3)
+            .save(source.join("a.png"))
+            .expect("another photo");
         let second = from_folder_organized(
             &source,
             &destination,
@@ -448,10 +569,9 @@ mod tests {
         assert_eq!(first.paths.len(), 1);
         assert_eq!(second.paths.len(), 1);
         assert_ne!(first.paths[0].parent(), second.paths[0].parent());
-        assert_eq!(
-            fs::read(&first.paths[0]).expect("first"),
-            fs::read(&second.paths[0]).expect("second")
-        );
+        RgbaImage::new(6, 3)
+            .save(source.join("a.png"))
+            .expect("third photo");
         let outside = sandbox.path().join("outside");
         fs::create_dir(&outside).expect("outside");
         let year = chrono::Utc::now().format("%Y").to_string();
@@ -518,11 +638,7 @@ mod tests {
             |_| {},
         )
         .expect("encoded GTK image");
-        assert_eq!(encoded.paths.len(), 1);
-        assert_eq!(
-            fs::read(&encoded.paths[0]).expect("encoded image copy"),
-            original
-        );
+        assert_eq!(encoded.known, report.paths);
         let before_encoded_refusal = fs::read_dir(&destination)
             .expect("import destination")
             .count();
@@ -576,8 +692,7 @@ mod tests {
             |_| {},
         )
         .expect("dropped file");
-        assert_eq!(dropped.paths.len(), 1);
-        assert_eq!(fs::read(&dropped.paths[0]).expect("dropped copy"), original);
+        assert_eq!(dropped.known, report.paths);
         let repeated = from_paths_organized(
             &[source.clone(), source.join("a.png")],
             &destination,
@@ -586,11 +701,7 @@ mod tests {
             |_| {},
         )
         .expect("overlapping drop roots");
-        assert_eq!(
-            repeated.paths.len(),
-            1,
-            "overlapping selections import once"
-        );
+        assert_eq!(repeated.known, report.paths);
         let before = fs::read_dir(&destination).expect("imports").count();
         assert!(
             from_paths_organized(

@@ -318,3 +318,6 @@ photos-deleted-for-good = { $count }টি ছবি স্থায়ীভা
 photos-days-left = { $count } দিন বাকি
 photos-delete-for-good = { $count }টি ছবি স্থায়ীভাবে মুছবেন?
 photos-selected-count = { $count }টি নির্বাচিত
+photos-imported = { $count }টি আমদানি হয়েছে
+photos-import-known = { $count }টি আগে থেকেই আপনার লাইব্রেরিতে আছে
+photos-import-skipped = { $count }টি বাদ দেওয়া হয়েছে

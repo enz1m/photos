@@ -329,3 +329,6 @@ photos-selected-count = { $count ->
     [one] { $count } markerat
    *[other] { $count } markerade
 }
+photos-imported = { $count } importerade
+photos-import-known = { $count } finns redan i ditt bibliotek
+photos-import-skipped = { $count } överhoppade

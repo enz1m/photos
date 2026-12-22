@@ -362,3 +362,6 @@ photos-selected-count = { $count ->
     [many] { $count } صورة محددة
    *[other] { $count } صورة محددة
 }
+photos-imported = المستورَد: { $count }
+photos-import-known = موجود في مكتبتك: { $count }
+photos-import-skipped = تم التخطي: { $count }

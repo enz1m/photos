@@ -333,3 +333,6 @@ photos-delete-for-good = { $count ->
    *[other] Delete { $count } photos for good?
 }
 photos-selected-count = { $count } selected
+photos-imported = { $count } imported
+photos-import-known = { $count } already in your library
+photos-import-skipped = { $count } skipped

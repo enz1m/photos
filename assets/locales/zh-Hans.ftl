@@ -318,3 +318,6 @@ photos-deleted-for-good = 已永久删除 { $count } 张照片
 photos-days-left = 还剩 { $count } 天
 photos-delete-for-good = 永久删除 { $count } 张照片？
 photos-selected-count = 已选择 { $count } 张
+photos-imported = 已导入 { $count } 项
+photos-import-known = { $count } 项已在图库中
+photos-import-skipped = 已跳过 { $count } 项

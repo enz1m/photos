@@ -1641,7 +1641,7 @@ impl Photos {
                     Ok(report) => {
                         let mut report = Arc::unwrap_or_clone(report);
                         self.catalog.imported.append(&mut report.ids);
-                        if !report.paths.is_empty()
+                        if !(report.paths.is_empty() && report.known.is_empty())
                             && let Some(root) = &report.destination
                         {
                             // New photos would otherwise not appear.
@@ -1650,7 +1650,7 @@ impl Photos {
                                 self.catalog.sources.push(root.clone());
                             }
                         }
-                        let mut notice = format_import_notice(report.paths.len(), report.skipped);
+                        let mut notice = import_notice(&report);
                         if let Some(error) = report.errors.first() {
                             notice.push_str(&format!(" · {error}"));
                         }
@@ -2132,7 +2132,20 @@ impl Photos {
     }
 }
 
-fn format_import_notice(imported: usize, skipped: usize) -> String {
-    let noun = if imported == 1 { "item" } else { "items" };
-    format!("Imported {imported} {noun} · {skipped} skipped")
+fn import_notice(report: &crate::services::import::ImportReport) -> String {
+    let mut parts =
+        vec![enzui_iced_core::localized!("photos-imported", "count" => report.paths.len())];
+    if !report.known.is_empty() {
+        parts.push(enzui_iced_core::localized!(
+            "photos-import-known",
+            "count" => report.known.len()
+        ));
+    }
+    if report.skipped > 0 {
+        parts.push(enzui_iced_core::localized!(
+            "photos-import-skipped",
+            "count" => report.skipped
+        ));
+    }
+    parts.join(" · ")
 }

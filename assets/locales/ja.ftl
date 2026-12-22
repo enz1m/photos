@@ -318,3 +318,6 @@ photos-deleted-for-good = { $count }枚の写真を完全に削除しました
 photos-days-left = 残り{ $count }日
 photos-delete-for-good = { $count }枚の写真を完全に削除しますか？
 photos-selected-count = { $count }枚を選択中
+photos-imported = { $count } 件を読み込みました
+photos-import-known = { $count } 件はすでにライブラリにあります
+photos-import-skipped = { $count } 件をスキップしました

@@ -340,3 +340,6 @@ photos-delete-for-good = { $count ->
    *[other] Trwale usunąć { $count } zdjęcia?
 }
 photos-selected-count = Zaznaczono { $count }
+photos-imported = Zaimportowane: { $count }
+photos-import-known = Już w bibliotece: { $count }
+photos-import-skipped = Pominięte: { $count }

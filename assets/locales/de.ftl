@@ -327,3 +327,6 @@ photos-delete-for-good = { $count ->
    *[other] { $count } Fotos endgültig löschen?
 }
 photos-selected-count = { $count } ausgewählt
+photos-imported = { $count } importiert
+photos-import-known = { $count } schon in deiner Mediathek
+photos-import-skipped = { $count } übersprungen

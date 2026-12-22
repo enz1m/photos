@@ -202,7 +202,7 @@ impl Photos {
             return Task::none();
         }
         let succeeded = report.as_ref().is_ok_and(|report| {
-            !report.paths.is_empty()
+            !(report.paths.is_empty() && report.known.is_empty())
                 && report.skipped == 0
                 && report.errors.is_empty()
                 && !report.cancelled
@@ -214,6 +214,7 @@ impl Photos {
             album_exists = true;
             if let Ok(report) = &report {
                 album.photos.extend(report.ids.iter().cloned());
+                album.photos.extend(report.known_ids.iter().cloned());
             }
         }
         let destination = self.destination.clone();

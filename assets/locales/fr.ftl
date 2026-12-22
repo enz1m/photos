@@ -329,3 +329,6 @@ photos-selected-count = { $count ->
     [one] { $count } sélectionnée
    *[other] { $count } sélectionnées
 }
+photos-imported = Importées : { $count }
+photos-import-known = Déjà dans votre photothèque : { $count }
+photos-import-skipped = Ignorées : { $count }
