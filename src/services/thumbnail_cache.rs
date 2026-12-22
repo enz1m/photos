@@ -38,7 +38,15 @@ struct Index {
     entries: HashMap<String, Entry>,
     generation: u64,
     bytes: u64,
-    _lock: File,
+    lock: File,
+}
+
+// A child process that is just starting still holds a copy of the descriptor,
+// so closing ours alone can leave the cache locked for a moment.
+impl Drop for Index {
+    fn drop(&mut self) {
+        let _ = self.lock.unlock();
+    }
 }
 
 impl Cache {
@@ -133,7 +141,7 @@ impl Cache {
                 entries,
                 bytes,
                 generation: 0,
-                _lock: lock,
+                lock,
             });
         }
         let index = held.as_mut().context("thumbnail cache unavailable")?;
