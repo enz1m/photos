@@ -2044,12 +2044,29 @@ impl Photos {
                 if purpose == PickPurpose::Clean {
                     options = Default::default();
                 }
-                let path = options.format.name_copy(path);
+                let Some(original) = self.selected_photo().map(|photo| photo.path.clone()) else {
+                    return Task::none();
+                };
+                let chosen = path;
+                let path = options.format.name_copy(chosen.clone());
                 self.busy = true;
                 let work = self.workers.submit(0, move |context| {
-                    crate::services::export_with_metadata(&source, &recipe, &path, options, || {
-                        context.is_cancelled()
-                    })
+                    // The chooser asked about the chosen name, not about one with an added ending.
+                    let existing = if path == chosen {
+                        crate::services::Existing::Replace {
+                            original: &original,
+                        }
+                    } else {
+                        crate::services::Existing::Keep
+                    };
+                    crate::services::export_with_metadata(
+                        &source,
+                        &recipe,
+                        &path,
+                        options,
+                        existing,
+                        || context.is_cancelled(),
+                    )
                     .map_err(|e| e.to_string())
                 });
                 Task::batch([

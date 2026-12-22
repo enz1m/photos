@@ -800,6 +800,7 @@ fn save_extracted_frame(
             &target,
             super::ExportOptions::default(),
             None,
+            super::Existing::Keep,
             cancelled,
         ) {
             Ok(path) => return Ok(path),

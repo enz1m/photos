@@ -424,6 +424,7 @@ pub(crate) fn extract_edited_frame(
             &output,
             Default::default(),
             None,
+            super::Existing::Keep,
             cancelled,
         ) {
             Ok(path) => return Ok(path),
@@ -439,9 +440,18 @@ pub(crate) fn copy_atomic(
     destination: &Path,
     cancelled: &impl Fn() -> bool,
 ) -> Result<()> {
+    copy_atomic_over(source, destination, super::Existing::Keep, cancelled)
+}
+
+fn copy_atomic_over(
+    source: &Path,
+    destination: &Path,
+    existing: super::Existing<'_>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<()> {
     let input = raster::open_media(source)?;
     let mut input = input.take(raster::MAX_MEDIA_BYTES + 1);
-    let result = super::save_new(destination, |output| {
+    let result = super::save_copy(destination, existing, |output| {
         let mut buffer = [0u8; 64 * 1024];
         let mut total = 0u64;
         loop {
@@ -476,6 +486,7 @@ pub(crate) fn export(
     path: &Path,
     destination: &Path,
     edit: VideoEdit,
+    existing: super::Existing<'_>,
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<PathBuf> {
     anyhow::ensure!(
@@ -484,8 +495,9 @@ pub(crate) fn export(
             .is_some_and(|s| s.eq_ignore_ascii_case("mp4")),
         "video copies use the MP4 extension"
     );
+    super::ensure_not_original(destination, existing)?;
     anyhow::ensure!(
-        !destination.try_exists()?,
+        matches!(existing, super::Existing::Replace { .. }) || !destination.try_exists()?,
         "“{}” already exists. Choose another name.",
         destination
             .file_name()
@@ -577,8 +589,13 @@ pub(crate) fn export(
         .map(OsString::from),
     );
     run(path, args, 1024, Some(temporary.path()), cancelled)?;
-    copy_atomic(&temporary.path().join("result.mp4"), destination, cancelled)
-        .map_err(|error| super::explain_save_failure(error, destination))?;
+    copy_atomic_over(
+        &temporary.path().join("result.mp4"),
+        destination,
+        existing,
+        cancelled,
+    )
+    .map_err(|error| super::explain_save_failure(error, destination))?;
     Ok(destination.to_owned())
 }
 

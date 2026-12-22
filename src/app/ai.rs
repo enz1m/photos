@@ -23,6 +23,7 @@ use photos_library::catalog::PhotoId;
 use photos_library::edit::EditRecipe;
 
 use super::{Message, Photos};
+use crate::services::Existing;
 use crate::services::ai_mask::{self, Selection};
 
 /// Longest a request may run once it is allowed to start.
@@ -1000,7 +1001,7 @@ impl Photos {
                 self.ai.work = Some(Work::Export);
                 self.ai.phase = Some(Phase::Working);
                 let work = self.workers.submit(generation, move |context| {
-                    crate::services::save_new(&path, |output| {
+                    crate::services::save_copy(&path, Existing::Keep, |output| {
                         for chunk in png.chunks(64 * 1024) {
                             if context.is_cancelled() {
                                 return Err(io::Error::from(io::ErrorKind::Interrupted));

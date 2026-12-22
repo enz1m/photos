@@ -333,8 +333,10 @@ pub(crate) fn export_with_metadata(
     recipe: &EditRecipe,
     path: &Path,
     options: ExportOptions,
+    existing: Existing<'_>,
     cancelled: impl Fn() -> bool + Sync,
 ) -> Result<PathBuf> {
+    ensure_not_original(path, existing)?;
     let original = source.pixels.full(&cancelled)?;
     export_encoded(
         &original,
@@ -342,6 +344,7 @@ pub(crate) fn export_with_metadata(
         path,
         options,
         options.keep_metadata.then_some(source),
+        existing,
         cancelled,
     )
 }
@@ -364,7 +367,15 @@ pub(crate) fn export_with_options(
     options: ExportOptions,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
-    export_encoded(source, recipe, path, options, None, cancelled)
+    export_encoded(
+        source,
+        recipe,
+        path,
+        options,
+        None,
+        Existing::Keep,
+        cancelled,
+    )
 }
 
 fn configure_metadata<E: ImageEncoder>(
@@ -389,6 +400,7 @@ fn export_encoded(
     path: &Path,
     options: ExportOptions,
     metadata: Option<&LoadedPhoto>,
+    existing: Existing<'_>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
     anyhow::ensure!(!cancelled(), "export cancelled");
@@ -450,7 +462,7 @@ fn export_encoded(
         }
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
-    save_new(path, |output| output.write_all(&bytes))
+    save_copy(path, existing, |output| output.write_all(&bytes))
         .map_err(|error| explain_save_failure(error, path))?;
     Ok(path.to_owned())
 }
@@ -481,19 +493,35 @@ pub(crate) fn explain_save_failure(error: anyhow::Error, path: &Path) -> anyhow:
     error.context(reason)
 }
 
-/// Creates a new file. The portal filesystem cannot stage an unnamed inode, so its files are
-/// staged under a hidden name in the same document folder.
-pub(crate) fn save_new(
+/// Whether a copy may take the place of a file that already has the chosen name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Existing<'a> {
+    Keep,
+    /// The file chooser asked and the answer was yes. The original of the copy is still kept.
+    Replace {
+        original: &'a Path,
+    },
+}
+
+/// Writes a complete file before it gets its name, so a failure leaves an existing file as it
+/// was. The portal filesystem cannot stage an unnamed inode, so its files are staged under a
+/// hidden name in the same document folder.
+pub(crate) fn save_copy(
     path: &Path,
+    existing: Existing<'_>,
     write: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>,
 ) -> Result<()> {
+    use enzui_iced_core::user_file::{self, SavePolicy};
     use std::os::unix::fs::PermissionsExt as _;
+    ensure_not_original(path, existing)?;
+    let replace = matches!(existing, Existing::Replace { .. });
     if crate::platform::document_id(path).is_none() {
-        enzui_iced_core::user_file::save_with(
-            path,
-            enzui_iced_core::user_file::SavePolicy::CreateNew,
-            write,
-        )?;
+        let policy = if replace {
+            SavePolicy::ReplaceOrCreate
+        } else {
+            SavePolicy::CreateNew
+        };
+        user_file::save_with(path, policy, write)?;
         return Ok(());
     }
     let mut staged = tempfile::Builder::new()
@@ -502,10 +530,65 @@ pub(crate) fn save_new(
         .tempfile_in(path.parent().context("the copy has no folder")?)?;
     write(staged.as_file_mut())?;
     staged.as_file().sync_all()?;
-    staged
-        .persist_noclobber(path)
-        .map_err(|error| error.error)?;
+    if replace {
+        staged.persist(path).map_err(|error| error.error)?;
+    } else {
+        staged
+            .persist_noclobber(path)
+            .map_err(|error| error.error)?;
+    }
     Ok(())
+}
+
+/// Refuses to replace the file a copy is made from, also when it is reached through a link.
+pub(crate) fn ensure_not_original(path: &Path, existing: Existing<'_>) -> Result<()> {
+    let Existing::Replace { original } = existing else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        !same_file(original, path)?,
+        "“{}” is the original. Choose another name.",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    Ok(())
+}
+
+fn same_file(original: &Path, path: &Path) -> std::io::Result<bool> {
+    use std::os::unix::fs::MetadataExt as _;
+    let found = |path: &Path| match std::fs::metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+    let (Some(a), Some(b)) = (found(original)?, found(path)?) else {
+        return Ok(false);
+    };
+    if (a.dev(), a.ino()) == (b.dev(), b.ino()) {
+        return Ok(true);
+    }
+    // The document portal gives a file its own identity there, so compare the contents.
+    let portal = [original, path]
+        .iter()
+        .any(|path| crate::platform::document_id(path).is_some());
+    Ok(portal && a.len() == b.len() && same_contents(original, path)?)
+}
+
+fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::io::Read as _;
+    let (mut a, mut b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    loop {
+        left.clear();
+        right.clear();
+        a.by_ref().take(1 << 20).read_to_end(&mut left)?;
+        b.by_ref().take(1 << 20).read_to_end(&mut right)?;
+        if left != right {
+            return Ok(false);
+        }
+        if left.is_empty() {
+            return Ok(true);
+        }
+    }
 }
 
 /// The library folders whose photos are shown.

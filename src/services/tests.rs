@@ -65,6 +65,29 @@ fn a_copy_keeps_the_name_that_was_typed() {
 }
 
 #[test]
+fn a_confirmed_copy_replaces_a_file_but_never_the_original() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let at = |name: &str| sandbox.path().join(name);
+    std::fs::write(at("original.png"), b"original").expect("original");
+    std::fs::write(at("old.png"), b"old").expect("old copy");
+    std::fs::hard_link(at("original.png"), at("hard.png")).expect("hard link");
+    std::os::unix::fs::symlink(at("original.png"), at("soft.png")).expect("symlink");
+    let original = at("original.png");
+    let save = |name: &str| {
+        let existing = Existing::Replace {
+            original: &original,
+        };
+        save_copy(&at(name), existing, |output| output.write_all(b"new"))
+    };
+    save("old.png").expect("replaced");
+    assert_eq!(std::fs::read(at("old.png")).expect("copy"), b"new");
+    for name in ["original.png", "hard.png", "soft.png"] {
+        save(name).expect_err(name);
+    }
+    assert_eq!(std::fs::read(original).expect("original"), b"original");
+}
+
+#[test]
 fn heic_real_content_loads_edits_and_exports_even_with_wrong_extension() {
     let sandbox = tempfile::tempdir().expect("sandbox");
     let path = sandbox.path().join("phone.jpg");
@@ -144,6 +167,7 @@ fn export_metadata_privacy_handles_fields_beyond_the_display_limit() {
                     keep_metadata: keep,
                     ..Default::default()
                 },
+                Existing::Keep,
                 || false,
             )
             .expect("export");
@@ -309,6 +333,7 @@ fn large_jpeg_uses_oriented_proxy_and_exports_the_opened_original() {
         &EditRecipe::default(),
         &target,
         ExportOptions::default(),
+        Existing::Keep,
         || false,
     )
     .expect("export");
