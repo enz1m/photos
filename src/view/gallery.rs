@@ -16,6 +16,9 @@ use iced::{Alignment, Element, Length};
 use crate::app::trash::Event;
 use crate::app::{Destination, Dialog, Grouping, Message, Photos};
 
+/// Round ends on one row. Any rounder, and a second row would cut into the text.
+const BAR_RADIUS: f32 = 22.0;
+
 pub(crate) const CONTROLS_INSET: f32 = 20.0;
 
 pub(crate) fn view(
@@ -143,7 +146,8 @@ fn gallery(
             app.theme
                 .theme()
                 .radius
-                .step(app.theme.theme().shape.button_group),
+                .step(app.theme.theme().shape.button_group)
+                .min(BAR_RADIUS),
         );
         container(
             enzui_iced_widgets::clamp::enz_clamp(
@@ -206,6 +210,7 @@ fn deleted_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
             Event::AskRemoveAll,
         )
         .enabled(!app.trash.busy && app.trash.items.iter().any(removable));
+        let note = container(note).padding(iced::Padding::ZERO.left(6.0));
         (note.into(), row![all])
     } else {
         let clear = enz_toolbar_icon("x", Message::SelectionMode(false))
