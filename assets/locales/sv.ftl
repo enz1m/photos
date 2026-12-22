@@ -332,3 +332,4 @@ photos-selected-count = { $count ->
 photos-imported = { $count } importerade
 photos-import-known = { $count } finns redan i ditt bibliotek
 photos-import-skipped = { $count } överhoppade
+photos-import-disk-full = Disken är full, så resten kunde inte importeras.

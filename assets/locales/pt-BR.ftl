@@ -332,3 +332,4 @@ photos-selected-count = { $count ->
 photos-imported = Importadas: { $count }
 photos-import-known = Já na sua biblioteca: { $count }
 photos-import-skipped = Ignoradas: { $count }
+photos-import-disk-full = O disco está cheio, então não foi possível importar o restante.

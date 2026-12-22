@@ -365,3 +365,4 @@ photos-selected-count = { $count ->
 photos-imported = المستورَد: { $count }
 photos-import-known = موجود في مكتبتك: { $count }
 photos-import-skipped = تم التخطي: { $count }
+photos-import-disk-full = القرص ممتلئ، لذا تعذّر استيراد الباقي.

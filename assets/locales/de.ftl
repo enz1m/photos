@@ -330,3 +330,4 @@ photos-selected-count = { $count } ausgewählt
 photos-imported = { $count } importiert
 photos-import-known = { $count } schon in deiner Mediathek
 photos-import-skipped = { $count } übersprungen
+photos-import-disk-full = Der Datenträger ist voll. Der Rest konnte nicht importiert werden.

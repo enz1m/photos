@@ -321,3 +321,4 @@ photos-selected-count = { $count } dipilih
 photos-imported = { $count } diimpor
 photos-import-known = { $count } sudah ada di pustaka Anda
 photos-import-skipped = { $count } dilewati
+photos-import-disk-full = Disk penuh, jadi sisanya tidak dapat diimpor.

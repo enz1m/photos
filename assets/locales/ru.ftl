@@ -326,3 +326,4 @@ photos-selected-count = Выбрано: { $count }
 photos-imported = Импортировано: { $count }
 photos-import-known = Уже в библиотеке: { $count }
 photos-import-skipped = Пропущено: { $count }
+photos-import-disk-full = Диск заполнен, поэтому остальное не удалось импортировать.

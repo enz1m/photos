@@ -336,3 +336,4 @@ photos-selected-count = { $count } selected
 photos-imported = { $count } imported
 photos-import-known = { $count } already in your library
 photos-import-skipped = { $count } skipped
+photos-import-disk-full = The disk is full, so the rest couldn't be imported.

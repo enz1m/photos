@@ -60,7 +60,7 @@ impl ImportActivity {
         if let Some(job) = self.job.take() {
             let outcome = match result {
                 Ok(report) if report.cancelled => Outcome::Cancelled,
-                Ok(report) if report.errors.is_empty() => Outcome::Succeeded,
+                Ok(report) if report.errors.is_empty() && !report.full => Outcome::Succeeded,
                 _ => Outcome::Failed,
             };
             let _ = job.finish(outcome);

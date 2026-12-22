@@ -321,3 +321,4 @@ photos-selected-count = { $count }枚を選択中
 photos-imported = { $count } 件を読み込みました
 photos-import-known = { $count } 件はすでにライブラリにあります
 photos-import-skipped = { $count } 件をスキップしました
+photos-import-disk-full = ディスクがいっぱいのため、残りを読み込めませんでした。

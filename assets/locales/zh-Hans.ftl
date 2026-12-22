@@ -321,3 +321,4 @@ photos-selected-count = 已选择 { $count } 张
 photos-imported = 已导入 { $count } 项
 photos-import-known = { $count } 项已在图库中
 photos-import-skipped = 已跳过 { $count } 项
+photos-import-disk-full = 磁盘已满，其余项目无法导入。

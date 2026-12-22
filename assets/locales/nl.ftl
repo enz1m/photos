@@ -329,3 +329,4 @@ photos-selected-count = { $count } geselecteerd
 photos-imported = { $count } geïmporteerd
 photos-import-known = { $count } al in je bibliotheek
 photos-import-skipped = { $count } overgeslagen
+photos-import-disk-full = De schijf is vol, dus de rest kon niet worden geïmporteerd.

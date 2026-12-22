@@ -18,6 +18,8 @@ pub(crate) struct ImportReport {
     pub skipped: usize,
     pub errors: Vec<String>,
     pub cancelled: bool,
+    /// The disk filled up, so the photos after that were left out.
+    pub full: bool,
     pub destination: Option<PathBuf>,
 }
 
@@ -275,6 +277,9 @@ fn import_scanned(
             if let Some(known) = existing.same_as(&photo.path, photo.bytes, &cancelled) {
                 return Ok((known, true));
             }
+            if report.full {
+                return Err(std::io::Error::from(std::io::ErrorKind::StorageFull).into());
+            }
             let target = if layout == photos_library::catalog::ImportLayout::PerImport {
                 match &session {
                     Some(folder) => PathBuf::clone(folder),
@@ -309,7 +314,9 @@ fn import_scanned(
             }
             Err(error) => {
                 report.skipped += 1;
-                if report.errors.len() < 20 {
+                if super::disk_full(&error) {
+                    report.full = true;
+                } else if report.errors.len() < 20 {
                     report.errors.push(format!("{}: {error}", photo.name));
                 }
             }
@@ -450,6 +457,7 @@ fn copy_photo(path: &Path, destination: &Path, cancelled: impl Fn() -> bool) -> 
             format!("{stem} ({collision}).{extension}").into()
         };
         let output = destination.join(name);
+        let mut copied_movie = None;
         if let Some(companion) = &companion {
             let movie = output.with_extension(companion.extension().unwrap_or_default());
             if output.try_exists()? || movie.try_exists()? {
@@ -458,7 +466,14 @@ fn copy_photo(path: &Path, destination: &Path, cancelled: impl Fn() -> bool) -> 
             anyhow::ensure!(!cancelled(), "import cancelled");
             super::video::copy_atomic(companion, &movie, &cancelled)
                 .context("cannot copy the Live Photo companion")?;
+            copied_movie = Some(movie);
         }
+        // Without its photo, the movie would show up as a video of its own.
+        let withdraw_movie = || {
+            if let Some(movie) = &copied_movie {
+                let _ = fs::remove_file(movie);
+            }
+        };
         match super::video::copy_atomic(path, &output, &cancelled) {
             Ok(()) => return Ok(output),
             Err(error)
@@ -466,9 +481,15 @@ fn copy_photo(path: &Path, destination: &Path, cancelled: impl Fn() -> bool) -> 
                     .downcast_ref::<enzui_iced_core::user_file::SaveError>()
                     .is_some_and(|e| e.io_error().kind() == std::io::ErrorKind::AlreadyExists) =>
             {
+                withdraw_movie();
                 continue;
             }
-            Err(error) => return Err(error),
+            Err(error) => {
+                if matches!(output.try_exists(), Ok(false)) {
+                    withdraw_movie();
+                }
+                return Err(error);
+            }
         }
     }
     anyhow::bail!("too many files with the same name")

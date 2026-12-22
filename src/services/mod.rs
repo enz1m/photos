@@ -468,13 +468,22 @@ fn export_encoded(
     Ok(path.to_owned())
 }
 
+fn io_error_kind(error: &anyhow::Error) -> Option<std::io::ErrorKind> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .map(std::io::Error::kind)
+}
+
+pub(crate) fn disk_full(error: &anyhow::Error) -> bool {
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+    matches!(io_error_kind(error), Some(StorageFull | QuotaExceeded))
+}
+
 /// Says in plain words why a new file could not be written.
 pub(crate) fn explain_save_failure(error: anyhow::Error, path: &Path) -> anyhow::Error {
     use std::io::ErrorKind;
-    let kind = error
-        .chain()
-        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
-        .map(std::io::Error::kind);
+    let kind = io_error_kind(&error);
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let reason = match kind {
         Some(ErrorKind::AlreadyExists) => {

@@ -313,3 +313,4 @@ photos-selected-count = { $count } kijelölve
 photos-imported = { $count } importálva
 photos-import-known = { $count } már a könyvtáradban van
 photos-import-skipped = { $count } kihagyva
+photos-import-disk-full = A lemez megtelt, ezért a többi nem importálható.

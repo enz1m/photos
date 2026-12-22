@@ -343,3 +343,4 @@ photos-selected-count = Zaznaczono { $count }
 photos-imported = Zaimportowane: { $count }
 photos-import-known = Już w bibliotece: { $count }
 photos-import-skipped = Pominięte: { $count }
+photos-import-disk-full = Dysk jest pełny, więc nie udało się zaimportować reszty.

@@ -1651,13 +1651,14 @@ impl Photos {
                             }
                         }
                         let mut notice = import_notice(&report);
+                        let failed = report.full || !report.errors.is_empty() || report.cancelled;
                         if let Some(error) = report.errors.first() {
                             notice.push_str(&format!(" · {error}"));
                         }
                         if report.cancelled {
                             notice.push_str(" · Import cancelled");
                         }
-                        self.notice(notice, !report.errors.is_empty() || report.cancelled);
+                        self.notice(notice, failed);
                         self.destination = Destination::Imports;
                         return Task::batch([
                             self.changed(),
@@ -2141,7 +2142,9 @@ fn import_notice(report: &crate::services::import::ImportReport) -> String {
             "count" => report.known.len()
         ));
     }
-    if report.skipped > 0 {
+    if report.full {
+        parts.push(enzui_iced_core::localized!("photos-import-disk-full"));
+    } else if report.skipped > 0 {
         parts.push(enzui_iced_core::localized!(
             "photos-import-skipped",
             "count" => report.skipped
