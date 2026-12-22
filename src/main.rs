@@ -231,7 +231,9 @@ fn claim_gui_result(
         Ok(InstanceStart::Owner(_, _)) => {
             Err("could not establish single-writer ownership".to_owned())
         }
-        Err(error) => Err(format!("could not establish single-writer ownership: {error}")),
+        Err(error) => Err(format!(
+            "could not establish single-writer ownership: {error}"
+        )),
     }
 }
 

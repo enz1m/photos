@@ -79,7 +79,14 @@ pub(crate) fn registry() -> AppFunctionRegistry<CenterCall> {
             "captured_at": {"type": "integer"},
             "format": {"type": "string"}
         }),
-        &["photo_id", "name", "width", "height", "captured_at", "format"],
+        &[
+            "photo_id",
+            "name",
+            "width",
+            "height",
+            "captured_at",
+            "format",
+        ],
     );
     let search = FunctionSpec::new(
         "search_photos",
@@ -228,7 +235,11 @@ impl Photos {
         };
         if !self.center_loaded {
             if self.waiting_center_calls.len() >= WAITING_CALLS_MAX {
-                host.fail(call, "busy", "too many calls are waiting for Photos to load");
+                host.fail(
+                    call,
+                    "busy",
+                    "too many calls are waiting for Photos to load",
+                );
             } else {
                 self.waiting_center_calls.push((call, request));
             }
@@ -249,11 +260,7 @@ impl Photos {
         let waiting = std::mem::take(&mut self.waiting_center_calls);
         let mut tasks = Vec::new();
         for (call, request) in waiting {
-            if !self
-                .center
-                .as_ref()
-                .is_some_and(|host| host.is_live(&call))
-            {
+            if !self.center.as_ref().is_some_and(|host| host.is_live(&call)) {
                 continue;
             }
             let (task, outcome) = self.apply_center_call(request);
@@ -322,15 +329,15 @@ impl Photos {
                 if !self.library.index.by_id.contains_key(&pid) {
                     return (
                         Task::none(),
-                        Err(CenterFailure::new("not_found", "no photo has that photo_id")),
+                        Err(CenterFailure::new(
+                            "not_found",
+                            "no photo has that photo_id",
+                        )),
                     );
                 }
                 self.center_present_requested = true;
                 let task = self.update(Message::Open(pid));
-                (
-                    task,
-                    Ok(json!({ "photo_id": photo_id, "opened": true })),
-                )
+                (task, Ok(json!({ "photo_id": photo_id, "opened": true })))
             }
             CenterCall::AddToAlbum {
                 photo_id,
@@ -341,12 +348,19 @@ impl Photos {
                 if !self.library.index.by_id.contains_key(&pid) {
                     return (
                         Task::none(),
-                        Err(CenterFailure::new("not_found", "no photo has that photo_id")),
+                        Err(CenterFailure::new(
+                            "not_found",
+                            "no photo has that photo_id",
+                        )),
                     );
                 }
                 let album_idx = if let Some(id) = album_id {
                     self.catalog.albums.iter().position(|a| a.id == id)
-                } else if let Some(name) = album_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                } else if let Some(name) = album_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     let matches: Vec<usize> = self
                         .catalog
                         .albums
@@ -792,13 +806,19 @@ mod tests {
     }
 
     fn add_folder_intent(path: &std::path::Path) -> enzui_iced_core::activation::ApplicationIntent {
-        let uri = url::Url::from_file_path(path).expect("file uri").to_string();
+        let uri = url::Url::from_file_path(path)
+            .expect("file uri")
+            .to_string();
         enzui_iced_core::activation::ApplicationIntent::ActivateAction {
             name: format!("{}{uri}", crate::ADD_FOLDER_ACTION_PREFIX),
         }
     }
 
-    fn drive_until_idle(app: Photos, initial: Task<Message>, tasks: Arc<TaskHost<Message>>) -> Photos {
+    fn drive_until_idle(
+        app: Photos,
+        initial: Task<Message>,
+        tasks: Arc<TaskHost<Message>>,
+    ) -> Photos {
         let settled = run_background_loop(
             Background {
                 app,
@@ -903,7 +923,10 @@ mod tests {
         let mut app = drive_until_idle(app, boot, Arc::clone(&tasks));
         let task = app.apply_forwarded_intents(vec![add_folder_intent(&file_path)]);
         let app = drive_until_idle(app, task, tasks);
-        assert!(app.viewer.is_none(), "--add-folder on a file must not open viewer");
+        assert!(
+            app.viewer.is_none(),
+            "--add-folder on a file must not open viewer"
+        );
         assert!(app.catalog.sources.is_empty());
         assert!(
             app.notice.as_ref().is_some_and(|(_, is_err)| *is_err),
@@ -937,8 +960,14 @@ mod tests {
         let app = drive_until_idle(app, Task::batch([boot, present]), tasks);
         let canon_a = std::fs::canonicalize(&folder_a).expect("canon a");
         let canon_b = std::fs::canonicalize(&folder_b).expect("canon b");
-        assert!(app.catalog.sources.contains(&canon_a), "first queued folder must be added");
-        assert!(app.catalog.sources.contains(&canon_b), "second queued folder must be added");
+        assert!(
+            app.catalog.sources.contains(&canon_a),
+            "first queued folder must be added"
+        );
+        assert!(
+            app.catalog.sources.contains(&canon_b),
+            "second queued folder must be added"
+        );
         let saved = std::fs::read_to_string(&catalog_path).expect("catalog.json");
         assert!(saved.contains(&canon_a.to_string_lossy().into_owned()));
         assert!(saved.contains(&canon_b.to_string_lossy().into_owned()));
@@ -966,7 +995,11 @@ mod tests {
         app.busy = true;
         let generation = app.import_generation;
         let during = app.apply_forwarded_intents(vec![add_folder_intent(&folder)]);
-        assert_eq!(app.pending_add_folders.len(), 1, "folder must queue while busy");
+        assert_eq!(
+            app.pending_add_folders.len(),
+            1,
+            "folder must queue while busy"
+        );
         // Import finishes and clears `busy`, which must pump the queued folder.
         let finish = app.update(Message::ImportFinished(
             generation,

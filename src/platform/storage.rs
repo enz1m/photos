@@ -399,7 +399,6 @@ mod tests {
     }
 }
 
-
 const HOST_PATH_XATTR: &std::ffi::CStr = c"user.document-portal.host-path";
 
 /// Whether `path` lies inside a Flatpak document-portal mount
