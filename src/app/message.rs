@@ -181,6 +181,7 @@ pub(crate) enum Message {
     ResetEdit,
     SaveEdit,
     CancelEdit,
+    LeaveEdit,
     Preview(u64, u64, Result<Handle, String>),
     PreviewReady(u64, u64, Result<iced::widget::image::Allocation, String>),
     OriginalReady(u64, Result<iced::widget::image::Allocation, String>),

@@ -205,6 +205,13 @@ fn routing_navigation_requires_edit_decision_and_cancel_keeps_the_session() {
     dispatch(&mut app, Message::DismissDialog);
     assert!(app.pending_navigation.is_none());
     assert!(app.viewer.as_ref().expect("viewer").editing);
+    let escape = crate::app::shortcuts::catalog(&app)
+        .into_iter()
+        .find(|binding| binding.id() == "photos-back")
+        .expect("back binding");
+    dispatch(&mut app, escape.command().clone());
+    assert!(matches!(app.dialog, Some(Dialog::LeaveEdits)));
+    dispatch(&mut app, Message::DismissDialog);
     dispatch(&mut app, Message::Back);
     dispatch(&mut app, Message::SaveAndContinue);
     assert!(app.viewer.is_none());

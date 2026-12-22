@@ -102,7 +102,7 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
     {
         Message::SelectionMode(false)
     } else if app.viewer.as_ref().is_some_and(|viewer| viewer.editing) {
-        Message::CancelEdit
+        Message::LeaveEdit
     } else if app.viewer.is_some() && app.ai.running() {
         Message::AiCancel
     } else if app

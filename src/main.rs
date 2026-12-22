@@ -158,12 +158,13 @@ fn main() -> iced::Result {
         .title(app::Photos::title)
         .subscription(app::Photos::subscription)
         .theme(app::Photos::theme)
-        .exit_on_close_request(false)
         .window(
             identity.window_settings(
                 enzui_iced_widgets::app_shell::ShellLayout::FloatingTitlebarSidebar,
             ),
-        ),
+        )
+        // `window` replaces every window setting, so this has to follow it.
+        .exit_on_close_request(false),
         enzui_iced_widgets::app_setup::AppServices::default().localizer(localization::catalog()),
     )
 }

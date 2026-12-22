@@ -72,10 +72,7 @@ impl Photos {
                 | Message::Dialog(Dialog::Import)
                 | Message::DialogFrom(Dialog::Import, _)
                 | Message::Cloud(super::cloud::Event::Open(_) | super::cloud::Event::Connect)
-        ) && self
-            .viewer
-            .as_ref()
-            .is_some_and(|viewer| viewer.editing && viewer.recipe != viewer.before_edit)
+        ) && self.has_unsaved_edits()
         {
             self.pending_navigation = Some(Box::new(message));
             return self.open_dialog(Dialog::LeaveEdits);
@@ -1288,6 +1285,13 @@ impl Photos {
             {
                 return self.undo_video(matches!(message, Message::Undo));
             }
+            Message::LeaveEdit => {
+                return if self.has_unsaved_edits() {
+                    self.open_dialog(Dialog::LeaveEdits)
+                } else {
+                    self.update(Message::CancelEdit)
+                };
+            }
             Message::CancelEdit
                 if self
                     .viewer
@@ -1826,6 +1830,12 @@ impl Photos {
         }
     }
 
+    fn has_unsaved_edits(&self) -> bool {
+        self.viewer
+            .as_ref()
+            .is_some_and(|viewer| viewer.editing && viewer.recipe != viewer.before_edit)
+    }
+
     fn request_close(&mut self) -> Task<Message> {
         if self.cloud.busy && !self.cloud.cancellable() {
             self.notice(
@@ -1842,11 +1852,7 @@ impl Photos {
         self.cloud.sync.cancel();
         self.cloud.retire();
         self.cancel_chooser();
-        if self
-            .viewer
-            .as_ref()
-            .is_some_and(|viewer| viewer.editing && viewer.recipe != viewer.before_edit)
-        {
+        if self.has_unsaved_edits() {
             return self.open_dialog(Dialog::CloseEdits);
         }
         self.close_requested = true;
