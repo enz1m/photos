@@ -46,6 +46,23 @@ fn export_notice_uses_the_filename_until_a_portal_location_is_known() {
     );
 }
 
+#[test]
+fn a_double_click_on_remove_does_not_confirm_it() {
+    let (mut app, sandbox) = loaded();
+    let source = sandbox.path().join("Extra");
+    app.catalog.sources.push(source.clone());
+    dispatch(
+        &mut app,
+        Message::Dialog(Dialog::ConfirmRemoveSource(source.clone())),
+    );
+    dispatch(&mut app, Message::RemoveSource(source.clone()));
+    assert_eq!(app.catalog.sources, [source.clone()]);
+
+    app.dialog_opened = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    dispatch(&mut app, Message::RemoveSource(source));
+    assert!(app.catalog.sources.is_empty());
+}
+
 pub(super) fn dispatch(app: &mut Photos, message: Message) {
     let localizer = crate::localization::catalog();
     localizer.select(vec!["en-US".parse().expect("locale")]);

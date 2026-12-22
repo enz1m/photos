@@ -9,6 +9,8 @@ use photos_library::edit::{Crop, EditRecipe};
 
 use super::{Destination, Dialog, Message, Photos, PickPurpose};
 
+const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl Photos {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         #[cfg(feature = "center")]
@@ -1618,6 +1620,11 @@ impl Photos {
                 }
                 return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
+            // The confirmation appears under the pointer, so the second press of a
+            // double click must not answer it.
+            Message::RemoveSource(_)
+                if matches!(self.dialog, Some(Dialog::ConfirmRemoveSource(_)))
+                    && self.dialog_opened.elapsed() < DOUBLE_CLICK => {}
             Message::RemoveSource(path) => {
                 self.catalog.sources.retain(|source| source != &path);
                 if self.catalog.settings.import_destination.as_ref() == Some(&path) {
@@ -1770,6 +1777,7 @@ impl Photos {
         if matches!(dialog, Dialog::Settings) {
             self.settings_menu = None;
         }
+        self.dialog_opened = std::time::Instant::now();
         self.dialog_text = match dialog {
             Dialog::RenameAlbum(id) => self
                 .catalog

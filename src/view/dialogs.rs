@@ -308,7 +308,13 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
         | Dialog::CloseEdits
         | Dialog::LeaveEdits => {}
         Dialog::ConfirmRemoveSource(path) => {
-            content = content.push(enz_text(path.to_string_lossy()).size(TextSize::Footnote));
+            content = content.push(
+                enz_text(crate::platform::storage::display_source_path(
+                    path,
+                    &app.paths.storage.home,
+                ))
+                .size(TextSize::Footnote),
+            );
         }
     }
 

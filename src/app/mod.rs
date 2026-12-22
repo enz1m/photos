@@ -163,6 +163,7 @@ impl Photos {
             import_cancel: None,
             import_activity: Default::default(),
             dialog: None,
+            dialog_opened: std::time::Instant::now(),
             dialogs: Default::default(),
             dialog_text: String::new(),
             shortcuts: shortcuts::restore("").expect("empty shortcut overrides"),

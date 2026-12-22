@@ -437,6 +437,7 @@ pub(crate) struct Photos {
     pub import_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub(super) import_activity: super::import_activity::ImportActivity,
     pub dialog: Option<Dialog>,
+    pub(super) dialog_opened: std::time::Instant,
     pub dialogs: DialogStack<Dialog>,
     pub dialog_text: String,
     pub shortcuts: enzui_iced_core::EditableShortcutCatalog<()>,
