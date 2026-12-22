@@ -658,7 +658,7 @@ fn sync_interruption_folder_replacement_and_competing_owner_stop_without_partial
             .expect("owner rejected")
             .contains("Another Photos")
     );
-    drop(lease);
+    lease.unlock().expect("release lease");
     assert_eq!(sync::run(&provider, &plan, &state, &|| true).downloaded, 0);
     std::fs::rename(&folder, sandbox.path().join("retained")).expect("move folder");
     std::fs::create_dir(&folder).expect("replacement");

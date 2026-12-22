@@ -114,6 +114,16 @@ pub(crate) fn run_scoped(
     report
 }
 
+/// The lock on a sync folder. A child process that is just starting still holds a
+/// copy of the descriptor, so closing ours alone can leave the folder locked.
+struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 fn execute(
     provider: &dyn PhotoService,
     plan: &ServiceSync,
@@ -138,6 +148,7 @@ fn execute(
     lease
         .try_lock()
         .context("Another Photos process is syncing this folder")?;
+    let _lease = Lease(lease);
     let mut authority = StateAuthority::open_or_create(state)?;
     let mut ledger: Ledger = match authority.read_bounded(16 * 1024 * 1024)? {
         CustodySnapshot::Absent => Ledger {
