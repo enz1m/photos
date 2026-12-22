@@ -64,7 +64,7 @@ fn choice_row<'a>(
 ) -> EnzPreferencesRow<'a, Message> {
     enz_preferences_row(title)
         .id(iced::widget::Id::from(format!("photos-setting-{key}")))
-        .accessory_width(150.0)
+        .accessory_width(enzui_iced_theme::text_scale::ui_px(150.0))
         .label_min_width(90.0)
         .value_menu(
             current.to_owned(),

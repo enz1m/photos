@@ -234,8 +234,6 @@ fn connection(app: &Photos) -> Element<'_, Message> {
     let idle = !state.busy;
     let add: Element<'_, Message> = enz_button("Add", event(app, Event::New))
         .icon("plus")
-        .kind(ButtonKind::Quiet)
-        .size(ButtonSize::Sm)
         .enabled(idle)
         .id(iced::widget::Id::new("photos-service-add"))
         .aria_label("Add server")
@@ -396,7 +394,7 @@ fn backup(app: &Photos) -> Element<'_, Message> {
     body = body.push(
         enzui_iced_widgets::preferences_row::enz_preferences_row("Destination")
             .control(enz_text(scope).size(TextSize::Footnote))
-            .accessory_width(150.0)
+            .accessory_width(enzui_iced_theme::text_scale::ui_px(150.0))
             .label_min_width(90.0)
             .id(iced::widget::Id::new("photos-backup-destination")),
     );

@@ -18,7 +18,7 @@ const WIDE_SEARCH_MIN: f32 = 900.0;
 
 fn tokens() -> ShellTokens {
     ShellTokens {
-        sidebar_width: 232.0,
+        sidebar_width: enzui_iced_theme::text_scale::ui_px(232.0).clamp(232.0, 284.0),
         content_minimum: 600.0,
         sidebar_header: SidebarHeader::Inside,
         page_inset: 0.0,
