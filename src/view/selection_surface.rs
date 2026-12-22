@@ -243,7 +243,7 @@ impl Widget<Message, iced::Theme, iced::Renderer> for SelectionSurface<'_> {
                 .visible
                 .len()
                 .div_ceil(geometry.columns.max(1));
-            let bottom = (super::gallery_scroll::TOP_INSET
+            let bottom = (super::gallery_scroll::top_inset()
                 + rows as f32 * (geometry.tile_height + geometry.gap_y)
                 - bounds.height)
                 .max(0.0);

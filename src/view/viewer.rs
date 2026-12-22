@@ -416,7 +416,7 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(super::editor::view(app, false))
-                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::top_inset()))
             ]
             .into()
         }
@@ -427,7 +427,7 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(super::ai_panel::view(app, false))
-                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::top_inset()))
             ]
             .into()
         }
@@ -438,7 +438,7 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(info(app, false))
-                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::top_inset()))
             ]
             .into()
         }

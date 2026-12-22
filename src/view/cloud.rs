@@ -534,7 +534,7 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
     }
     let field_width = app.theme.theme().sizing.search_field_width;
     let height = enzui_iced_widgets::title_bar::shell_band_height()
-        .unwrap_or(enzui_iced_widgets::app_shell::DEFAULT_SHELL_TITLEBAR_HEIGHT);
+        .unwrap_or_else(enzui_iced_widgets::title_bar::titlebar_height);
     let field_height = enzui_iced_widgets::text_field::TextFieldSize::Md
         .tokens()
         .height;

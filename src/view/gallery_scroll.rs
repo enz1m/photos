@@ -12,8 +12,9 @@ use photos_library::catalog::GallerySections;
 
 use crate::app::{Destination, Grouping, Message, Photos};
 
-pub(crate) const TOP_INSET: f32 =
-    enzui_iced_widgets::app_shell::DEFAULT_SHELL_TITLEBAR_HEIGHT + 8.0;
+pub(crate) fn top_inset() -> f32 {
+    enzui_iced_widgets::title_bar::titlebar_height() + 8.0
+}
 const HEADER_HEIGHT: f32 = 40.0;
 type Tile = Option<image::Handle>;
 
@@ -57,7 +58,7 @@ impl GalleryLayout {
         let mut tile_rows = Vec::new();
         let heights = VariableHeightModel::new(rows.iter().map(|kind| {
             let height = match kind {
-                RowKind::Inset => TOP_INSET,
+                RowKind::Inset => top_inset(),
                 RowKind::Heading(_) => HEADER_HEIGHT,
                 RowKind::Tiles { start, count } => {
                     tile_rows.push((y, *start, *count));
@@ -221,7 +222,7 @@ where
         let source = Rc::new(Rows { source, layout });
         let build = Rc::clone(&build);
         enz_virtual_list_with_geometry(source, heights, move |_, item| match &item.kind {
-            RowKind::Inset => Space::new().height(TOP_INSET).into(),
+            RowKind::Inset => Space::new().height(top_inset()).into(),
             RowKind::Heading(label) => container(
                 enz_text(label)
                     .size(TextSize::Body)

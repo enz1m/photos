@@ -316,7 +316,7 @@ impl Photos {
         } else {
             224.0
         };
-        let first_row = ((self.library.scroll_top - crate::view::gallery_scroll::TOP_INSET)
+        let first_row = ((self.library.scroll_top - crate::view::gallery_scroll::top_inset())
             .max(0.0)
             / row_height)
             .floor()
