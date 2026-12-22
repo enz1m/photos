@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings has its pages in a sidebar, and every setting has an icon and a row of its own.
+
 ## 0.1.32 — 2026-12-22
 
 - Source folders show their real names and ask before one is removed.

@@ -52,7 +52,6 @@ pub(crate) struct RemovedFolder {
 impl Photos {
     pub(super) fn open_folders_page(&mut self) -> Task<Message> {
         self.settings_page = "folders".into();
-        self.settings_page_open = true;
         self.open_dialog(super::Dialog::Settings)
     }
 

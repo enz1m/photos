@@ -742,11 +742,6 @@ impl Photos {
                 self.shortcut_capture = None;
                 self.shortcut_feedback = None;
                 self.settings_page = page;
-                self.settings_page_open = true;
-                self.settings_menu = None;
-            }
-            Message::SettingsBack => {
-                self.settings_page_open = false;
                 self.settings_menu = None;
             }
             Message::SettingsMenu(menu) => {
@@ -1732,7 +1727,6 @@ impl Photos {
     ) -> Task<Message> {
         let dialog = if matches!(dialog, Dialog::Help) {
             self.settings_page = "shortcuts".into();
-            self.settings_page_open = true;
             Dialog::Settings
         } else {
             dialog

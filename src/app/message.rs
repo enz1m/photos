@@ -119,8 +119,6 @@ pub(crate) enum Message {
     Ignore,
     Density(i8),
     SettingsPage(String),
-    /// Back from a settings page to the page list (narrow windows).
-    SettingsBack,
     Shortcut(enzui_iced_widgets::editable_shortcuts::EditableShortcutsEvent),
     SettingsMenu(Option<String>),
     GallerySections(photos_library::catalog::GallerySections),

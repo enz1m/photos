@@ -170,7 +170,6 @@ impl Photos {
             shortcut_capture: None,
             shortcut_feedback: None,
             settings_page: "gallery".into(),
-            settings_page_open: false,
             settings_menu: None,
             folder_menu: Default::default(),
             removed_folder: None,

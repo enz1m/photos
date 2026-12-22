@@ -443,9 +443,6 @@ pub(crate) struct Photos {
     pub shortcut_capture: Option<String>,
     pub shortcut_feedback: Option<(String, String)>,
     pub settings_page: String,
-    /// A page is open over the page list in the narrow-window (stacked)
-    /// settings navigation. Kept between opens, like the page itself.
-    pub settings_page_open: bool,
     pub settings_menu: Option<String>,
     pub folder_menu: super::folders::FolderMenu,
     pub removed_folder: Option<super::folders::RemovedFolder>,

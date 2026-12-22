@@ -2,10 +2,9 @@ use enzui_iced_core::localization::text;
 use enzui_iced_core::placement::Alignment;
 use enzui_iced_widgets::button::enz_button;
 use enzui_iced_widgets::menu_button::enz_kebab_menu_button;
-use enzui_iced_widgets::preferences_group::enz_preferences_group;
 use enzui_iced_widgets::preferences_row::enz_preferences_row;
-use enzui_iced_widgets::row_card::enz_row_card;
-use enzui_iced_widgets::settings_dialog::{DialogSize, SettingsPage, enz_settings_dialog};
+use enzui_iced_widgets::row_card::{enz_row_card, enz_row_page};
+use enzui_iced_widgets::settings_dialog::{SettingsPage, enz_settings_dialog};
 use enzui_iced_widgets::text::{TextSize, TextTone, enz_text};
 use enzui_iced_widgets::toolbar_icon::enz_toolbar_icon;
 use iced::widget::{Space, column, container, responsive, row};
@@ -71,19 +70,14 @@ fn section<'a>(
     title: &str,
     id: &str,
     explanation: &str,
-    body: Element<'a, Message>,
+    rows: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    enz_preferences_group(
-        column![
-            container(heading(title, id, explanation, None)).padding(iced::Padding::ZERO.left(
-                enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x
-            )),
-            body
-        ]
-        .spacing(4.0),
-    )
-    .aria_label(title.to_owned())
-    .into_element()
+    column![
+        heading(title, id, explanation, None),
+        enz_row_card(rows.into_iter().enumerate())
+    ]
+    .spacing(8.0)
+    .into()
 }
 
 /// The folder's name and where it is, such as "Trip to Lisbon" and "Pictures".
@@ -209,18 +203,18 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         let usage = enz_preferences_row(format!("{:.1} MB · {} previews", app.thumbnail_usage.bytes as f64 / 1_000_000.0, app.thumbnail_usage.entries))
             .control(enz_toolbar_icon("trash-2", Message::ClearThumbnailCache).aria_label(text("photos-clear-cache")).tooltip(text("photos-clear-thumbnail-cache")).id(iced::widget::Id::new("photos-clear-thumbnail-cache")))
             .accessory_width(32.0).label_min_width(100.0).id(iced::widget::Id::new("photos-cache-usage"));
-        let general = column![
-            section("Library", "library", "Date separators group photo rows. Sorting changes their chronological order.", column![sections, sorting].into()),
+        let general = enz_row_page([
+            section("Library", "library", "Date separators group photo rows. Sorting changes their chronological order.", vec![sections, sorting]),
             section(&text("photos-ai-title"), "local-ai", &text("photos-ai-search-help"),
-                enz_preferences_row(text("photos-ai-search")).switch(prefs.description_search, Message::DescriptionSearch)
-                    .id(iced::widget::Id::new("photos-setting-description-search")).into()),
-            section("Previews", "previews", "Local thumbnail previews are saved on disk between launches. Clearing this cache never removes photos. Recent remote thumbnails are kept separately in memory.", column![cache, usage].into()),
-            section("Display", "display", "Full thumbnails fit the whole photo inside each tile. The information panel setting is remembered when reopening Photos.", column![
-                enz_preferences_row("Show full thumbnails").switch(prefs.contain_thumbnails, Message::ContainThumbnails).id(iced::widget::Id::new("photos-setting-contain")),
-                enz_preferences_row("Show names on hover").switch(prefs.show_names, Message::ShowNames).id(iced::widget::Id::new("photos-setting-names")),
-                enz_preferences_row("Show photo information").switch(app.catalog.viewer_info, |_| Message::ToggleInfo).id(iced::widget::Id::new("photos-setting-info")),
-            ].into()),
-        ].spacing(8.0);
+                vec![enz_preferences_row(text("photos-ai-search")).switch(prefs.description_search, Message::DescriptionSearch)
+                    .id(iced::widget::Id::new("photos-setting-description-search")).into()]),
+            section("Previews", "previews", "Local thumbnail previews are saved on disk between launches. Clearing this cache never removes photos. Recent remote thumbnails are kept separately in memory.", vec![cache, usage.into()]),
+            section("Display", "display", "Full thumbnails fit the whole photo inside each tile. The information panel setting is remembered when reopening Photos.", vec![
+                enz_preferences_row("Show full thumbnails").switch(prefs.contain_thumbnails, Message::ContainThumbnails).id(iced::widget::Id::new("photos-setting-contain")).into(),
+                enz_preferences_row("Show names on hover").switch(prefs.show_names, Message::ShowNames).id(iced::widget::Id::new("photos-setting-names")).into(),
+                enz_preferences_row("Show photo information").switch(app.catalog.viewer_info, |_| Message::ToggleInfo).id(iced::widget::Id::new("photos-setting-info")).into(),
+            ]),
+        ]);
         let mut folders = vec![app.paths.photos.clone()];
         for folder in &app.catalog.sources { if !folders.contains(folder) { folders.push(folder.clone()); } }
         if !folders.iter().any(|path| path == app.import_destination()) { folders.push(app.import_destination().to_owned()); }
@@ -235,14 +229,10 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         ]);
         let example = match prefs.import_layout { ImportLayout::Flat => "Photos / IMG_0001.jpg", ImportLayout::PerImport => "Photos / 2026-10-09 143000 Camera / IMG_0001.jpg", ImportLayout::YearMonth => "Photos / 2026 / 10 / IMG_0001.jpg" };
         let import_help = format!("Imports create new copies and never replace originals. Add destination folders on the Folders page. Current destination: {}. Example layout: {example}. Year/month uses the capture date, falling back to the file date.", app.import_destination().display());
-        let import = section("Import copies", "import-copies", &import_help, column![destination, layout].into());
-        let shortcuts = column![
-            container(heading("Keyboard shortcuts", "shortcuts", "Click a shortcut to record a replacement. Escape cancels recording; Backspace restores its default. Reset all shortcuts restores every default.", None))
-                .padding(iced::Padding::ZERO.left(enzui_iced_widgets::preferences_row::PreferencesRowTokens::default().padding_x)),
-            enzui_iced_widgets::editable_shortcuts::enz_editable_shortcuts(&app.shortcuts, app.shortcut_capture.as_deref(), Message::Shortcut)
-                .heading(false)
-                .feedback(app.shortcut_feedback.as_ref().map(|(action, reason)| (action.as_str(), reason.as_str()))).into_element(),
-        ].spacing(8.0);
+        let import = section("Import copies", "import-copies", &import_help, vec![destination, layout]);
+        let shortcuts = enzui_iced_widgets::editable_shortcuts::enz_editable_shortcuts(&app.shortcuts, app.shortcut_capture.as_deref(), Message::Shortcut)
+            .card()
+            .feedback(app.shortcut_feedback.as_ref().map(|(action, reason)| (action.as_str(), reason.as_str()))).into_element();
         let selected = match app.settings_page.as_str() {
             "folders" | "imports" | "shortcuts" | "services" | "about" => app.settings_page.as_str(),
             _ => "gallery",
@@ -250,20 +240,17 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         let builder = enz_settings_dialog(true, size)
             .title(text("photos-photos-settings"))
             .page_id_prefix("photos-settings-dialog")
-            .size(DialogSize::Small)
-            .page(SettingsPage::new("gallery", "General"), general)
-            .page(SettingsPage::new("folders", text("photos-folders")), folders_page(app, size.width))
-            .page(SettingsPage::new("imports", "Imports"), import)
-            .page(SettingsPage::new("shortcuts", "Shortcuts"), shortcuts)
-            .page_lazy(SettingsPage::new("services", enzui_iced_core::localization::text("photos-services")), move || super::cloud::settings(app))
+            .page_sidebar()
+            .page(SettingsPage::new("gallery", "General").icon("settings"), general)
+            .page(SettingsPage::new("folders", text("photos-folders")).icon("folder"), folders_page(app, size.width))
+            .page(SettingsPage::new("imports", "Imports").icon("download"), import)
+            .page_lazy(SettingsPage::new("services", enzui_iced_core::localization::text("photos-services")).icon("cloud"), move || super::cloud::settings(app))
+            .page(SettingsPage::new("shortcuts", "Shortcuts").icon("keyboard"), shortcuts)
             .page_lazy(enzui_iced_widgets::about_dialog::about_page(), || crate::about::INFO.page(Message::AboutLink))
             .selected(selected)
             .on_select(Message::SettingsPage)
-            .stacked_navigation(app.settings_page_open, Message::SettingsBack)
             .on_done(Message::DismissDialog);
-        let shortcuts_shown = selected == "shortcuts"
-            && (app.settings_page_open
-                || builder.resolved_nav() != enzui_iced_widgets::settings_dialog::SettingsNav::Stacked);
+        let shortcuts_shown = selected == "shortcuts";
         let builder = if shortcuts_shown {
             builder.action(enzui_iced_widgets::editable_shortcuts::editable_shortcuts_reset_all_action(|| {
                 Message::Shortcut(enzui_iced_widgets::editable_shortcuts::EditableShortcutsEvent::ResetAll)

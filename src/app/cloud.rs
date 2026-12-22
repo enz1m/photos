@@ -724,7 +724,6 @@ impl Photos {
                 self.cloud.section = SettingsSection::Upload;
                 self.cloud.status.clear();
                 self.settings_page = "services".into();
-                self.settings_page_open = true;
                 self.context.close();
                 return if matches!(self.dialog, Some(super::Dialog::Settings)) {
                     Task::none()
@@ -912,7 +911,6 @@ impl Photos {
                     };
                 }
                 self.settings_page = "services".into();
-                self.settings_page_open = true;
                 return self.update(Message::Dialog(super::Dialog::Settings));
             }
             Event::SearchClose => self.cloud.search_open = false,
@@ -1589,7 +1587,6 @@ impl Photos {
                         });
                         self.cloud.section = SettingsSection::Connection;
                         self.settings_page = "services".into();
-                        self.settings_page_open = true;
                         self.cloud.status =
                             "Unlock your keyring or enter this server's API key.".into();
                         return self.update(Message::Dialog(super::Dialog::Settings));
