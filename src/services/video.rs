@@ -144,7 +144,7 @@ fn run(
     Ok(output.stdout)
 }
 
-fn in_flatpak() -> bool {
+pub(super) fn in_flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
 }
 

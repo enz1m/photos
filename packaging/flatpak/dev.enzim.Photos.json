@@ -28,6 +28,23 @@
   },
   "modules": [
     {
+      "name": "libraw",
+      "buildsystem": "simple",
+      "build-commands": [
+        "./configure --disable-shared --disable-openmp --disable-jasper --enable-jpeg --enable-lcms",
+        "make -j \"${FLATPAK_BUILDER_N_JOBS:-2}\" bin/dcraw_emu",
+        "install -Dm755 bin/dcraw_emu /app/bin/dcraw_emu",
+        "install -Dm644 -t /app/share/licenses/dev.enzim.Photos/libraw COPYRIGHT LICENSE.CDDL LICENSE.LGPL"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://www.libraw.org/data/LibRaw-0.22.3.tar.gz",
+          "sha256": "789f3c33466210a1a0907f747a97c715d21bbf4af712f257fcbbd90111b227e4"
+        }
+      ]
+    },
+    {
       "name": "photos",
       "buildsystem": "simple",
       "build-commands": [

@@ -7,8 +7,9 @@ XL, Photoshop PSD/PSB composites and camera RAW formats. Discovery by extension
 does not guarantee that every codec variant or camera model can decode.
 
 ImageMagick handles AVIF, JPEG XL and Photoshop composites, including conversion
-to sRGB. RAW development uses LibRaw's `dcraw_emu`. Configure its private runtime
-under `~/.local/lib/enzim-photos/codecs/usr/` with the executable in `bin` and shared
+to sRGB. RAW development uses LibRaw's `dcraw_emu`, which the Flatpak includes.
+Elsewhere, configure its private runtime under
+`~/.local/lib/enzim-photos/codecs/usr/` with the executable in `bin` and shared
 libraries in `lib`. The app does not install codecs or replace system packages.
 Helpers require bubblewrap and util-linux `prlimit`; media helpers use FFmpeg.
 

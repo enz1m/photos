@@ -360,28 +360,25 @@ pub(crate) fn decode(
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<RgbaImage> {
     if scan::is_camera_raw(path) {
-        let mut args: Vec<OsString> = [
-            "/codecs/usr/bin/dcraw_emu",
-            "-w",
-            "-q",
-            "0",
-            "-T",
-            "-Z",
-            "-",
-        ]
-        .map(OsString::from)
-        .into();
+        let mut args: Vec<OsString> = ["-w", "-q", "0", "-T", "-Z", "-"]
+            .map(OsString::from)
+            .into();
         if limit.is_some() {
             args.push("-h".into());
         }
-        args.push("/input".into());
-        let output = helper(
-            bytes,
-            args,
-            raster::MAX_ENCODED_BYTES as usize,
-            cancelled,
-            true,
-        )?;
+        let output_limit = raster::MAX_ENCODED_BYTES as usize;
+        // The Flatpak brings its own decoder and cannot nest the helper's sandbox.
+        let output = if super::video::in_flatpak() {
+            let temporary = tempfile::tempdir()?;
+            let input = temporary.path().join("input");
+            std::fs::write(&input, bytes)?;
+            args.push(input.into());
+            run_prlimit("/app/bin/dcraw_emu", args, output_limit, cancelled)?
+        } else {
+            args.insert(0, "/codecs/usr/bin/dcraw_emu".into());
+            args.push("/input".into());
+            helper(bytes, args, output_limit, cancelled, true)?
+        };
         return raster::decode(&output, cancelled).map_err(Into::into);
     }
     if let Some(side) = limit
