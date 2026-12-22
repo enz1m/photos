@@ -830,6 +830,7 @@ fn library_grid<'a>(
                                 side,
                                 selected: app.cloud.selection.contains(&asset.id),
                                 video: asset.video,
+                                note: None,
                                 open: event(app, Event::Activate(id.clone(), false)),
                                 select: event(app, Event::Select(id.clone())),
                             },

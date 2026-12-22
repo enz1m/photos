@@ -201,7 +201,9 @@ where
         let geometry = grid.stretch_for_width((size.width - scrollbar.hit_width).max(1.0));
         app.library.geometry.set(geometry);
         let pitch = geometry.tile_height + geometry.gap_y;
-        let sections = if app.grouping == Grouping::All && app.destination != Destination::Albums {
+        let sections = if app.grouping == Grouping::All
+            && !matches!(app.destination, Destination::Albums | Destination::Deleted)
+        {
             app.catalog.settings.sections
         } else {
             GallerySections::None

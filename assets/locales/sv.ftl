@@ -291,3 +291,41 @@ photos-add-folder-choose = Lägg till mapp…
 photos-folder-added = Mappen har lagts till
 photos-folder-removed = ”{ $name }” togs bort. Fotona finns kvar på disken.
 photos-undo = Ångra
+photos-recently-deleted = Nyligen raderade
+photos-delete = Radera
+photos-recover = Återställ
+photos-delete-now = Radera nu
+photos-delete-all = Radera alla
+photos-deleted-stays = Finns kvar på { $name }
+photos-deleted-kept = Behålls
+photos-delete-for-good-note = Det går inte att ångra.
+photos-deleted-note = Raderade foton finns kvar här i 30 dagar och tas sedan bort för gott.
+photos-deleted-empty = Inga raderade foton
+photos-delete-read-only = Mappen är skrivskyddad, så dess foton kan inte raderas.
+photos-delete-disk-full = Disken är full, så foton kan inte raderas.
+photos-delete-older = Radera äldre
+photos-delete-failed = Några foton kunde inte flyttas. De finns kvar där de var.
+photos-deleted = { $count ->
+    [one] { $count } foto raderat
+   *[other] { $count } foton raderade
+}
+photos-recovered = { $count ->
+    [one] { $count } foto återställt
+   *[other] { $count } foton återställda
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto raderat för gott
+   *[other] { $count } foton raderade för gott
+}
+photos-days-left = { $count ->
+    [one] { $count } dag kvar
+   *[other] { $count } dagar kvar
+}
+photos-delete-for-good = { $count ->
+    [one] Radera { $count } foto för gott?
+   *[other] Radera { $count } foton för gott?
+}
+photos-selected-count = { $count ->
+    [one] { $count } markerat
+   *[other] { $count } markerade
+}

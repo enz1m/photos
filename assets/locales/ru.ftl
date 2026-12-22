@@ -298,3 +298,28 @@ photos-add-folder-choose = Добавить папку…
 photos-folder-added = Папка добавлена
 photos-folder-removed = Папка «{ $name }» убрана. Её фото остаются на диске.
 photos-undo = Отменить
+photos-recently-deleted = Недавно удалённые
+photos-delete = Удалить
+photos-recover = Восстановить
+photos-delete-now = Удалить сейчас
+photos-delete-all = Удалить все
+photos-deleted-stays = Остаётся на { $name }
+photos-deleted-kept = Сохранено
+photos-delete-for-good-note = Это действие нельзя отменить.
+photos-deleted-note = Удалённые фото хранятся здесь 30 дней, затем удаляются навсегда.
+photos-deleted-empty = Нет удалённых фото
+photos-delete-read-only = Эта папка доступна только для чтения, поэтому её фото нельзя удалить.
+photos-delete-disk-full = Диск заполнен, поэтому фото нельзя удалить.
+photos-delete-older = Удалить старые
+photos-delete-failed = Некоторые фото не удалось переместить. Они остались на своих местах.
+photos-deleted = Удалено { $count } фото
+photos-recovered = Восстановлено { $count } фото
+photos-deleted-for-good = Навсегда удалено { $count } фото
+photos-days-left = { $count ->
+    [one] Остался { $count } день
+    [few] Осталось { $count } дня
+    [many] Осталось { $count } дней
+   *[other] Осталось { $count } дня
+}
+photos-delete-for-good = Удалить { $count } фото навсегда?
+photos-selected-count = Выбрано: { $count }

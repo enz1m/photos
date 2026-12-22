@@ -6,6 +6,8 @@ image content, open server albums,
 import originals/albums, upload selected local originals or local albums, and
 synchronize a chosen folder automatically. All transfers are additive: no original is overwritten, replaced or
 deleted on either side. Remote edits and deletions are not propagated.
+Deleting a synchronized photo in Photos removes only the local copy; the server
+keeps its own, and the photo is not downloaded again.
 
 ## Connect and transfer photos
 

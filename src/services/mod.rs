@@ -8,6 +8,7 @@ use photos_library::edit::EditRecipe;
 use photos_library::{metadata, raster, scan};
 
 pub(crate) mod ai_mask;
+pub(crate) mod deleted;
 pub(crate) mod formats;
 pub(crate) mod import;
 pub(crate) mod library_root;
@@ -682,6 +683,10 @@ pub(crate) fn validate_source(path: &Path, home: &Path) -> Result<PathBuf> {
         "Cannot access that folder. Use Choose folder… to grant Photos access to folders outside Pictures.",
     )?;
     anyhow::ensure!(path.is_dir(), "Choose an existing folder.");
+    anyhow::ensure!(
+        path.iter().all(|part| part != scan::DELETED_FOLDER),
+        "Deleted photos can only be shown in Recently deleted."
+    );
     anyhow::ensure!(
         path.parent().is_some(),
         "Cannot add the filesystem root as a source folder."

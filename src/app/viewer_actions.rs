@@ -309,6 +309,16 @@ impl Photos {
                 Message::OpenContainingFolder,
                 true,
             ));
+            items.push(Item::separator());
+            items.push(
+                item(
+                    &enzui_iced_core::localization::text("photos-delete"),
+                    "trash-2",
+                    Message::Trash(super::trash::Event::Delete),
+                    self.can_delete(),
+                )
+                .destructive(true),
+            );
         }
         items
     }

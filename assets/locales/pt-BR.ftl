@@ -291,3 +291,41 @@ photos-add-folder-choose = Adicionar pasta…
 photos-folder-added = Pasta adicionada
 photos-folder-removed = “{ $name }” removida. As fotos continuam no disco.
 photos-undo = Desfazer
+photos-recently-deleted = Apagadas recentemente
+photos-delete = Apagar
+photos-recover = Recuperar
+photos-delete-now = Apagar agora
+photos-delete-all = Apagar tudo
+photos-deleted-stays = Continua em { $name }
+photos-deleted-kept = Mantida
+photos-delete-for-good-note = Isso não pode ser desfeito.
+photos-deleted-note = As fotos apagadas ficam aqui por 30 dias e depois são removidas de vez.
+photos-deleted-empty = Nenhuma foto apagada
+photos-delete-read-only = Esta pasta é somente leitura, então as fotos dela não podem ser apagadas.
+photos-delete-disk-full = O disco está cheio, então as fotos não podem ser apagadas.
+photos-delete-older = Apagar antigas
+photos-delete-failed = Não foi possível mover algumas fotos. Elas continuam onde estavam.
+photos-deleted = { $count ->
+    [one] { $count } foto apagada
+   *[other] { $count } fotos apagadas
+}
+photos-recovered = { $count ->
+    [one] { $count } foto recuperada
+   *[other] { $count } fotos recuperadas
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto apagada de vez
+   *[other] { $count } fotos apagadas de vez
+}
+photos-days-left = { $count ->
+    [one] Falta { $count } dia
+   *[other] Faltam { $count } dias
+}
+photos-delete-for-good = { $count ->
+    [one] Apagar { $count } foto de vez?
+   *[other] Apagar { $count } fotos de vez?
+}
+photos-selected-count = { $count ->
+    [one] { $count } selecionada
+   *[other] { $count } selecionadas
+}

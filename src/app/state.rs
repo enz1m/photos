@@ -29,6 +29,8 @@ pub(crate) enum Destination {
     Album(u64),
     Imports,
     Source(PathBuf),
+    /// Recently Deleted.
+    Deleted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +108,8 @@ pub(crate) enum Dialog {
     CleanMetadata,
     Cutout,
     DeleteAlbum(u64),
+    /// Removes these deleted photos for good.
+    DeleteForGood(Vec<PathBuf>),
     RenameAlbum(u64),
     CloseEdits,
     LeaveEdits,
@@ -245,6 +249,8 @@ pub(crate) struct ScanSnapshot {
     pub index: PhotoIndex,
     pub warnings: Vec<String>,
     pub truncated: bool,
+    pub deleted: Vec<crate::services::deleted::Item>,
+    pub writable: Vec<PathBuf>,
 }
 
 impl From<photos_library::scan::ScanReport> for ScanSnapshot {
@@ -254,6 +260,7 @@ impl From<photos_library::scan::ScanReport> for ScanSnapshot {
             photos: Arc::new(report.photos),
             warnings: report.warnings,
             truncated: report.truncated,
+            ..Default::default()
         }
     }
 }
@@ -445,7 +452,9 @@ pub(crate) struct Photos {
     pub settings_page: String,
     pub settings_menu: Option<String>,
     pub folder_menu: super::folders::FolderMenu,
-    pub removed_folder: Option<super::folders::RemovedFolder>,
+    /// What the action of the shown toast does.
+    pub toast_action: Option<super::trash::ToastAction>,
+    pub trash: super::trash::Trash,
     pub export_options: crate::services::ExportOptions,
     pub toasts: enzui_iced_widgets::toast_host::ToastHost,
     pub chooser: ChooserSession<PickRequest>,

@@ -15,6 +15,7 @@ pub(crate) mod shortcuts;
 mod state;
 #[cfg(test)]
 mod tests;
+pub(crate) mod trash;
 mod video;
 pub(crate) mod viewer_actions;
 mod work;
@@ -172,7 +173,8 @@ impl Photos {
             settings_page: "gallery".into(),
             settings_menu: None,
             folder_menu: Default::default(),
-            removed_folder: None,
+            toast_action: None,
+            trash: Default::default(),
             export_options: Default::default(),
             toasts: enzui_iced_widgets::toast_host::ToastHost::new()
                 .max_visible(2)

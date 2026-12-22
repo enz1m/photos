@@ -53,6 +53,10 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             text("photos-remove-album"),
             text("photos-only-the-album-is-removed-your-photos-stay-in"),
         ),
+        Dialog::DeleteForGood(photos) => (
+            enzui_iced_core::localized!("photos-delete-for-good", "count" => photos.len()),
+            text("photos-delete-for-good-note"),
+        ),
         Dialog::CloseEdits => (
             text("photos-save-edits-before-closing"),
             text("photos-the-original-is-unchanged-save-the-reversible"),
@@ -243,6 +247,7 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
         }
         Dialog::Help
         | Dialog::DeleteAlbum(_)
+        | Dialog::DeleteForGood(_)
         | Dialog::Settings
         | Dialog::VideoEdit
         | Dialog::CloseEdits
@@ -272,6 +277,10 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
             Some(("Save clean copy".into(), Message::Pick(PickPurpose::Clean)))
         }
         Dialog::DeleteAlbum(id) => Some(("Remove album".into(), Message::DeleteAlbum(*id))),
+        Dialog::DeleteForGood(photos) => Some((
+            text("photos-delete"),
+            Message::Trash(crate::app::trash::Event::Remove(photos.clone())),
+        )),
         Dialog::Help | Dialog::AddToAlbum | Dialog::Settings | Dialog::VideoEdit => None,
         Dialog::CloseEdits => Some((text("photos-save"), Message::SaveAndClose)),
         Dialog::LeaveEdits => Some((text("photos-save"), Message::SaveAndContinue)),
@@ -304,18 +313,23 @@ pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message>
     if let Some((label, message)) = confirm {
         buttons = buttons.push(
             enz_button(label, message)
-                .kind(if matches!(dialog, Dialog::DeleteAlbum(_)) {
-                    ButtonKind::Destructive
-                } else {
-                    ButtonKind::Accent
-                })
+                .kind(
+                    if matches!(dialog, Dialog::DeleteAlbum(_) | Dialog::DeleteForGood(_)) {
+                        ButtonKind::Destructive
+                    } else {
+                        ButtonKind::Accent
+                    },
+                )
                 .id(iced::advanced::widget::Id::new("photos-dialog-confirm"))
                 .size(ButtonSize::Sm)
                 .enabled(
                     !app.busy
                         && (matches!(
                             dialog,
-                            Dialog::DeleteAlbum(_) | Dialog::CloseEdits | Dialog::LeaveEdits
+                            Dialog::DeleteAlbum(_)
+                                | Dialog::DeleteForGood(_)
+                                | Dialog::CloseEdits
+                                | Dialog::LeaveEdits
                         ) || !app.dialog_text.trim().is_empty()),
                 ),
         );

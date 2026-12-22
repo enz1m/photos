@@ -46,6 +46,7 @@ impl Photos {
                     | Message::RenameAlbum(_)
                     | Message::AddToAlbum(_)
                     | Message::RemoveFromAlbum
+                    | Message::Trash(_)
                     | Message::DeleteAlbum(_)
                     | Message::RemoveSource(_)
                     | Message::ShowFolder(..)
@@ -633,6 +634,8 @@ impl Photos {
                         Arc::make_mut(&mut snapshot.photos).push(photo);
                     }
                 }
+                self.trash.items = std::mem::take(&mut snapshot.deleted);
+                self.trash.writable = std::mem::take(&mut snapshot.writable);
                 let retire = self.replace_scan(snapshot);
                 self.refresh_projection();
                 #[cfg(feature = "center")]
@@ -896,8 +899,12 @@ impl Photos {
             }
             Message::SelectAll => {
                 self.selection.enter_selection_mode();
-                self.selection
-                    .replace(self.library.order().iter().cloned(), None, None);
+                let order = if self.shows_deleted() {
+                    self.trash.order()
+                } else {
+                    self.library.order()
+                };
+                self.selection.replace(order.iter().cloned(), None, None);
             }
             Message::FavoriteSelection => {
                 let selected = self.selection.selected_in_order(self.library.order());
@@ -1088,7 +1095,7 @@ impl Photos {
                 );
                 self.toasts.update(event);
                 if undo {
-                    return self.restore_folder();
+                    return self.toast_action();
                 }
                 if self.toasts.is_empty() {
                     self.notice = None;
@@ -1530,6 +1537,7 @@ impl Photos {
                     return Task::batch([self.changed(), self.schedule_thumbnails()]);
                 }
             }
+            Message::Trash(event) => return self.trash_event(event),
             Message::DeleteAlbum(id) => {
                 self.catalog.albums.retain(|a| a.id != id);
                 self.destination = Destination::Albums;
@@ -1857,7 +1865,12 @@ impl Photos {
         if !self.close_requested {
             return Task::none();
         }
-        if self.busy || self.save_inflight || self.cloud.busy || self.cloud.sync.running.is_some() {
+        if self.busy
+            || self.trash.busy
+            || self.save_inflight
+            || self.cloud.busy
+            || self.cloud.sync.running.is_some()
+        {
             self.notice("Finishing photo work before closing…", false);
             return Task::none();
         }

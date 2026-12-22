@@ -97,6 +97,17 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
     } else {
         bindings.push(binding(app, "photos-select-all", Message::SelectAll));
     }
+    if app
+        .viewer
+        .as_ref()
+        .map_or(!app.selection.is_empty(), |viewer| !viewer.editing)
+    {
+        bindings.push(binding(
+            app,
+            "photos-delete",
+            Message::Trash(super::trash::Event::Delete),
+        ));
+    }
     let back = if app.viewer.is_none()
         && app.selection.mode() == enzui_iced_core::list_selection::SelectionMode::Selection
     {
@@ -249,6 +260,13 @@ pub(crate) fn defaults() -> Vec<ShortcutBinding<()>> {
         ShortcutBinding::new("photos-select-all", (), Shortcut::new(Modifier::CTRL, 'a'))
             .with_description(text("photos-select-all-photos"))
             .with_section("Application"),
+        ShortcutBinding::new(
+            "photos-delete",
+            (),
+            Shortcut::new(Modifier::NONE, NamedKey::Delete),
+        )
+        .with_description(text("photos-delete"))
+        .with_section("Application"),
         ShortcutBinding::new(
             "photos-back",
             (),

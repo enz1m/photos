@@ -291,3 +291,38 @@ photos-add-folder-choose = Aggiungi cartella…
 photos-folder-added = Cartella aggiunta
 photos-folder-removed = “{ $name }” rimossa. Le foto restano sul disco.
 photos-undo = Annulla
+photos-recently-deleted = Eliminate di recente
+photos-delete = Elimina
+photos-recover = Recupera
+photos-delete-now = Elimina ora
+photos-delete-all = Elimina tutto
+photos-deleted-stays = Resta su { $name }
+photos-deleted-kept = Conservata
+photos-delete-for-good-note = L’operazione non può essere annullata.
+photos-deleted-note = Le foto eliminate restano qui per 30 giorni, poi vengono rimosse definitivamente.
+photos-deleted-empty = Nessuna foto eliminata
+photos-delete-read-only = Questa cartella è di sola lettura, quindi le sue foto non possono essere eliminate.
+photos-delete-disk-full = Il disco è pieno, quindi le foto non possono essere eliminate.
+photos-delete-older = Elimina le più vecchie
+photos-delete-failed = Non è stato possibile spostare alcune foto. Sono ancora al loro posto.
+photos-deleted = { $count ->
+    [one] { $count } foto eliminata
+   *[other] { $count } foto eliminate
+}
+photos-recovered = { $count ->
+    [one] { $count } foto recuperata
+   *[other] { $count } foto recuperate
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto eliminata definitivamente
+   *[other] { $count } foto eliminate definitivamente
+}
+photos-days-left = { $count ->
+    [one] { $count } giorno rimasto
+   *[other] { $count } giorni rimasti
+}
+photos-delete-for-good = Eliminare definitivamente { $count } foto?
+photos-selected-count = { $count ->
+    [one] { $count } selezionata
+   *[other] { $count } selezionate
+}

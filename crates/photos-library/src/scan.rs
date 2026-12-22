@@ -8,6 +8,9 @@ use crate::catalog::{Photo, PhotoId};
 use crate::metadata;
 use crate::raster::MAX_ENCODED_BYTES;
 
+/// The hidden folder at the top of a library folder that keeps its deleted photos.
+pub const DELETED_FOLDER: &str = ".recently-deleted";
+
 /// Discovery caps prevent unexpected mount trees from monopolizing the process.
 #[derive(Debug, Clone, Copy)]
 pub struct ScanLimits {
@@ -33,6 +36,8 @@ pub struct ScanReport {
     pub skipped: usize,
     pub truncated: bool,
     pub cancelled: bool,
+    /// Folders of deleted photos found on the way; their contents are never listed.
+    pub deleted: Vec<PathBuf>,
 }
 
 /// Recursively discovers supported photos without following child symlinks.
@@ -103,6 +108,13 @@ fn scan_tree<'a>(
         } else {
             path
         };
+        if depth == 0
+            && path
+                .components()
+                .any(|part| part.as_os_str() == DELETED_FOLDER)
+        {
+            continue;
+        }
         let Ok(meta) = fs::symlink_metadata(&path) else {
             report.skipped += 1;
             continue;
@@ -145,6 +157,9 @@ fn scan_tree<'a>(
                     continue;
                 }
                 if child.file_name().as_encoded_bytes().starts_with(b".") {
+                    if kind.is_dir() && child.file_name() == DELETED_FOLDER {
+                        report.deleted.push(child.path());
+                    }
                     continue;
                 }
                 if stack.len().saturating_add(entries) >= limits.max_entries {

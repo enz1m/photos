@@ -182,6 +182,13 @@ pub(super) fn actions(
             viewer.loaded.is_some(),
         ),
         (
+            "photos-delete",
+            "trash-2",
+            text("photos-delete"),
+            Message::Trash(crate::app::trash::Event::Delete),
+            app.can_delete(),
+        ),
+        (
             "photos-edit",
             "sliders-horizontal",
             if video {

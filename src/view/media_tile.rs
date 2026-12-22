@@ -19,6 +19,8 @@ pub(super) struct Tile<'a> {
     pub side: f32,
     pub selected: bool,
     pub video: bool,
+    /// A note at the bottom of the picture.
+    pub note: Option<String>,
     pub open: Message,
     pub select: Message,
 }
@@ -58,7 +60,7 @@ pub(super) fn view<'a>(
                 .center_y(tile.side)
                 .into()
         };
-        let visible = hovered && app.catalog.settings.show_names;
+        let visible = hovered && app.catalog.settings.show_names && tile.note.is_none();
         let caption = container(
             enz_text(tile.label.clone())
                 .size(TextSize::Footnote)
@@ -127,7 +129,10 @@ pub(super) fn view<'a>(
             .style(PressableStyle::Plain)
             .selected(tile.selected)
             .padding(0.0)
-            .aria_label(format!("Open {}", tile.label))
+            .aria_label(match &tile.note {
+                Some(note) => format!("{}, {note}", tile.label),
+                None => format!("Open {}", tile.label),
+            })
             .id(iced::widget::Id::from(format!("photos-tile-{}", tile.key)));
         let mut layers = iced::widget::stack![
             base,
@@ -151,6 +156,26 @@ pub(super) fn view<'a>(
                     .height(Length::Fixed(tile.side))
                     .align_bottom(Length::Fixed(tile.side))
                     .align_right(Length::Fill),
+            );
+        }
+        if let Some(note) = &tile.note {
+            let badge = container(
+                enz_text(note.clone())
+                    .size(TextSize::Footnote)
+                    .lines(1)
+                    .color(iced::Color::WHITE),
+            )
+            .padding([2.0, 8.0])
+            .style(|_| iced::widget::container::Style {
+                background: Some(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.55).into()),
+                border: iced::Border::default().rounded(12.0),
+                ..Default::default()
+            });
+            layers = layers.push(
+                container(badge)
+                    .padding(6.0)
+                    .align_bottom(Length::Fixed(tile.side))
+                    .align_left(Length::Fill),
             );
         }
         if hovered || tile.selected {

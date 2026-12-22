@@ -193,6 +193,7 @@ pub(crate) enum Message {
     CreateAlbum,
     AddToAlbum(u64),
     RemoveFromAlbum,
+    Trash(super::trash::Event),
     DeleteAlbum(u64),
     RenameAlbum(u64),
     Pick(PickPurpose),

@@ -292,3 +292,38 @@ photos-add-folder-choose = Ordner hinzufügen…
 photos-folder-added = Ordner hinzugefügt
 photos-folder-removed = „{ $name }“ entfernt. Die Fotos bleiben auf dem Datenträger.
 photos-undo = Rückgängig
+photos-recently-deleted = Zuletzt gelöscht
+photos-delete = Löschen
+photos-recover = Wiederherstellen
+photos-delete-now = Jetzt löschen
+photos-delete-all = Alle löschen
+photos-deleted-stays = Bleibt auf { $name }
+photos-deleted-kept = Behalten
+photos-delete-for-good-note = Das kann nicht rückgängig gemacht werden.
+photos-deleted-note = Gelöschte Fotos bleiben 30 Tage hier und werden dann endgültig entfernt.
+photos-deleted-empty = Keine gelöschten Fotos
+photos-delete-read-only = Dieser Ordner ist schreibgeschützt. Seine Fotos können nicht gelöscht werden.
+photos-delete-disk-full = Der Datenträger ist voll. Fotos können nicht gelöscht werden.
+photos-delete-older = Ältere löschen
+photos-delete-failed = Einige Fotos konnten nicht verschoben werden. Sie sind noch am alten Ort.
+photos-deleted = { $count ->
+    [one] { $count } Foto gelöscht
+   *[other] { $count } Fotos gelöscht
+}
+photos-recovered = { $count ->
+    [one] { $count } Foto wiederhergestellt
+   *[other] { $count } Fotos wiederhergestellt
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } Foto endgültig gelöscht
+   *[other] { $count } Fotos endgültig gelöscht
+}
+photos-days-left = { $count ->
+    [one] Noch { $count } Tag
+   *[other] Noch { $count } Tage
+}
+photos-delete-for-good = { $count ->
+    [one] { $count } Foto endgültig löschen?
+   *[other] { $count } Fotos endgültig löschen?
+}
+photos-selected-count = { $count } ausgewählt

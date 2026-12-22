@@ -298,3 +298,35 @@ photos-add-folder-choose = फ़ोल्डर जोड़ें…
 photos-folder-added = फ़ोल्डर जोड़ा गया
 photos-folder-removed = “{ $name }” हटाया गया। इसकी फ़ोटो डिस्क पर रहेंगी।
 photos-undo = पूर्ववत करें
+photos-recently-deleted = हाल ही में हटाई गईं
+photos-delete = हटाएँ
+photos-recover = वापस लाएँ
+photos-delete-now = अभी हटाएँ
+photos-delete-all = सभी हटाएँ
+photos-deleted-stays = { $name } पर बनी रहेगी
+photos-deleted-kept = सहेजी गई
+photos-delete-for-good-note = इसे पूर्ववत नहीं किया जा सकता।
+photos-deleted-note = हटाई गई फ़ोटो यहाँ 30 दिन रहती हैं, फिर हमेशा के लिए हट जाती हैं।
+photos-deleted-empty = कोई हटाई गई फ़ोटो नहीं
+photos-delete-read-only = यह फ़ोल्डर केवल पढ़ने के लिए है, इसलिए इसकी फ़ोटो नहीं हटाई जा सकतीं।
+photos-delete-disk-full = डिस्क भर गई है, इसलिए फ़ोटो नहीं हटाई जा सकतीं।
+photos-delete-older = पुरानी हटाएँ
+photos-delete-failed = कुछ फ़ोटो नहीं ले जाई जा सकीं। वे अपनी जगह पर ही हैं।
+photos-deleted = { $count ->
+    [one] { $count } फ़ोटो हटाई गई
+   *[other] { $count } फ़ोटो हटाई गईं
+}
+photos-recovered = { $count ->
+    [one] { $count } फ़ोटो वापस लाई गई
+   *[other] { $count } फ़ोटो वापस लाई गईं
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } फ़ोटो हमेशा के लिए हटाई गई
+   *[other] { $count } फ़ोटो हमेशा के लिए हटाई गईं
+}
+photos-days-left = { $count } दिन बाकी
+photos-delete-for-good = { $count } फ़ोटो हमेशा के लिए हटाएँ?
+photos-selected-count = { $count ->
+    [one] { $count } चुनी गई
+   *[other] { $count } चुनी गईं
+}

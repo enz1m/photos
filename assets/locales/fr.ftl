@@ -291,3 +291,41 @@ photos-add-folder-choose = Ajouter un dossier…
 photos-folder-added = Dossier ajouté
 photos-folder-removed = « { $name } » retiré. Ses photos restent sur le disque.
 photos-undo = Annuler
+photos-recently-deleted = Supprimées récemment
+photos-delete = Supprimer
+photos-recover = Récupérer
+photos-delete-now = Supprimer maintenant
+photos-delete-all = Tout supprimer
+photos-deleted-stays = Reste sur { $name }
+photos-deleted-kept = Conservée
+photos-delete-for-good-note = Cette action est irréversible.
+photos-deleted-note = Les photos supprimées restent ici 30 jours, puis sont effacées définitivement.
+photos-deleted-empty = Aucune photo supprimée
+photos-delete-read-only = Ce dossier est en lecture seule : ses photos ne peuvent pas être supprimées.
+photos-delete-disk-full = Le disque est plein : les photos ne peuvent pas être supprimées.
+photos-delete-older = Supprimer les anciennes
+photos-delete-failed = Certaines photos n’ont pas pu être déplacées. Elles sont toujours à leur place.
+photos-deleted = { $count ->
+    [one] { $count } photo supprimée
+   *[other] { $count } photos supprimées
+}
+photos-recovered = { $count ->
+    [one] { $count } photo récupérée
+   *[other] { $count } photos récupérées
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } photo supprimée définitivement
+   *[other] { $count } photos supprimées définitivement
+}
+photos-days-left = { $count ->
+    [one] { $count } jour restant
+   *[other] { $count } jours restants
+}
+photos-delete-for-good = { $count ->
+    [one] Supprimer définitivement { $count } photo ?
+   *[other] Supprimer définitivement { $count } photos ?
+}
+photos-selected-count = { $count ->
+    [one] { $count } sélectionnée
+   *[other] { $count } sélectionnées
+}

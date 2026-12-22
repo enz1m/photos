@@ -118,6 +118,46 @@ async fn client(
     }
 }
 impl Photos {
+    /// Where a transfer rule keeps its history.
+    fn sync_history(&self, id: u64, rule: &TransferRule) -> Option<PathBuf> {
+        let account = self
+            .catalog
+            .services
+            .iter()
+            .find(|account| account.id == rule.account)?;
+        let mut key = format!(
+            "{}:{}:{}:{:?}",
+            rule.account,
+            account.url,
+            rule.plan.folder.display(),
+            rule.plan.album
+        );
+        // Receipt identities remain stable when a two-way plan migrates to independent rules.
+        if !rule.legacy_receipts {
+            key = format!("rule:{id}:{key}");
+        }
+        Some(self.paths.catalog.with_file_name(format!(
+            "service-sync-{:x}.json",
+            Sha256::digest(key.as_bytes())
+        )))
+    }
+
+    /// Every server photos are synced with, by name, and the histories of what it has.
+    pub(super) fn sync_histories(&self) -> Vec<(String, PathBuf)> {
+        self.catalog
+            .transfer_rules
+            .iter()
+            .filter_map(|(id, rule)| {
+                let account = self
+                    .catalog
+                    .services
+                    .iter()
+                    .find(|account| account.id == rule.account)?;
+                Some((account.name.clone(), self.sync_history(*id, rule)?))
+            })
+            .collect()
+    }
+
     pub(crate) fn cloud_sync_event(&mut self, event: Event) -> Task<Message> {
         match event {
             Event::New(direction) => {
@@ -412,34 +452,7 @@ impl Photos {
                         return self.next_transfer();
                     }
                 };
-                let account = self
-                    .catalog
-                    .services
-                    .iter()
-                    .find(|a| a.id == rule.account)
-                    .expect("rule account");
-                // Receipt identities remain stable when a two-way plan migrates to independent rules.
-                let key = if rule.legacy_receipts {
-                    format!(
-                        "{}:{}:{}:{:?}",
-                        rule.account,
-                        account.url,
-                        rule.plan.folder.display(),
-                        rule.plan.album
-                    )
-                } else {
-                    format!(
-                        "rule:{id}:{}:{}:{}:{:?}",
-                        rule.account,
-                        account.url,
-                        rule.plan.folder.display(),
-                        rule.plan.album
-                    )
-                };
-                let state = self.paths.catalog.with_file_name(format!(
-                    "service-sync-{:x}.json",
-                    Sha256::digest(key.as_bytes())
-                ));
+                let state = self.sync_history(id, &rule).expect("rule account");
                 let flag = self
                     .cloud
                     .sync

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Settings has its pages in a sidebar, and every setting has an icon and a row of its own.
+- Photos can be deleted. They stay in Recently deleted for 30 days, where they can be recovered or deleted for good.
 
 ## 0.1.32 — 2026-12-22
 

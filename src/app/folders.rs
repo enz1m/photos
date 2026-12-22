@@ -123,19 +123,16 @@ impl Photos {
             .duration(std::time::Duration::from_secs(8))
             .coalesce_key("photos-status"),
         );
-        self.removed_folder = Some(RemovedFolder {
+        self.toast_action = Some(super::trash::ToastAction::RestoreFolder(RemovedFolder {
             hidden: self.catalog.hidden_folders.remove(&folder),
             path: folder,
             index,
             import_destination,
-        });
+        }));
         Task::batch([self.changed(), self.scan()])
     }
 
-    pub(super) fn restore_folder(&mut self) -> Task<Message> {
-        let Some(removed) = self.removed_folder.take() else {
-            return Task::none();
-        };
+    pub(super) fn restore_folder(&mut self, removed: RemovedFolder) -> Task<Message> {
         if self.catalog.sources.contains(&removed.path) {
             return Task::none();
         }

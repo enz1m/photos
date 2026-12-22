@@ -260,7 +260,7 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
             .id("photos-window")
             .into_element();
     }
-    if app.destination != Destination::Albums {
+    if !matches!(app.destination, Destination::Albums | Destination::Deleted) {
         let labels = [
             text(if wide {
                 "photos-all"
@@ -416,7 +416,8 @@ fn library_actions(app: &Photos) -> Vec<ActionItem<'_, Message>> {
                 Destination::Album(id) => Some(id),
                 _ => None,
             })),
-            !app.selection.is_empty() || matches!(app.destination, Destination::Album(_)),
+            (!app.selection.is_empty() && !app.shows_deleted())
+                || matches!(app.destination, Destination::Album(_)),
         ),
         (
             "photos-import",
@@ -553,12 +554,19 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             "album",
             app.catalog.albums.len(),
         ),
+        (
+            Destination::Deleted,
+            text("photos-recently-deleted"),
+            "trash-2",
+            app.trash.items.len(),
+        ),
     ] {
         let id = match destination {
             Destination::Library => "photos-nav-library",
             Destination::Favorites => "photos-nav-favorites",
             Destination::Imports => "photos-nav-imports",
             Destination::Albums => "photos-nav-albums",
+            Destination::Deleted => "photos-nav-deleted",
             _ => unreachable!(),
         };
         sidebar = sidebar.push(

@@ -295,3 +295,48 @@ photos-add-folder-choose = Dodaj folder…
 photos-folder-added = Dodano folder
 photos-folder-removed = Usunięto „{ $name }”. Zdjęcia pozostają na dysku.
 photos-undo = Cofnij
+photos-recently-deleted = Ostatnio usunięte
+photos-delete = Usuń
+photos-recover = Odzyskaj
+photos-delete-now = Usuń teraz
+photos-delete-all = Usuń wszystkie
+photos-deleted-stays = Pozostaje w { $name }
+photos-deleted-kept = Zachowane
+photos-delete-for-good-note = Tej operacji nie można cofnąć.
+photos-deleted-note = Usunięte zdjęcia pozostają tu przez 30 dni, a potem znikają na stałe.
+photos-deleted-empty = Brak usuniętych zdjęć
+photos-delete-read-only = Ten folder jest tylko do odczytu, więc nie można usunąć jego zdjęć.
+photos-delete-disk-full = Dysk jest pełny, więc nie można usunąć zdjęć.
+photos-delete-older = Usuń starsze
+photos-delete-failed = Nie udało się przenieść niektórych zdjęć. Są nadal na swoim miejscu.
+photos-deleted = { $count ->
+    [one] Usunięto { $count } zdjęcie
+    [few] Usunięto { $count } zdjęcia
+    [many] Usunięto { $count } zdjęć
+   *[other] Usunięto { $count } zdjęcia
+}
+photos-recovered = { $count ->
+    [one] Odzyskano { $count } zdjęcie
+    [few] Odzyskano { $count } zdjęcia
+    [many] Odzyskano { $count } zdjęć
+   *[other] Odzyskano { $count } zdjęcia
+}
+photos-deleted-for-good = { $count ->
+    [one] Trwale usunięto { $count } zdjęcie
+    [few] Trwale usunięto { $count } zdjęcia
+    [many] Trwale usunięto { $count } zdjęć
+   *[other] Trwale usunięto { $count } zdjęcia
+}
+photos-days-left = { $count ->
+    [one] Został { $count } dzień
+    [few] Zostały { $count } dni
+    [many] Zostało { $count } dni
+   *[other] Zostało { $count } dnia
+}
+photos-delete-for-good = { $count ->
+    [one] Trwale usunąć { $count } zdjęcie?
+    [few] Trwale usunąć { $count } zdjęcia?
+    [many] Trwale usunąć { $count } zdjęć?
+   *[other] Trwale usunąć { $count } zdjęcia?
+}
+photos-selected-count = Zaznaczono { $count }

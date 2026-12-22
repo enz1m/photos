@@ -298,3 +298,38 @@ photos-add-folder-choose = Add folder…
 photos-folder-added = Folder added
 photos-folder-removed = “{ $name }” removed. Its photos stay on disk.
 photos-undo = Undo
+photos-recently-deleted = Recently deleted
+photos-delete = Delete
+photos-recover = Recover
+photos-delete-now = Delete now
+photos-delete-all = Delete all
+photos-deleted-stays = Stays on { $name }
+photos-deleted-kept = Kept
+photos-delete-for-good-note = This can't be undone.
+photos-deleted-note = Deleted photos stay here for 30 days, then they're removed for good.
+photos-deleted-empty = No deleted photos
+photos-delete-read-only = This folder is read-only, so its photos can't be deleted.
+photos-delete-disk-full = The disk is full, so photos can't be deleted.
+photos-delete-older = Delete older ones
+photos-delete-failed = Some photos couldn't be moved. They're still where they were.
+photos-deleted = { $count ->
+    [one] { $count } photo deleted
+   *[other] { $count } photos deleted
+}
+photos-recovered = { $count ->
+    [one] { $count } photo recovered
+   *[other] { $count } photos recovered
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } photo deleted for good
+   *[other] { $count } photos deleted for good
+}
+photos-days-left = { $count ->
+    [one] { $count } day left
+   *[other] { $count } days left
+}
+photos-delete-for-good = { $count ->
+    [one] Delete { $count } photo for good?
+   *[other] Delete { $count } photos for good?
+}
+photos-selected-count = { $count } selected

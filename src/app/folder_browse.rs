@@ -34,6 +34,13 @@ impl FolderBrowse {
         generation == self.generation && self.listing.take().is_some()
     }
 
+    pub(super) fn forget(&mut self, gone: &BTreeSet<PhotoId>) {
+        self.transient.retain(|id| !gone.contains(id));
+        if let BrowseState::Ready(order) = &mut self.state {
+            order.retain(|id| !gone.contains(id));
+        }
+    }
+
     pub(super) fn retire_listing(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         if let Some(listing) = self.listing.take() {

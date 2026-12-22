@@ -32,6 +32,17 @@ struct Receipt {
     digest: String,
 }
 
+/// The local photos that are also on the server, as far as this history knows.
+pub(crate) fn synced(state: &Path) -> BTreeSet<PathBuf> {
+    let ledger = std::fs::read(state)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Ledger>(&bytes).ok());
+    ledger.map_or_else(BTreeSet::new, |ledger| {
+        let downloaded = ledger.downloaded.into_values().map(|receipt| receipt.path);
+        downloaded.chain(ledger.uploaded.into_keys()).collect()
+    })
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Report {
     pub paths: Vec<PathBuf>,

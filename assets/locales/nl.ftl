@@ -291,3 +291,38 @@ photos-add-folder-choose = Map toevoegen…
 photos-folder-added = Map toegevoegd
 photos-folder-removed = ‘{ $name }’ verwijderd. De foto’s blijven op de schijf.
 photos-undo = Ongedaan maken
+photos-recently-deleted = Onlangs verwijderd
+photos-delete = Verwijderen
+photos-recover = Herstellen
+photos-delete-now = Nu verwijderen
+photos-delete-all = Alles verwijderen
+photos-deleted-stays = Blijft op { $name }
+photos-deleted-kept = Bewaard
+photos-delete-for-good-note = Dit kan niet ongedaan worden gemaakt.
+photos-deleted-note = Verwijderde foto’s blijven hier 30 dagen en worden daarna definitief gewist.
+photos-deleted-empty = Geen verwijderde foto’s
+photos-delete-read-only = Deze map is alleen-lezen, dus de foto’s kunnen niet worden verwijderd.
+photos-delete-disk-full = De schijf is vol, dus foto’s kunnen niet worden verwijderd.
+photos-delete-older = Oudere verwijderen
+photos-delete-failed = Sommige foto’s konden niet worden verplaatst. Ze staan nog op hun plek.
+photos-deleted = { $count ->
+    [one] { $count } foto verwijderd
+   *[other] { $count } foto’s verwijderd
+}
+photos-recovered = { $count ->
+    [one] { $count } foto hersteld
+   *[other] { $count } foto’s hersteld
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto definitief verwijderd
+   *[other] { $count } foto’s definitief verwijderd
+}
+photos-days-left = { $count ->
+    [one] Nog { $count } dag
+   *[other] Nog { $count } dagen
+}
+photos-delete-for-good = { $count ->
+    [one] { $count } foto definitief verwijderen?
+   *[other] { $count } foto’s definitief verwijderen?
+}
+photos-selected-count = { $count } geselecteerd

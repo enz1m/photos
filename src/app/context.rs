@@ -7,11 +7,13 @@ use enzui_iced_widgets::context_menu_host::{
 use iced::Task;
 use photos_library::catalog::PhotoId;
 
+use super::trash::Event;
 use super::{Destination, Dialog, Message, Photos};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Target {
     Photo(PhotoId),
+    Deleted(PhotoId),
     Viewer(super::viewer_actions::Owner),
     Sidebar(Destination),
 }
@@ -60,12 +62,13 @@ impl Photos {
         }
         let invoker = match &target {
             Target::Viewer(_) => unreachable!(),
-            Target::Photo(id) => format!("photos-tile-{}", id.0),
+            Target::Photo(id) | Target::Deleted(id) => format!("photos-tile-{}", id.0),
             Target::Sidebar(destination) => match destination {
                 Destination::Library => "photos-nav-library".into(),
                 Destination::Favorites => "photos-nav-favorites".into(),
                 Destination::Imports => "photos-nav-imports".into(),
                 Destination::Albums => "photos-nav-albums".into(),
+                Destination::Deleted => "photos-nav-deleted".into(),
                 Destination::Album(id) => format!("photos-nav-album-{id}"),
                 Destination::Source(path) if path == &self.paths.photos => "photos-nav-home".into(),
                 Destination::Source(path) => {
@@ -128,6 +131,22 @@ impl Photos {
                 }
                 actions.push(("photos-select-all", Message::SelectAll));
                 actions.push(("photos-clear-selection", Message::SelectionMode(false)));
+                if self.can_delete() {
+                    actions.push(("photos-delete", Message::Trash(Event::Delete)));
+                }
+            }
+            Target::Deleted(id) => {
+                self.selection.enter_selection_mode();
+                if !self.selection.contains(&id) {
+                    self.selection
+                        .replace([id.clone()], Some(id.clone()), Some(id));
+                }
+                actions.push(("photos-recover", Message::Trash(Event::Recover)));
+                actions.push(("photos-select-all", Message::SelectAll));
+                actions.push(("photos-clear-selection", Message::SelectionMode(false)));
+                if self.selected_deleted().any(|item| item.days_left.is_some()) {
+                    actions.push(("photos-delete-now", Message::Trash(Event::AskRemove)));
+                }
             }
             Target::Sidebar(destination) => {
                 actions.push(("photos-open", Message::Navigate(destination.clone())));
@@ -215,8 +234,11 @@ impl Photos {
                     "photos-clear-selection" => "square",
                     "photos-add-folder" => "folder-plus",
                     "photos-rescan" => "refresh-cw",
+                    "photos-recover" => "archive-restore",
+                    "photos-delete" | "photos-delete-now" => "trash-2",
                     _ => "circle",
-                }),
+                })
+                .destructive(matches!(label, "photos-delete" | "photos-delete-now")),
             );
         }
         self.context.open_restoring(

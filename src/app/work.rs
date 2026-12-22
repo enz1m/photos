@@ -77,6 +77,7 @@ impl Photos {
         }
         let destination_matches = match &self.destination {
             Destination::Library | Destination::Albums => true,
+            Destination::Deleted => false,
             Destination::Favorites => self.catalog.favorites.contains(&photo.id),
             Destination::Imports => self.catalog.imported.contains(&photo.id),
             Destination::Album(id) => self
@@ -103,6 +104,7 @@ impl Photos {
         *self.library.gallery_layout.get_mut() = None;
         self.library.recipes.clone_from(&self.catalog.edits);
         let query = self.query.trim().to_lowercase();
+        self.trash.project(&query);
         self.library.visible = self
             .library
             .photos
@@ -200,13 +202,17 @@ impl Photos {
         let roots = crate::services::roots(&home, &self.catalog);
         let hidden: Vec<_> = self.catalog.hidden_folders.iter().cloned().collect();
         let previous = Arc::clone(&self.library.photos);
+        let folders: Vec<_> = std::iter::once(home.clone())
+            .chain(self.catalog.sources.iter().cloned())
+            .collect();
+        let changes = self.catalog_authority.is_some();
         self.library.scan_count = 0;
         let (mut sender, progress) = iced::futures::channel::mpsc::channel(1);
         self.scan_cancel = Arc::default();
         let cancelled = Arc::clone(&self.scan_cancel);
         let task = self.scanner.submit(generation, move |context| {
             let mut last = std::time::Instant::now();
-            let report = crate::services::discovery(
+            let mut report = crate::services::discovery(
                 &home,
                 &roots,
                 &hidden,
@@ -236,10 +242,14 @@ impl Photos {
             if report.cancelled {
                 return (super::state::ScanSnapshot::default(), None);
             }
-            (
-                super::state::ScanSnapshot::from(report),
-                std::fs::canonicalize(&home).ok(),
-            )
+            let mut deleted = std::mem::take(&mut report.deleted);
+            let mut snapshot = super::state::ScanSnapshot::from(report);
+            if changes {
+                snapshot.writable = crate::services::deleted::writable(&folders, &mut deleted);
+                snapshot.deleted =
+                    crate::services::deleted::list(&deleted, crate::services::deleted::now());
+            }
+            (snapshot, std::fs::canonicalize(&home).ok())
         });
         Task::batch([
             Task::run(progress, move |(count, sample)| {
@@ -277,6 +287,20 @@ impl Photos {
         })
     }
 
+    /// The photo and edits behind an entry of the grid that is shown.
+    pub(crate) fn tile_photo(
+        &self,
+        index: usize,
+    ) -> (&photos_library::catalog::Photo, Option<&EditRecipe>) {
+        if self.shows_deleted() {
+            let item = &self.trash.items[index];
+            (&item.photo, item.edit.as_ref())
+        } else {
+            let photo = &self.library.photos[index];
+            (photo, self.catalog.edits.get(&photo.id))
+        }
+    }
+
     pub(crate) fn schedule_thumbnails(&mut self) -> Task<Message> {
         if self.viewer.is_some() {
             return Task::none();
@@ -309,30 +333,28 @@ impl Photos {
                 .take(count)
                 .filter_map(|album| album.cover)
                 .collect()
-        } else if self.grouping == super::Grouping::All || self.period_filter.is_some() {
+        } else if self.shows_deleted()
+            || self.grouping == super::Grouping::All
+            || self.period_filter.is_some()
+        {
+            let visible = if self.shows_deleted() {
+                &self.trash.visible
+            } else {
+                &self.library.visible
+            };
             let layout = self.library.gallery_layout.borrow();
             let rows = layout
                 .as_ref()
                 .map_or(&[][..], |layout| layout.tile_rows.as_slice());
             if rows.is_empty() {
-                self.library
-                    .visible
-                    .iter()
-                    .skip(first)
-                    .take(count)
-                    .copied()
-                    .collect()
+                visible.iter().skip(first).take(count).copied().collect()
             } else {
                 let top = (self.library.scroll_top - row_height).max(0.0);
                 let bottom = self.library.scroll_top + self.library.viewport_height + row_height;
                 rows[rows.partition_point(|(y, _, _)| *y + row_height < top)..]
                     .iter()
                     .take_while(|(y, _, _)| *y <= bottom)
-                    .flat_map(|(_, start, count)| {
-                        self.library.visible[*start..*start + *count]
-                            .iter()
-                            .copied()
-                    })
+                    .flat_map(|(_, start, count)| visible[*start..*start + *count].iter().copied())
                     .collect()
             }
         } else {
@@ -347,18 +369,17 @@ impl Photos {
         let limit = thumbnail_limit(
             self.density,
             self.destination == Destination::Albums
-                || (self.grouping != super::Grouping::All && self.period_filter.is_none()),
+                || (self.grouping != super::Grouping::All
+                    && self.period_filter.is_none()
+                    && !self.shows_deleted()),
             count,
         );
         self.library.thumbnail_limit = limit;
         let requests: Vec<_> = requested
             .into_iter()
             .map(|index| {
-                let photo = &self.library.photos[index];
-                (
-                    index,
-                    crate::services::thumbnail_key(photo, self.catalog.edits.get(&photo.id), limit),
-                )
+                let (photo, recipe) = self.tile_photo(index);
+                (index, crate::services::thumbnail_key(photo, recipe, limit))
             })
             .collect();
         for (key, (cancelled, _)) in &self.library.inflight {
@@ -380,7 +401,9 @@ impl Photos {
             {
                 continue;
             }
-            let charge = decode_charge(&self.library.photos[index]);
+            let (photo, recipe) = self.tile_photo(index);
+            let (photo, recipe) = (photo.clone(), recipe.cloned());
+            let charge = decode_charge(&photo);
             if reserved + charge > DECODE_BUDGET {
                 break;
             }
@@ -389,8 +412,6 @@ impl Photos {
             self.library
                 .inflight
                 .insert(key.clone(), (Arc::clone(&cancelled), charge));
-            let photo = self.library.photos[index].clone();
-            let recipe = self.catalog.edits.get(&photo.id).cloned();
             let store = self.thumbnail_store.clone();
             let generation = store.generation();
             let work = self.thumbnails.submit(generation, move |context| {
