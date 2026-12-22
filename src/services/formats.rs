@@ -244,7 +244,7 @@ fn probe_dimensions(input: &Path, cancelled: &(impl Fn() -> bool + Sync)) -> Res
             && width <= 32_768
             && height <= 32_768
             && width.saturating_mul(height) <= raster::MAX_PIXELS,
-        "image exceeds the 64 megapixel limit"
+        "This photo is larger than 64 megapixels"
     );
     Ok((u32::try_from(width)?, u32::try_from(height)?))
 }
@@ -257,7 +257,7 @@ fn decode_avif(
     anyhow::ensure!(!cancelled(), "decode cancelled");
     anyhow::ensure!(
         bytes.len() as u64 <= raster::MAX_ENCODED_BYTES,
-        "photo exceeds the encoded or 64 megapixel size limit"
+        "This photo is larger than 64 megapixels or 128 MB"
     );
     let temporary = tempfile::tempdir()?;
     let input = temporary.path().join("input.avif");
@@ -298,7 +298,9 @@ fn decode_avif(
 }
 
 // Use a reduced inverse DCT for large sequential RGB JPEGs. Leave
-// progressive, profiled and unusual images to the color-managed decoder.
+// progressive, profiled and unusual images to the color-managed decoder, except
+// for a photo with more pixels than that one admits: only the reduced pixels
+// are allocated here, so it can still be shown.
 pub(super) fn scaled_jpeg(
     bytes: &[u8],
     limit: u32,
@@ -312,16 +314,20 @@ pub(super) fn scaled_jpeg(
     if info.pixel_format != PixelFormat::RGB24
         || info.coding_process != CodingProcess::DctSequential
         || info.width.max(info.height) > 32768
-        || u64::from(info.width) * u64::from(info.height) > raster::MAX_PIXELS
         || info.width.max(info.height) / 2 < side
         || cancelled()
     {
         return None;
     }
+    let oversized = u64::from(info.width) * u64::from(info.height) > raster::MAX_PIXELS;
     let (w, h) = decoder.scale(side, side).ok()?;
+    if u64::from(w) * u64::from(h) > raster::MAX_PIXELS {
+        return None;
+    }
     decoder.set_max_decoding_buffer_size(usize::from(w) * usize::from(h) * 3);
     let rgb = decoder.decode().ok()?;
-    if cancelled() || decoder.icc_profile().is_some() {
+    let profile = decoder.icc_profile();
+    if cancelled() || (profile.is_some() && !oversized) {
         return None;
     }
     let mut image =
@@ -340,7 +346,11 @@ pub(super) fn scaled_jpeg(
         }
         image.apply_orientation(orientation);
     }
-    Some((image.into_rgba8(), dimensions))
+    let mut pixels = image.into_rgba8();
+    if let Some(profile) = profile {
+        raster::normalize_rgb(&mut pixels, &profile, cancelled).ok()?;
+    }
+    Some((pixels, dimensions))
 }
 
 pub(crate) fn decode(
@@ -398,8 +408,10 @@ pub(crate) fn decode(
         return super::pixels_from_handle(asset.handle);
     }
     anyhow::ensure!(!cancelled(), "decode cancelled");
-    if let Ok(pixels) = raster::decode(bytes, cancelled) {
-        return Ok(pixels);
+    match raster::decode(bytes, cancelled) {
+        Ok(pixels) => return Ok(pixels),
+        Err(error @ raster::RasterError::TooLarge) => return Err(error.into()),
+        Err(_) => {}
     }
     if is_avif(bytes) || extension(path) == "avif" {
         return decode_avif(bytes, limit, cancelled);
@@ -443,7 +455,7 @@ pub(crate) fn decode(
             && w <= 32768
             && h <= 32768
             && u64::from(w) * u64::from(h) <= raster::MAX_PIXELS,
-        "image exceeds the 64 megapixel limit"
+        "This photo is larger than 64 megapixels"
     );
     let mut args: Vec<OsString> = [
         "/usr/bin/magick",
@@ -481,7 +493,7 @@ fn check_decoder_limits<D: ImageDecoder>(decoder: &mut D) -> Result<()> {
             && w <= 32_768
             && h <= 32_768
             && u64::from(w) * u64::from(h) <= raster::MAX_PIXELS,
-        "image exceeds the 64 megapixel limit"
+        "This photo is larger than 64 megapixels"
     );
     let mut limits = Limits::default();
     limits.max_image_width = Some(32_768);

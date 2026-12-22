@@ -39,7 +39,8 @@ sequence support depends on the installed container and codec support.
 ## Resource and file safety
 
 Still-image admission is limited to 128 MiB encoded input and 64 megapixels for
-editing. Viewer work is separate from gallery thumbnails. Originals are bound
+editing and export. Larger sequential JPEGs are still shown at a reduced size.
+Viewer work is separate from gallery thumbnails. Originals are bound
 read-only to isolated helpers; cancellation and retired generations cannot
 replace a newer viewer or publish partial exports. Original files remain
 unchanged even when decoding or export fails.
