@@ -491,6 +491,11 @@ impl Photos {
 }
 
 impl Viewer {
+    /// Whether the crop is being drawn now. Behind another tab it waits unchanged.
+    pub(crate) fn cropping(&self) -> bool {
+        self.drawing_crop && self.tab == EditorTab::Crop
+    }
+
     pub(crate) fn motion(&self) -> Option<&crate::services::formats::Motion> {
         self.animation
             .as_deref()

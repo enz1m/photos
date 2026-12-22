@@ -6,7 +6,7 @@ pub(super) fn surface<'a>(app: &'a Photos, child: Element<'a, Message>) -> Eleme
     let Some(owner) = app.viewer_owner() else {
         return child;
     };
-    let image = if app.viewer.as_ref().is_some_and(|v| v.drawing_crop) {
+    let image = if app.viewer.as_ref().is_some_and(|v| v.cropping()) {
         child
     } else {
         enzui_iced_widgets::context_target::enz_context_target(child, move |at| {

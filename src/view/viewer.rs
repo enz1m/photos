@@ -113,7 +113,7 @@ pub(super) fn actions(
                 "check",
                 text("photos-done"),
                 Message::SaveEdit,
-                !viewer.drawing_crop,
+                !viewer.cropping(),
             ),
         ];
     }
@@ -240,7 +240,7 @@ pub(crate) fn view<'a>(
     } else {
         viewer.preview.as_ref()
     };
-    let image: Element<'_, Message> = if viewer.drawing_crop {
+    let image: Element<'_, Message> = if viewer.cropping() {
         crop_surface(app)
     } else if let Some(handle) = picture {
         let mut tokens = enzui_iced_widgets::image_viewer::ImageViewerTokens::from_palette(
@@ -390,7 +390,7 @@ pub(crate) fn view<'a>(
         Space::new().into()
     };
     let overlay = picture
-        .filter(|_| !viewer.editing && !viewer.drawing_crop && viewer.stream.is_none())
+        .filter(|_| !viewer.editing && !viewer.cropping() && viewer.stream.is_none())
         .and_then(|handle| super::ai_overlay::view(app, handle, viewer.transform));
     let picture = iced::widget::Stack::with_children(
         std::iter::once(image)

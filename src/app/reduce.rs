@@ -1142,8 +1142,6 @@ impl Photos {
             Message::EditorTab(tab) => {
                 if let Some(viewer) = self.viewer.as_mut() {
                     viewer.tab = tab;
-                    viewer.drawing_crop = false;
-                    viewer.crop_draft = None;
                 }
             }
             Message::Adjust(adjustment, value) => {
@@ -1313,8 +1311,10 @@ impl Photos {
             Message::Undo | Message::Redo => {
                 let undo = matches!(message, Message::Undo);
                 if let Some(viewer) = self.viewer.as_mut().filter(|v| v.editing) {
-                    viewer.drawing_crop = false;
-                    viewer.crop_draft = None;
+                    if viewer.cropping() {
+                        viewer.drawing_crop = false;
+                        viewer.crop_draft = None;
+                    }
                     let previous = if undo {
                         viewer.history.pop()
                     } else {
@@ -1333,7 +1333,8 @@ impl Photos {
             }
             Message::ResetEdit => return self.edit_with(|recipe| *recipe = EditRecipe::default()),
             Message::SaveEdit => {
-                if self.viewer.as_ref().is_some_and(|v| v.drawing_crop) {
+                if let Some(viewer) = self.viewer.as_mut().filter(|v| v.drawing_crop) {
+                    viewer.tab = super::EditorTab::Crop;
                     self.notice("Apply or cancel the crop first.", true);
                     return Task::none();
                 }
