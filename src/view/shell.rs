@@ -647,7 +647,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             })
             .count(nonzero_count(app.folder_count(&app.paths.photos)))
             .id_prefix("photos-nav-home")
-            .icon("folder-heart")
+            .icon("folder")
             .selected(
                 !app.cloud.open && app.destination == Destination::Source(app.paths.photos.clone()),
             )

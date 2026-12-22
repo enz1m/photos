@@ -187,9 +187,13 @@ pub(super) fn view(app: &Photos, direction: SyncDirection) -> Element<'_, Messag
         body = body.push(enz_preferences_group(rows).aria_label(title));
     } else if app.cloud.sync.draft.is_none() {
         body = body.push(
-            enz_text("No automatic rules")
-                .size(TextSize::Footnote)
-                .tone(TextTone::Muted),
+            enz_text(if app.catalog.services.is_empty() {
+                "Add a server under Connections first."
+            } else {
+                "No automatic rules"
+            })
+            .size(TextSize::Footnote)
+            .tone(TextTone::Muted),
         );
     }
     body.width(Length::Fill).into()

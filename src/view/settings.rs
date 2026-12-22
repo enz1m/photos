@@ -253,7 +253,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             .page_sidebar()
             .page(SettingsPage::new("gallery", "General").icon("settings"), general)
             .page(SettingsPage::new("folders", text("photos-folders")).icon("folder"), folders_page(app, size.width))
-            .page(SettingsPage::new("imports", "Imports").icon("download"), import)
+            .page(SettingsPage::new("imports", "Imports").icon("import"), import)
             .page_lazy(SettingsPage::new("services", enzui_iced_core::localization::text("photos-services")).icon("cloud"), move || super::cloud::settings(app))
             .page(SettingsPage::new("shortcuts", "Shortcuts").icon("keyboard"), shortcuts)
             .page_lazy(enzui_iced_widgets::about_dialog::about_page(), || crate::about::INFO.page(Message::AboutLink))

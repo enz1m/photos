@@ -44,7 +44,7 @@ fn button<'a>(
     };
     let primary = matches!(
         event,
-        Event::Upload | Event::ExportAlbum(_) | Event::Connect
+        Event::Upload | Event::ExportAlbum(_) | Event::Connect | Event::Backup(None)
     );
     let label = label.into();
     let accessible_name = match &event {
