@@ -60,14 +60,13 @@ fn run_process(request: ProcessRequest, cancelled: &(impl Fn() -> bool + Sync)) 
         finished.store(true, Ordering::Release);
         output
     })?;
-    anyhow::ensure!(
-        output.status.success(),
-        "decoder could not open this file: {}",
-        String::from_utf8_lossy(&output.stderr)
-            .chars()
-            .take(240)
-            .collect::<String>()
-    );
+    if !output.status.success() {
+        eprintln!(
+            "Photos: image decoder failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        anyhow::bail!("This file is damaged or isn't supported");
+    }
     anyhow::ensure!(!cancelled(), "decode cancelled");
     Ok(output.stdout)
 }
@@ -249,8 +248,9 @@ fn probe_dimensions(input: &Path, cancelled: &(impl Fn() -> bool + Sync)) -> Res
     Ok((u32::try_from(width)?, u32::try_from(height)?))
 }
 
-fn decode_avif(
+fn decode_with_ffmpeg(
     bytes: &[u8],
+    extension: &str,
     limit: Option<u32>,
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<RgbaImage> {
@@ -260,7 +260,7 @@ fn decode_avif(
         "This photo is larger than 64 megapixels or 128 MB"
     );
     let temporary = tempfile::tempdir()?;
-    let input = temporary.path().join("input.avif");
+    let input = temporary.path().join(format!("input.{extension}"));
     std::fs::write(&input, bytes)?;
     probe_dimensions(&input, cancelled)?;
     let mut args: Vec<OsString> = [
@@ -414,9 +414,16 @@ pub(crate) fn decode(
         Err(_) => {}
     }
     if is_avif(bytes) || extension(path) == "avif" {
-        return decode_avif(bytes, limit, cancelled);
+        return decode_with_ffmpeg(bytes, "avif", limit, cancelled);
     }
-    let format = match extension(path).as_str() {
+    let extension = extension(path);
+    // The Flatpak runtime has FFmpeg but not ImageMagick.
+    if matches!(extension.as_str(), "jxl" | "tga" | "psd")
+        && !Path::new("/usr/bin/magick").is_file()
+    {
+        return decode_with_ffmpeg(bytes, &extension, limit, cancelled);
+    }
+    let format = match extension.as_str() {
         "psd" => "PSD",
         "psb" => "PSB",
         "heic" | "heif" | "heics" | "heifs" => "HEIC",
