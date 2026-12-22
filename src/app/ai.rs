@@ -16,7 +16,6 @@ use enzui_ai::{Client, Error, Image, Options, PixelFormat, Rect};
 use enzui_iced_core::localization::text;
 use enzui_iced_core::portal::cancel::PortalCancel;
 use enzui_iced_core::portal::parent::ParentHandle;
-use enzui_iced_core::user_file::{self, SavePolicy};
 use enzui_iced_widgets::portal_parent::{ParentExport, export_parent, export_parent_task};
 use iced::{Task, window};
 use image::RgbaImage;
@@ -1001,7 +1000,7 @@ impl Photos {
                 self.ai.work = Some(Work::Export);
                 self.ai.phase = Some(Phase::Working);
                 let work = self.workers.submit(generation, move |context| {
-                    user_file::save_with(&path, SavePolicy::CreateNew, |output| {
+                    crate::services::save_new(&path, |output| {
                         for chunk in png.chunks(64 * 1024) {
                             if context.is_cancelled() {
                                 return Err(io::Error::from(io::ErrorKind::Interrupted));
@@ -1013,6 +1012,7 @@ impl Photos {
                         }
                         Ok(())
                     })
+                    .map_err(|error| crate::services::explain_save_failure(error, &path))
                     .map(|()| Output::Saved(path))
                 });
                 let (task, handle) = Task::perform(work, move |settled| {

@@ -277,6 +277,16 @@ impl ExportFormat {
         }
     }
 
+    /// Names a cutout, which is always a PNG.
+    pub(crate) fn name_cutout(path: PathBuf) -> PathBuf {
+        match Self::of(&path) {
+            Some(Self::Jpeg | Self::Webp) if crate::platform::document_id(&path).is_none() => {
+                path.with_extension("png")
+            }
+            _ => Self::Png.name_copy(path),
+        }
+    }
+
     /// Keeps a chosen name that already names an image format, and adds this format's
     /// extension to any other name. The document portal only publishes the exact name that
     /// was chosen, so those names are never changed.
@@ -440,7 +450,8 @@ fn export_encoded(
         }
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
-    save_new(path, &bytes).map_err(|error| explain_save_failure(error, path))?;
+    save_new(path, |output| output.write_all(&bytes))
+        .map_err(|error| explain_save_failure(error, path))?;
     Ok(path.to_owned())
 }
 
@@ -470,27 +481,30 @@ pub(crate) fn explain_save_failure(error: anyhow::Error, path: &Path) -> anyhow:
     error.context(reason)
 }
 
-/// Creates a new file; document-portal files are written in place because the portal
-/// filesystem cannot stage an unnamed inode.
-fn save_new(path: &Path, bytes: &[u8]) -> Result<()> {
+/// Creates a new file. The portal filesystem cannot stage an unnamed inode, so its files are
+/// staged under a hidden name in the same document folder.
+pub(crate) fn save_new(
+    path: &Path,
+    write: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>,
+) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
     if crate::platform::document_id(path).is_none() {
-        enzui_iced_core::user_file::save(
+        enzui_iced_core::user_file::save_with(
             path,
             enzui_iced_core::user_file::SavePolicy::CreateNew,
-            bytes,
+            write,
         )?;
         return Ok(());
     }
-    use std::io::Write as _;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
-        drop(file);
-        let _ = std::fs::remove_file(path);
-        return Err(error.into());
-    }
+    let mut staged = tempfile::Builder::new()
+        .prefix(".photos-")
+        .permissions(std::fs::Permissions::from_mode(0o666))
+        .tempfile_in(path.parent().context("the copy has no folder")?)?;
+    write(staged.as_file_mut())?;
+    staged.as_file().sync_all()?;
+    staged
+        .persist_noclobber(path)
+        .map_err(|error| error.error)?;
     Ok(())
 }
 

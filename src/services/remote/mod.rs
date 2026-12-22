@@ -359,6 +359,24 @@ pub(crate) fn save_original_as(
         .context("The copy filename is not supported")?;
     let mut copy = asset.clone();
     copy.name = safe_name(name)?;
+    if crate::platform::document_id(path).is_some() {
+        // The document portal only publishes the exact name that was chosen. Any other name
+        // in its folder stays hidden, so the download waits there under one.
+        copy.name = format!(".photos-{}", asset.name);
+        let staged = import_original(provider, &copy, parent, false, cancelled)?;
+        return rustix::fs::renameat_with(
+            rustix::fs::CWD,
+            &staged,
+            rustix::fs::CWD,
+            path,
+            rustix::fs::RenameFlags::NOREPLACE,
+        )
+        .map(|()| path.to_owned())
+        .map_err(|error| {
+            let _ = std::fs::remove_file(&staged);
+            super::explain_save_failure(std::io::Error::from(error).into(), path)
+        });
+    }
     import_original(provider, &copy, parent, false, cancelled)
 }
 

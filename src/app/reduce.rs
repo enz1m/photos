@@ -1970,7 +1970,9 @@ impl Photos {
             PickPurpose::VideoExport => self.export_video(path),
             PickPurpose::Cutout => Task::batch([
                 self.dismiss_dialog(),
-                self.start_ai(super::ai::Action::Save(path.with_extension("png"))),
+                self.start_ai(super::ai::Action::Save(
+                    crate::services::ExportFormat::name_cutout(path),
+                )),
             ]),
             PickPurpose::ImportDestination => {
                 self.catalog.settings.import_destination = Some(path);

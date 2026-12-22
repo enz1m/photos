@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use enzui_iced_core::cancellation::{CancelCause, CancelToken};
-use enzui_iced_core::user_file::{self, SavePolicy};
+use enzui_iced_core::user_file::SaveError;
 use enzui_services::process_transport::{ProcessRequest, StdinPolicy};
 use image::RgbaImage;
 use photos_library::raster;
@@ -441,7 +441,7 @@ pub(crate) fn copy_atomic(
 ) -> Result<()> {
     let input = raster::open_media(source)?;
     let mut input = input.take(raster::MAX_MEDIA_BYTES + 1);
-    let result = user_file::save_with(destination, SavePolicy::CreateNew, |output| {
+    let result = super::save_new(destination, |output| {
         let mut buffer = [0u8; 64 * 1024];
         let mut total = 0u64;
         loop {
@@ -461,9 +461,14 @@ pub(crate) fn copy_atomic(
     });
     match result {
         Ok(()) => Ok(()),
-        Err(error) if error.was_published() => Err(anyhow::anyhow!(error)
-            .context("media copy was published but its durability could not be confirmed")),
-        Err(error) => Err(error.into()),
+        Err(error)
+            if error
+                .downcast_ref::<SaveError>()
+                .is_some_and(SaveError::was_published) =>
+        {
+            Err(error.context("media copy was published but its durability could not be confirmed"))
+        }
+        Err(error) => Err(error),
     }
 }
 
