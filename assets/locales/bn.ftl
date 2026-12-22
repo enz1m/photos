@@ -280,8 +280,6 @@ photos-object-hair-drier = হেয়ার ড্রায়ার
 photos-object-toothbrush = টুথব্রাশ
 
 photos-loading-service = ফটো পরিষেবা লোড হচ্ছে
-photos-retry-loading = আবার লোড করার চেষ্টা করুন
-photos-retry-previews = পূর্বরূপ পুনরায় চেষ্টা করুন
 photos-image-actions = ফটো অ্যাকশন
 photos-clear-thumbnail-cache = থাম্বনেইল ক্যাশে সাফ করুন
 photos-services = পরিষেবাসমূহ

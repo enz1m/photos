@@ -120,6 +120,7 @@ pub(super) fn view<'a>(
             if tile.selected { "Deselect" } else { "Select" },
             tile.label
         ))
+        .tooltip("")
         .id(iced::widget::Id::from(format!("photos-check-{}", tile.key)));
         let activate = activate.clone();
         let open = tile.open.clone();

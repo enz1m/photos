@@ -111,10 +111,12 @@ fn gallery(
                 enz_toolbar_icon("minus", Message::Density(-1))
                     .id(iced::advanced::widget::Id::new("photos-density-smaller"))
                     .aria_label(text("photos-smaller-thumbnails"))
+                    .tooltip("")
                     .enabled(app.density > 0),
                 enz_toolbar_icon("plus", Message::Density(1))
                     .id(iced::advanced::widget::Id::new("photos-density-larger"))
                     .aria_label(text("photos-larger-thumbnails"))
+                    .tooltip("")
                     .enabled(app.density < 7)
             ]
             .spacing(4.0),
@@ -215,7 +217,8 @@ fn deleted_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
     } else {
         let clear = enz_toolbar_icon("x", Message::SelectionMode(false))
             .id(iced::advanced::widget::Id::new("photos-selection-mode"))
-            .aria_label(text("photos-clear-selection"));
+            .aria_label(text("photos-clear-selection"))
+            .tooltip("");
         let count = selected_count(app.selected_deleted().count());
         let recover = button(
             "photos-recover",
@@ -266,12 +269,14 @@ fn selected_count<'a>(count: usize) -> Element<'a, Message> {
 fn selection_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
     let clear = enz_toolbar_icon("x", Message::SelectionMode(false))
         .id(iced::advanced::widget::Id::new("photos-selection-mode"))
-        .aria_label(text("photos-clear-selection"));
+        .aria_label(text("photos-clear-selection"))
+        .tooltip("");
     let selected = app.selection.selected_in_order(app.library.order()).len();
     let count = selected_count(selected);
     let favorite = enz_toolbar_icon("heart", Message::FavoriteSelection)
         .id(iced::advanced::widget::Id::new("photos-selection-favorite"))
         .aria_label(text("photos-favorite-selected-photos"))
+        .tooltip("")
         .enabled(selected > 0);
     let album = enz_button(
         text("photos-add-to-album"),
@@ -293,7 +298,7 @@ fn selection_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
     let delete = enz_toolbar_icon("trash-2", Message::Trash(Event::Delete))
         .id(iced::widget::Id::new("photos-selection-delete"))
         .aria_label(text("photos-delete"))
-        .tooltip(text("photos-delete"))
+        .tooltip("")
         .enabled(app.can_delete());
     if compact {
         column![

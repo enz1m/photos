@@ -89,8 +89,8 @@ fn icon<'a>(
 ) -> Element<'a, Message> {
     let label = label.into();
     enz_toolbar_icon(icon, self::event(app, event))
-        .aria_label(label.clone())
-        .tooltip(label)
+        .tooltip(super::controls::hint(icon, &label))
+        .aria_label(label)
         .enabled(enabled)
         .id(iced::widget::Id::from(format!(
             "photos-service-{}",
@@ -454,6 +454,7 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
             .leading(super::controls::glass_chrome(
                 enz_toolbar_icon("arrow-left", event(app, Event::SearchClose))
                     .aria_label("Close service search")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-search-back")),
             ))
             .push(search(app, true))
@@ -470,13 +471,16 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
             row![
                 enz_toolbar_icon("arrow-left", event(app, Event::Back))
                     .aria_label("Back to service library")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-back")),
                 enz_toolbar_icon("chevron-left", event(app, Event::Step(-1)))
                     .aria_label("Previous service photo")
+                    .tooltip("")
                     .enabled(position.is_some_and(|i| i > 0))
                     .id(iced::widget::Id::new("photos-service-photo-previous")),
                 enz_toolbar_icon("chevron-right", event(app, Event::Step(1)))
                     .aria_label("Next service photo")
+                    .tooltip("")
                     .enabled(position.is_some_and(|i| {
                         state
                             .page
@@ -493,6 +497,7 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
                 row![
                     enz_toolbar_icon("arrow-left", event(app, Event::Back))
                         .aria_label("Back to service albums")
+                        .tooltip("")
                         .id(iced::widget::Id::new("photos-service-albums-back")),
                     enz_text(&album.name).lines(1),
                 ]
@@ -671,6 +676,7 @@ pub(crate) fn view<'a>(
             .push(
                 enz_toolbar_icon("x", event(app, Event::ClearSelection))
                     .aria_label("Clear service selection")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-clear-selection")),
             )
             .push(enz_text(format!("{} selected", state.selection.len())));
@@ -691,10 +697,12 @@ pub(crate) fn view<'a>(
             row![
                 enz_toolbar_icon("minus", Message::Density(-1))
                     .aria_label("Smaller thumbnails")
+                    .tooltip("")
                     .enabled(app.density > 0)
                     .id(iced::widget::Id::new("photos-service-smaller")),
                 enz_toolbar_icon("plus", Message::Density(1))
                     .aria_label("Larger thumbnails")
+                    .tooltip("")
                     .enabled(app.density < 7)
                     .id(iced::widget::Id::new("photos-service-larger")),
             ]
@@ -921,7 +929,7 @@ fn load_footer(app: &Photos) -> Element<'_, Message> {
                 enz_text(error).size(TextSize::Footnote).width(Length::Fill),
                 enz_toolbar_icon("refresh-cw", event(app, Event::RetryMore))
                     .aria_label("Retry loading")
-                    .tooltip(enzui_iced_core::localization::text("photos-retry-loading"))
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-retry-loading"))
             ]
             .spacing(8.0),
@@ -938,7 +946,7 @@ fn load_footer(app: &Photos) -> Element<'_, Message> {
                 super::settings::info("service-preview-error", "preview error", error),
                 enz_toolbar_icon("refresh-cw", event(app, Event::RetryPreviews))
                     .aria_label("Retry previews")
-                    .tooltip(enzui_iced_core::localization::text("photos-retry-previews"))
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-retry-previews"))
             ]
             .spacing(4.0),

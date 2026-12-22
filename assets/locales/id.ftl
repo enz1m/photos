@@ -280,8 +280,6 @@ photos-object-hair-drier = Pengering rambut
 photos-object-toothbrush = Sikat gigi
 
 photos-loading-service = Memuat layanan foto
-photos-retry-loading = Coba lagi memuat
-photos-retry-previews = Coba lagi pratinjau
 photos-image-actions = Tindakan foto
 photos-clear-thumbnail-cache = Hapus cache gambar kecil
 photos-services = Layanan

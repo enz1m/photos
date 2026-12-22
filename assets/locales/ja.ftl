@@ -280,8 +280,6 @@ photos-object-hair-drier = ヘアドライヤー
 photos-object-toothbrush = 歯ブラシ
 
 photos-loading-service = 写真サービスを読み込み中
-photos-retry-loading = ロードを再試行します
-photos-retry-previews = プレビューを再試行する
 photos-image-actions = 写真のアクション
 photos-clear-thumbnail-cache = サムネイルキャッシュをクリア
 photos-services = サービス

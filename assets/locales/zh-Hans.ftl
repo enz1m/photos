@@ -280,8 +280,6 @@ photos-object-hair-drier = 吹风机
 photos-object-toothbrush = 牙刷
 
 photos-loading-service = 正在加载照片服务
-photos-retry-loading = 重试加载
-photos-retry-previews = 重试预览
 photos-image-actions = 照片操作
 photos-clear-thumbnail-cache = 清除缩略图缓存
 photos-services = 服务

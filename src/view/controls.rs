@@ -53,6 +53,15 @@ pub(crate) fn glass_tabs<'a>(
     .into_element()
 }
 
+/// Hover text for an icon button, left out where the icon is familiar.
+pub(crate) fn hint<'a>(icon: &str, label: &'a str) -> &'a str {
+    match icon {
+        "x" | "check" | "heart" | "heart.fill" | "trash-2" | "search" | "settings"
+        | "refresh-cw" | "play" | "square" => "",
+        _ => label,
+    }
+}
+
 pub(crate) fn icon_action<'a>(
     prefix: &'static str,
     id: &'static str,
@@ -75,7 +84,8 @@ pub(crate) fn icon_action<'a>(
             .with_enabled(enabled),
         move |action, _| {
             enzui_iced_widgets::toolbar_icon::enz_toolbar_icon(icon, action.message().clone())
-                .label(action.label())
+                .aria_label(action.label())
+                .tooltip(hint(icon, action.label()))
                 .enabled(action.is_enabled())
                 .id(enzui_iced_core::identity::OwnerId::of_kind(
                     enzui_iced_widgets::action_bar::COMMAND_ID_KIND,

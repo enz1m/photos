@@ -280,8 +280,6 @@ photos-object-hair-drier = Фен
 photos-object-toothbrush = Зубная щетка
 
 photos-loading-service = Загрузка фотосервиса
-photos-retry-loading = Повторить загрузку
-photos-retry-previews = Повторить предварительный просмотр
 photos-image-actions = Фото-действия
 photos-clear-thumbnail-cache = Очистить кэш миниатюр
 photos-services = Службы

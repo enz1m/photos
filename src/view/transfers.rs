@@ -32,7 +32,7 @@ fn icon<'a>(
 ) -> Element<'a, Message> {
     enz_toolbar_icon(name.to_owned(), message(event))
         .aria_label(label.to_owned())
-        .tooltip(label.to_owned())
+        .tooltip(super::controls::hint(name, label))
         .id(iced::widget::Id::from(format!("photos-transfer-{id}")))
         .enabled(enabled)
         .into_element()

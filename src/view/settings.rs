@@ -158,7 +158,7 @@ fn folders_page(app: &Photos, width: f32) -> Element<'_, Message> {
         enz_toolbar_icon("plus", pick)
             .enabled(!app.busy)
             .aria_label(text("photos-add-folder-choose"))
-            .tooltip(text("photos-add-folder-choose"))
+            .tooltip("")
             .id(id)
             .into_element()
     } else {
@@ -211,7 +211,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         let cache = choice_row(app, "thumbnail-cache", "Cache limit", &cache_label, [0, 10, 30, 50, 100, 250, 500].into_iter().map(|mb| (if mb == 0 { "Off".into() } else { format!("{mb} MB") }, Message::ThumbnailCacheLimit(mb))).collect()).icon("hard-drive").into_element();
         let usage = enz_preferences_row(format!("{} · {} previews", super::file_size(app.thumbnail_usage.bytes), app.thumbnail_usage.entries))
             .icon("images")
-            .control(enz_toolbar_icon("trash-2", Message::ClearThumbnailCache).aria_label(text("photos-clear-cache")).tooltip(text("photos-clear-thumbnail-cache")).id(iced::widget::Id::new("photos-clear-thumbnail-cache")))
+            .control(enz_toolbar_icon("trash-2", Message::ClearThumbnailCache).aria_label(text("photos-clear-cache")).tooltip("").id(iced::widget::Id::new("photos-clear-thumbnail-cache")))
             .accessory_width(32.0).label_min_width(100.0).id(iced::widget::Id::new("photos-cache-usage"));
         let general = enz_row_page([
             section("Library", "library", "Date separators group photo rows. Sorting changes their chronological order.", vec![sections, sorting]),

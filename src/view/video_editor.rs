@@ -37,6 +37,7 @@ pub(crate) fn view(app: &Photos, compact: bool) -> Element<'_, Message> {
         enz_toolbar_icon(if playing { "pause" } else { "play" }, Message::Playback)
             .id(iced::widget::Id::new("photos-video-play"))
             .aria_label(text("photos-preview-selected-range"))
+            .tooltip("")
             .enabled(status.is_some_and(|s| s.seekable)),
         enz_toolbar_icon("step-forward", Message::VideoStep)
             .id(iced::widget::Id::new("photos-video-next-frame"))
@@ -129,7 +130,8 @@ pub(crate) fn view(app: &Photos, compact: bool) -> Element<'_, Message> {
     let tools = row![
         enz_toolbar_icon("rotate-cw", Message::VideoRotate)
             .id(iced::widget::Id::new("photos-video-rotate"))
-            .aria_label(text("photos-rotate-clockwise")),
+            .aria_label(text("photos-rotate-clockwise"))
+            .tooltip(""),
         enz_toolbar_icon("flip-horizontal-2", Message::VideoFlip)
             .id(iced::widget::Id::new("photos-video-flip"))
             .aria_label(text("photos-flip-horizontally"))

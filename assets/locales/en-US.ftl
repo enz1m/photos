@@ -280,8 +280,6 @@ photos-object-hair-drier = Hair dryer
 photos-object-toothbrush = Toothbrush
 
 photos-loading-service = Loading photo service
-photos-retry-loading = Retry loading
-photos-retry-previews = Retry previews
 photos-image-actions = Photo actions
 photos-clear-thumbnail-cache = Clear thumbnail cache
 photos-services = Services

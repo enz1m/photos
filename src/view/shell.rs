@@ -173,7 +173,8 @@ fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
             .leading(super::controls::glass_chrome(
                 enz_toolbar_icon("arrow-left", Message::CloseSearch)
                     .id(iced::widget::Id::new("photos-search-back"))
-                    .aria_label(text("photos-close-search")),
+                    .aria_label(text("photos-close-search"))
+                    .tooltip(""),
             ))
             .push(search_field(app, true))
             .fluid_content(120.0)
@@ -247,7 +248,8 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                             "Back to years"
                         } else {
                             "Back to months"
-                        }),
+                        })
+                        .tooltip(""),
                     iced::widget::container(
                         enzui_iced_widgets::text::enz_text(label)
                             .weight(iced::font::Weight::Semibold)
@@ -485,7 +487,8 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
                 move |action, _| {
                     enz_toolbar_icon("search", action.message().clone())
                         .id(iced::widget::Id::new(SEARCH_TRIGGER_ID))
-                        .label(action.label())
+                        .aria_label(action.label())
+                        .tooltip("")
                         .active(active)
                         .into_element()
                 },

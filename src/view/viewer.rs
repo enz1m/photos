@@ -24,10 +24,12 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
                 enz_toolbar_icon("undo-2", Message::VideoUndo(true))
                     .id(iced::widget::Id::new("photos-video-undo"))
                     .aria_label(text("photos-undo-video-edit"))
+                    .tooltip("")
                     .enabled(!editor.history.is_empty()),
                 enz_toolbar_icon("redo-2", Message::VideoUndo(false))
                     .id(iced::widget::Id::new("photos-video-redo"))
                     .aria_label(text("photos-redo-video-edit"))
+                    .tooltip("")
                     .enabled(!editor.redo.is_empty()),
             ]
             .align_y(Alignment::Center),
@@ -41,10 +43,12 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
             enz_toolbar_icon("undo-2", Message::Undo)
                 .id(iced::advanced::widget::Id::new("photos-edit-undo"))
                 .aria_label(text("photos-undo-edit"))
+                .tooltip("")
                 .enabled(!viewer.history.is_empty()),
             enz_toolbar_icon("redo-2", Message::Redo)
                 .id(iced::advanced::widget::Id::new("photos-edit-redo"))
                 .aria_label(text("photos-redo-edit"))
+                .tooltip("")
                 .enabled(!viewer.redo.is_empty()),
         ]
         .align_y(Alignment::Center);
@@ -58,6 +62,7 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
             enz_toolbar_icon("arrow-left", Message::Back)
                 .id(iced::advanced::widget::Id::new("photos-back"))
                 .aria_label(text("photos-back-to-library"))
+                .tooltip("")
                 .into_element(),
             step_button(
                 "chevron-left",
@@ -368,7 +373,8 @@ pub(crate) fn view<'a>(
                     )
                 )
                 .id(iced::widget::Id::new("photos-motion-play"))
-                .aria_label(text("photos-play-or-pause-motion")),
+                .aria_label(text("photos-play-or-pause-motion"))
+                .tooltip(""),
                 enz_button(text("photos-save-frame"), Message::SaveFrame)
                     .id(iced::widget::Id::new("photos-preview-save-frame"))
                     .icon("image-down")
