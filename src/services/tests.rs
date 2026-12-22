@@ -50,6 +50,21 @@ fn jpeg_with_private_metadata() -> Vec<u8> {
 }
 
 #[test]
+fn a_copy_keeps_the_name_that_was_typed() {
+    for (typed, saved) in [
+        ("beach.JPG", "beach.JPG"),
+        ("beach", "beach.png"),
+        ("Trip 3.5", "Trip 3.5.png"),
+        ("/run/flatpak/doc/1a2b/beach", "/run/flatpak/doc/1a2b/beach"),
+    ] {
+        assert_eq!(
+            ExportFormat::Png.name_copy(typed.into()),
+            std::path::PathBuf::from(saved)
+        );
+    }
+}
+
+#[test]
 fn heic_real_content_loads_edits_and_exports_even_with_wrong_extension() {
     let sandbox = tempfile::tempdir().expect("sandbox");
     let path = sandbox.path().join("phone.jpg");

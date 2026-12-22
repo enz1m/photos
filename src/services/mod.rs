@@ -265,6 +265,30 @@ impl ExportFormat {
             Self::Webp => "webp",
         }
     }
+
+    /// The format named by a file's extension.
+    fn of(path: &Path) -> Option<Self> {
+        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+        match extension.as_str() {
+            "png" => Some(Self::Png),
+            "jpg" | "jpeg" => Some(Self::Jpeg),
+            "webp" => Some(Self::Webp),
+            _ => None,
+        }
+    }
+
+    /// Keeps a chosen name that already names an image format, and adds this format's
+    /// extension to any other name. The document portal only publishes the exact name that
+    /// was chosen, so those names are never changed.
+    pub(crate) fn name_copy(self, path: PathBuf) -> PathBuf {
+        if Self::of(&path).is_some() || crate::platform::document_id(&path).is_some() {
+            return path;
+        }
+        let mut name = path.into_os_string();
+        name.push(".");
+        name.push(self.extension());
+        name.into()
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -368,14 +392,9 @@ fn export_encoded(
             image::imageops::FilterType::Lanczos3,
         );
     }
-    let extension = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
     let mut bytes = Vec::new();
-    match extension.as_str() {
-        "png" => {
+    match ExportFormat::of(path).unwrap_or(options.format) {
+        ExportFormat::Png => {
             configure_metadata(
                 image::codecs::png::PngEncoder::new(&mut bytes),
                 metadata,
@@ -388,7 +407,7 @@ fn export_encoded(
                 image::ExtendedColorType::Rgba8,
             )?;
         }
-        "jpg" | "jpeg" => {
+        ExportFormat::Jpeg => {
             let rgb = image::RgbImage::from_fn(pixels.width(), pixels.height(), |x, y| {
                 let p = pixels.get_pixel(x, y);
                 let alpha = u32::from(p[3]);
@@ -406,7 +425,7 @@ fn export_encoded(
             )?
             .encode_image(&rgb)?;
         }
-        "webp" => {
+        ExportFormat::Webp => {
             configure_metadata(
                 image::codecs::webp::WebPEncoder::new_lossless(&mut bytes),
                 metadata,
@@ -419,7 +438,6 @@ fn export_encoded(
                 image::ExtendedColorType::Rgba8,
             )?;
         }
-        _ => anyhow::bail!("choose a .png, .jpg, or .webp destination"),
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
     save_new(path, &bytes).map_err(|error| explain_save_failure(error, path))?;

@@ -2042,11 +2042,7 @@ impl Photos {
                 if purpose == PickPurpose::Clean {
                     options = Default::default();
                 }
-                let path = if purpose == PickPurpose::Export {
-                    path.with_extension(options.format.extension())
-                } else {
-                    path
-                };
+                let path = options.format.name_copy(path);
                 self.busy = true;
                 let work = self.workers.submit(0, move |context| {
                     crate::services::export_with_metadata(&source, &recipe, &path, options, || {
