@@ -21,6 +21,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.32" date="2026-12-22">
+      <description><p>Source folders show their real names and ask before one is removed. Messages go away on their own, and folder access errors are clearer. Importing one photo now says one item. Double-clicking Remove on a folder no longer skips the confirmation, and the question now shows which folder it is.</p></description>
+    </release>
     <release version="0.1.31" date="2026-12-21">
       <description><p>Enforce single-writer ownership across GUI, background worker, and --add-folder launches, and carry in-flight work and forwarded intents across worker-to-GUI handoff.</p></description>
     </release>

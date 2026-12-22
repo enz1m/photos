@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.32 — 2026-12-22
+
+- Source folders show their real names and ask before one is removed.
+- Messages go away on their own, and folder access errors are clearer.
+- Importing one photo now says one item.
+- Double-clicking Remove on a folder no longer skips the confirmation, and the question now shows which folder it is.
+
 ## 0.1.31 — 2026-12-21
 
 - Enforce single-writer ownership across GUI, background worker, and --add-folder launches, and carry in-flight work and forwarded intents across worker-to-GUI handoff.
