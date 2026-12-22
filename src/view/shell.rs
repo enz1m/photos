@@ -28,6 +28,9 @@ fn tokens() -> ShellTokens {
     }
 }
 
+/// The grouping picker's width at 100% text.
+const PICKER_WIDTH: f32 = 84.0;
+
 fn search_minimum_width(app: &Photos) -> f32 {
     let labels = [
         text("photos-all"),
@@ -115,7 +118,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     .on_window_gesture(Message::Window);
     let chrome_inset = enzui_iced_widgets::window_controls::trailing_inset_for_square_corner(
         search_tokens.titlebar_height,
-        super::controls::CHROME_HEIGHT,
+        super::controls::chrome_height(),
     );
     shell = shell.titlebar_background_with_geometry(move |geometry| {
         if geometry.sidebar != enzui_iced_widgets::nav_split::SidebarPresentation::Hidden
@@ -123,7 +126,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         {
             return Space::new().into();
         }
-        let size = super::controls::CHROME_HEIGHT;
+        let size = super::controls::chrome_height();
         iced::widget::container(
             enzui_iced_widgets::glass::enz_glass(Space::new().width(size).height(size))
                 .style(enzui_iced_theme::MaterialStyle::Regular)
@@ -149,7 +152,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             enzui_iced_widgets::toolbar_icon::ToolbarIconTokens::from_palette(&theme.palette)
                 .button_size;
         shell = shell.sidebar_toggle_side_inset(
-            chrome_inset + (super::controls::CHROME_HEIGHT - icon) / 2.0,
+            chrome_inset + (super::controls::chrome_height() - icon) / 2.0,
         );
     }
     if searching {
@@ -184,7 +187,7 @@ fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
     if app.viewer.is_some() {
         return super::viewer::titlebar(app);
     }
-    let bar = library_titlebar(app, width >= 700.0);
+    let bar = library_titlebar(app, width >= enzui_iced_theme::text_scale::ui_px(700.0));
     if width < search_minimum_width(app) {
         return bar;
     }
@@ -315,15 +318,15 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                         .radius
                         .step(app.theme.theme().shape.button_group),
                 )
-                .width(84.0);
+                .width(enzui_iced_theme::text_scale::ui_px(PICKER_WIDTH));
             enzui_iced_widgets::glass::enz_glass(
                 iced::widget::container(picker)
-                    .width(84.0)
-                    .height(28.0)
+                    .width(enzui_iced_theme::text_scale::ui_px(PICKER_WIDTH))
+                    .height(enzui_iced_theme::text_scale::ui_px(28.0))
                     .align_y(iced::Alignment::Center),
             )
             .style(enzui_iced_theme::MaterialStyle::Regular)
-            .radius(14.0)
+            .radius(enzui_iced_theme::text_scale::ui_px(14.0))
             .into_element()
         };
         bar = bar.leading(grouping);
@@ -495,9 +498,11 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
             ),
         );
     }
-    let control = enzui_iced_widgets::toolbar_icon::TitlebarAffordanceTokens::default()
-        .effective_control_size();
-    let width = actions.len() as f32 * control + actions.len().saturating_sub(1) as f32 * 4.0;
+    let width = enzui_iced_widgets::app_shell::titlebar_island_actions_width(
+        normal_geometry(app).content_width,
+        actions.len(),
+        4.0,
+    );
     iced::widget::container(
         enz_action_bar(actions, Message::ToggleOverflow)
             .collector(Collector::Kebab {

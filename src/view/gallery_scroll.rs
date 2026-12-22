@@ -195,7 +195,7 @@ where
     scrollbar_insets.top += app.theme.theme().spacing.sm();
     scrollbar_insets.bottom = scrollbar_insets.bottom.max(
         super::gallery::CONTROLS_INSET
-            + super::controls::CHROME_HEIGHT
+            + super::controls::chrome_height()
             + app.theme.theme().spacing.sm(),
     );
     responsive(move |size| {

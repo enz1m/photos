@@ -114,18 +114,19 @@ pub(crate) fn labeled_action<'a>(
     )
 }
 
-pub(crate) const CHROME_HEIGHT: f32 =
-    enzui_iced_widgets::window_controls::DEFAULT_CONTROL_SIZE + 8.0;
+pub(crate) fn chrome_height() -> f32 {
+    enzui_iced_widgets::window_controls::default_control_size() + 8.0
+}
 
 pub(crate) fn glass_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     enzui_iced_widgets::glass::enz_glass(
         iced::widget::container(content)
-            .height(CHROME_HEIGHT)
+            .height(chrome_height())
             .align_y(iced::Alignment::Center)
             .padding([0.0, 4.0]),
     )
     .style(enzui_iced_theme::MaterialStyle::Regular)
-    .radius(CHROME_HEIGHT / 2.0)
+    .radius(chrome_height() / 2.0)
     .into_element()
 }
 
