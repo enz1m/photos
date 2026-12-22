@@ -482,8 +482,8 @@ fn info(app: &Photos, compact: bool) -> Element<'_, Message> {
             )
             .push(
                 enz_text(format!(
-                    "{:.1} MB · {}",
-                    photo.bytes as f64 / 1_000_000.0,
+                    "{} · {}",
+                    super::file_size(photo.bytes),
                     photo.format.to_uppercase()
                 ))
                 .tone(TextTone::Muted),

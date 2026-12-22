@@ -22,6 +22,15 @@ mod ai_overlay;
 mod ai_panel;
 mod cloud;
 
+/// A file size in KB below one megabyte, so a small photo doesn't read "0.0 MB".
+fn file_size(bytes: u64) -> String {
+    if bytes < 1_000_000 {
+        format!("{} KB", bytes.div_ceil(1000))
+    } else {
+        format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+    }
+}
+
 fn ai_settings_hint(hint: &str) -> iced::Element<'_, Message> {
     use enzui_iced_core::localization::text;
     use enzui_iced_widgets::button::{ButtonKind, ButtonSize, enz_button};
