@@ -269,7 +269,10 @@ fn gst_still(
         .property("uri", uri.as_str())
         .property(
             "video-sink",
-            gst::ElementFactory::make("fakesink")
+            // A hardware decoder keeps frames in graphics memory, which the sample conversion
+            // below cannot read, unless the sink asks for system memory.
+            gst::ElementFactory::make("appsink")
+                .property("caps", gst::Caps::new_empty_simple("video/x-raw"))
                 .property("sync", false)
                 .build()?,
         )
