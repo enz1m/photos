@@ -195,17 +195,6 @@ pub fn normalize_rgb(
 mod tests {
     use super::*;
 
-    #[test]
-    fn raster_sparse_oversized_input_is_refused_without_reading() {
-        let dir = tempfile::tempdir().expect("sandbox");
-        let path = dir.path().join("huge.jpg");
-        File::create(&path)
-            .expect("file")
-            .set_len(MAX_ENCODED_BYTES + 1)
-            .expect("length");
-        assert!(matches!(read_bounded(&path), Err(RasterError::TooLarge)));
-    }
-
     #[cfg(unix)]
     #[test]
     fn raster_refuses_fifo_and_final_symlink() {

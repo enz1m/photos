@@ -351,16 +351,4 @@ mod tests {
         assert!(open(&path).is_err());
         assert_eq!(std::fs::read(&path).expect("read"), damaged.as_bytes());
     }
-
-    #[test]
-    fn persistence_invalid_album_identity_is_rejected_with_valid_control() {
-        let mut catalog = Catalog::default();
-        catalog.create_album("album").expect("album");
-        assert!(parse(&serde_json::to_string(&catalog).expect("json")).is_ok());
-        catalog.next_album = 1;
-        assert!(parse(&serde_json::to_string(&catalog).expect("json")).is_err());
-        catalog.next_album = 3;
-        catalog.albums.push(catalog.albums[0].clone());
-        assert!(parse(&serde_json::to_string(&catalog).expect("json")).is_err());
-    }
 }

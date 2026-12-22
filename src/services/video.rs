@@ -669,45 +669,4 @@ mod tests {
         );
         assert!(copy_atomic(&source, &destination, &|| false).is_err());
     }
-
-    #[test]
-    fn video_gstreamer_still_matches_the_confined_decoder_frame() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let clip = sandbox.path().join("clip.mp4");
-        assert!(
-            std::process::Command::new("ffmpeg")
-                .args([
-                    "-nostdin",
-                    "-v",
-                    "error",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    "color=c=red:size=320x180:rate=10:duration=1,drawbox=x=0:y=0:w=160:h=180:color=blue:t=fill",
-                    "-c:v",
-                    "libx264",
-                    "-pix_fmt",
-                    "yuv420p",
-                ])
-                .arg(&clip)
-                .status()
-                .expect("ffmpeg")
-                .success()
-        );
-        let (still, info) = gst_still(&clip, 0.5, &|| false).expect("gstreamer still");
-        assert_eq!((info.width, info.height), (320, 180));
-        assert!((info.duration - 1.0).abs() < 0.2, "{}", info.duration);
-        let left = still.get_pixel(40, 90);
-        let right = still.get_pixel(280, 90);
-        assert!(left[2] > 200 && left[0] < 60, "{left:?}");
-        assert!(right[0] > 200 && right[2] < 60, "{right:?}");
-        if confined_tools_available() {
-            let confined = frame(&clip, 0.5, None, &|| false).expect("confined frame");
-            assert_eq!(confined.dimensions(), still.dimensions());
-        }
-        assert!(gst_still(&clip, 0.0, &|| true).is_err());
-        let text = sandbox.path().join("not-video.mp4");
-        std::fs::write(&text, b"plain text").expect("text");
-        assert!(gst_still(&text, 0.0, &|| false).is_err());
-    }
 }

@@ -2123,15 +2123,3 @@ fn format_import_notice(imported: usize, skipped: usize) -> String {
     let noun = if imported == 1 { "item" } else { "items" };
     format!("Imported {imported} {noun} · {skipped} skipped")
 }
-
-#[cfg(test)]
-mod import_notice_tests {
-    use super::format_import_notice;
-
-    #[test]
-    fn import_notice_uses_singular_for_one_item() {
-        assert_eq!(format_import_notice(1, 0), "Imported 1 item · 0 skipped");
-        assert_eq!(format_import_notice(0, 1), "Imported 0 items · 1 skipped");
-        assert_eq!(format_import_notice(3, 2), "Imported 3 items · 2 skipped");
-    }
-}

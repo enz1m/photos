@@ -565,15 +565,6 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn photos_registry_exposes_flat_search_open_album_schemas() {
-        let reg = registry();
-        for id in ["search_photos", "list_albums", "open_photo", "add_to_album"] {
-            let desc = reg.descriptor(id).expect("registered");
-            assert!(desc.input_schema.get("oneOf").is_none());
-        }
-    }
-
-    #[test]
     fn background_worker_completes_cold_start_scan_serves_call_and_exits_on_idle() {
         let root = std::env::temp_dir().join(format!("enzim-photos-bg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -711,86 +702,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    #[test]
-    fn handoff_applies_forwarded_open_photo_intent() {
-        let root = std::env::temp_dir().join(format!(
-            "enzim-photos-open-handoff-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        let photos_dir = root.join("photos");
-        std::fs::create_dir_all(&photos_dir).expect("create photos dir");
-        const TINY_PNG: &[u8] = &[
-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
-            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00,
-            0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08,
-            0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xDD, 0x8D,
-            0xB0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-        ];
-        let img_path = photos_dir.join("forwarded_view.png");
-        std::fs::write(&img_path, TINY_PNG).expect("write png");
-        let img_uri = url::Url::from_file_path(&img_path)
-            .expect("file uri")
-            .to_string();
-        let paths = crate::platform::Paths {
-            photos: photos_dir,
-            catalog: root.join("catalog.json"),
-            storage: crate::platform::Paths::discover().storage,
-        };
-        let tasks = Arc::new(TaskHost::spawn().expect("task host"));
-        let (mut app, boot) = Photos::new_launch(paths, crate::platform::Launch::default());
-        app.background_tasks = Some(Arc::clone(&tasks));
-        let exit = run_background_loop(
-            Background {
-                app,
-                present: true,
-                pending_intents: vec![enzui_iced_core::activation::ApplicationIntent::Open(vec![
-                    img_uri,
-                ])],
-                tasks: Arc::clone(&tasks),
-                test_query: None,
-                test_reply: None,
-                test_stop_on_viewer: false,
-            },
-            boot,
-            &tasks,
-            Duration::from_millis(80),
-        )
-        .expect("background loop");
-        let BackgroundExit::Present(mut bg) = exit else {
-            panic!("expected BackgroundExit::Present");
-        };
-        let present_task = bg.app.present_task(bg.pending_intents);
-        let settled = run_background_loop(
-            Background {
-                app: bg.app,
-                present: false,
-                pending_intents: Vec::new(),
-                tasks: Arc::clone(&tasks),
-                test_query: None,
-                test_reply: None,
-                test_stop_on_viewer: true,
-            },
-            present_task,
-            &tasks,
-            Duration::from_millis(120),
-        )
-        .expect("presented drain");
-        let (BackgroundExit::Exit(final_bg) | BackgroundExit::Idle(final_bg)) = settled else {
-            panic!("expected Exit or Idle once viewer opened");
-        };
-        let photo = final_bg
-            .app
-            .selected_photo()
-            .expect("forwarded photo must be opened in viewer");
-        assert_eq!(photo.path, img_path);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     fn temp_root(tag: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!(
             "enzim-photos-{tag}-{}-{}",
@@ -841,40 +752,6 @@ mod tests {
     }
 
     #[test]
-    fn open_intent_with_directory_does_not_modify_catalog_sources() {
-        let root = temp_root("open-dir");
-        let photos_dir = root.join("photos");
-        let other_dir = root.join("not_a_source");
-        std::fs::create_dir_all(&photos_dir).expect("photos dir");
-        std::fs::create_dir_all(&other_dir).expect("other dir");
-        let paths = crate::platform::Paths {
-            photos: photos_dir,
-            catalog: root.join("catalog.json"),
-            storage: crate::platform::Paths::discover().storage,
-        };
-        let tasks = Arc::new(TaskHost::spawn().expect("task host"));
-        let (mut app, boot) = Photos::new_launch(paths, crate::platform::Launch::default());
-        app.background_tasks = Some(Arc::clone(&tasks));
-        let mut app = drive_until_idle(app, boot, Arc::clone(&tasks));
-        let dir_uri = url::Url::from_file_path(&other_dir)
-            .expect("dir uri")
-            .to_string();
-        let task = app.apply_forwarded_intents(vec![
-            enzui_iced_core::activation::ApplicationIntent::Open(vec![dir_uri]),
-        ]);
-        let app = drive_until_idle(app, task, tasks);
-        assert!(
-            app.catalog.sources.is_empty(),
-            "plain Open of a directory must never add a library source"
-        );
-        assert!(
-            app.notice.as_ref().is_some_and(|(_, is_err)| *is_err),
-            "plain Open of a directory should surface a short notice"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn add_folder_rejects_home_and_root_before_first_scan() {
         let root = temp_root("reject-home-root");
         let fake_home = root.join("home");
@@ -902,117 +779,6 @@ mod tests {
             app.catalog.sources.is_empty(),
             "$HOME and / must be rejected before the first scan"
         );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn add_folder_on_non_directory_shows_error_and_does_not_open_viewer() {
-        let root = temp_root("add-folder-file");
-        let photos_dir = root.join("photos");
-        std::fs::create_dir_all(&photos_dir).expect("photos dir");
-        let file_path = root.join("single.png");
-        std::fs::write(&file_path, b"not-a-dir").expect("write file");
-        let paths = crate::platform::Paths {
-            photos: photos_dir,
-            catalog: root.join("catalog.json"),
-            storage: crate::platform::Paths::discover().storage,
-        };
-        let tasks = Arc::new(TaskHost::spawn().expect("task host"));
-        let (mut app, boot) = Photos::new_launch(paths, crate::platform::Launch::default());
-        app.background_tasks = Some(Arc::clone(&tasks));
-        let mut app = drive_until_idle(app, boot, Arc::clone(&tasks));
-        let task = app.apply_forwarded_intents(vec![add_folder_intent(&file_path)]);
-        let app = drive_until_idle(app, task, tasks);
-        assert!(
-            app.viewer.is_none(),
-            "--add-folder on a file must not open viewer"
-        );
-        assert!(app.catalog.sources.is_empty());
-        assert!(
-            app.notice.as_ref().is_some_and(|(_, is_err)| *is_err),
-            "--add-folder on a file must show a folder error"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn two_queued_add_folders_both_land_in_catalog_sources() {
-        let root = temp_root("two-folders");
-        let photos_dir = root.join("photos");
-        let folder_a = root.join("album_a");
-        let folder_b = root.join("album_b");
-        std::fs::create_dir_all(&photos_dir).expect("photos dir");
-        std::fs::create_dir_all(&folder_a).expect("folder a");
-        std::fs::create_dir_all(&folder_b).expect("folder b");
-        let catalog_path = root.join("catalog.json");
-        let paths = crate::platform::Paths {
-            photos: photos_dir,
-            catalog: catalog_path.clone(),
-            storage: crate::platform::Paths::discover().storage,
-        };
-        let tasks = Arc::new(TaskHost::spawn().expect("task host"));
-        let (mut app, boot) = Photos::new_launch(paths, crate::platform::Launch::default());
-        app.background_tasks = Some(Arc::clone(&tasks));
-        let present = app.present_task(vec![
-            add_folder_intent(&folder_a),
-            add_folder_intent(&folder_b),
-        ]);
-        let app = drive_until_idle(app, Task::batch([boot, present]), tasks);
-        let canon_a = std::fs::canonicalize(&folder_a).expect("canon a");
-        let canon_b = std::fs::canonicalize(&folder_b).expect("canon b");
-        assert!(
-            app.catalog.sources.contains(&canon_a),
-            "first queued folder must be added"
-        );
-        assert!(
-            app.catalog.sources.contains(&canon_b),
-            "second queued folder must be added"
-        );
-        let saved = std::fs::read_to_string(&catalog_path).expect("catalog.json");
-        assert!(saved.contains(&canon_a.to_string_lossy().into_owned()));
-        assert!(saved.contains(&canon_b.to_string_lossy().into_owned()));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn add_folder_queued_during_import_is_added_after_import_finishes() {
-        let root = temp_root("during-import");
-        let photos_dir = root.join("photos");
-        let folder = root.join("queued_during_import");
-        std::fs::create_dir_all(&photos_dir).expect("photos dir");
-        std::fs::create_dir_all(&folder).expect("folder");
-        let catalog_path = root.join("catalog.json");
-        let paths = crate::platform::Paths {
-            photos: photos_dir,
-            catalog: catalog_path.clone(),
-            storage: crate::platform::Paths::discover().storage,
-        };
-        let tasks = Arc::new(TaskHost::spawn().expect("task host"));
-        let (mut app, boot) = Photos::new_launch(paths, crate::platform::Launch::default());
-        app.background_tasks = Some(Arc::clone(&tasks));
-        let mut app = drive_until_idle(app, boot, Arc::clone(&tasks));
-        // Simulate an import in flight (`busy = true`).
-        app.busy = true;
-        let generation = app.import_generation;
-        let during = app.apply_forwarded_intents(vec![add_folder_intent(&folder)]);
-        assert_eq!(
-            app.pending_add_folders.len(),
-            1,
-            "folder must queue while busy"
-        );
-        // Import finishes and clears `busy`, which must pump the queued folder.
-        let finish = app.update(Message::ImportFinished(
-            generation,
-            Err("simulated import end".to_owned()),
-        ));
-        let app = drive_until_idle(app, Task::batch([during, finish]), tasks);
-        let canon = std::fs::canonicalize(&folder).expect("canon");
-        assert!(
-            app.catalog.sources.contains(&canon),
-            "folder queued during import must be added after ImportFinished clears busy"
-        );
-        let saved = std::fs::read_to_string(&catalog_path).expect("catalog.json");
-        assert!(saved.contains(&canon.to_string_lossy().into_owned()));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

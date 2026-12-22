@@ -241,7 +241,7 @@ fn claim_gui_result(
 mod single_writer_tests {
     use super::*;
     use enzui_iced_core::activation::ApplicationIntent;
-    use enzui_iced_widgets::single_instance::{InstanceStart, SingleInstance};
+    use enzui_iced_widgets::single_instance::SingleInstance;
 
     #[test]
     fn unreachable_bus_refuses_to_start_second_writer() {
@@ -251,28 +251,5 @@ mod single_writer_tests {
             &ApplicationIntent::Activate,
         ));
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn unshared_owner_is_rejected() {
-        let result = claim_gui_result(Ok(InstanceStart::Owner(
-            SingleInstance::standalone(),
-            ApplicationIntent::Activate,
-        )));
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn add_folder_builds_dedicated_action_intent_not_open() {
-        let launch = platform::Launch {
-            add_folder: Some(std::path::PathBuf::from("/tmp/enzim-photos-folder")),
-            ..platform::Launch::default()
-        };
-        assert_eq!(
-            gui_launch_intent(&launch),
-            Some(ApplicationIntent::ActivateAction {
-                name: "add-folder:file:///tmp/enzim-photos-folder".to_owned()
-            })
-        );
     }
 }

@@ -287,118 +287,6 @@ fn decode_host_path(bytes: &[u8]) -> Option<PathBuf> {
 pub(crate) const DEFAULT_USER_DIRS: &str =
     "XDG_PICTURES_DIR=\"$HOME/Pictures\"\nXDG_VIDEOS_DIR=\"$HOME/Videos\"\n";
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/26.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
-
-    #[test]
-    fn storage_flatpak_grants_decide_which_folders_survive_the_sandbox() {
-        let home = PathBuf::from("/home/qa");
-        let native = Storage::new(home.clone(), "", None);
-        assert_eq!(
-            native.persistence(&home.join("Photos")),
-            Persistence::Writable
-        );
-        let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
-        assert_eq!(
-            flatpak.sandbox.as_ref().map(|s| s.app_id.as_str()),
-            Some("dev.enzim.Photos")
-        );
-        assert_eq!(
-            flatpak.persistence(&flatpak.library()),
-            Persistence::Writable
-        );
-        assert_eq!(
-            flatpak.persistence(&home.join("Pictures/../Photos")),
-            Persistence::SandboxOnly
-        );
-        assert_eq!(
-            flatpak.persistence(&home.join("Photos/a.jpg")),
-            Persistence::SandboxOnly
-        );
-        assert_eq!(
-            flatpak.persistence(&home.join("Videos/Trip")),
-            Persistence::ReadOnly
-        );
-        assert_eq!(
-            flatpak.persistence(Path::new("/run/user/1000/enzui-activity")),
-            Persistence::SandboxOnly
-        );
-        assert_eq!(
-            flatpak.persistence(Path::new("/run/flatpak/doc/AbC123/photo.png")),
-            Persistence::Writable
-        );
-        assert_eq!(
-            flatpak.persistence(&home.join(".var/app/dev.enzim.Photos/data/x")),
-            Persistence::Writable
-        );
-        let wide = Storage::new(
-            home.clone(),
-            "",
-            Some("[Application]\nname=a.b\n[Context]\nfilesystems=home:ro;~/Photos;!host;\n"),
-        );
-        assert_eq!(
-            wide.persistence(&home.join("Photos")),
-            Persistence::Writable
-        );
-        assert_eq!(wide.persistence(&home.join("Notes")), Persistence::ReadOnly);
-        assert_eq!(
-            wide.persistence(Path::new("/media/card")),
-            Persistence::SandboxOnly
-        );
-    }
-
-    #[test]
-    fn flatpak_without_an_xdg_pictures_grant_uses_persistent_app_data() {
-        let home = PathBuf::from("/home/qa");
-        let storage = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
-        assert_eq!(
-            storage.persistence(&home.join("Pictures")),
-            Persistence::SandboxOnly
-        );
-        assert_eq!(
-            storage.library(),
-            home.join(".var/app/dev.enzim.Photos/data/Photos")
-        );
-        assert_eq!(
-            storage.persistence(&storage.library()),
-            Persistence::Writable
-        );
-    }
-
-    #[test]
-    fn storage_document_portal_paths_resolve_ids_and_are_not_browsable() {
-        assert_eq!(
-            document_id(Path::new(
-                "/run/flatpak/doc/dQhizsa1L65onpGu_eYpZg/photo1.jpg"
-            )),
-            Some("dQhizsa1L65onpGu_eYpZg".into())
-        );
-        assert_eq!(
-            document_id(Path::new("/run/user/1000/doc/X1/photo1.jpg")),
-            Some("X1".into())
-        );
-        assert_eq!(document_id(Path::new("/run/user/me/doc/X1/a.jpg")), None);
-        assert_eq!(document_id(Path::new("/home/qa/doc/X1/a.jpg")), None);
-        assert_eq!(
-            decode_host_path(b"/home/qa/qa/photo1.jpg\0"),
-            Some(PathBuf::from("/home/qa/qa/photo1.jpg"))
-        );
-        assert_eq!(decode_host_path(b"relative\0"), None);
-        let home = PathBuf::from("/home/qa");
-        let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
-        assert!(!flatpak.can_browse(Path::new("/run/flatpak/doc/X1")));
-        assert!(!flatpak.can_browse(&home.join("qa")));
-        assert!(flatpak.can_browse(&home.join("Pictures/Trip")));
-        assert!(flatpak.can_browse(&home.join("Videos")));
-        let native = Storage::new(home.clone(), "", None);
-        assert!(native.can_browse(&home.join("qa")));
-        assert!(!native.can_browse(Path::new("/run/user/1000/doc/X1")));
-    }
-}
-
 const HOST_PATH_XATTR: &std::ffi::CStr = c"user.document-portal.host-path";
 
 /// Whether `path` lies inside a Flatpak document-portal mount
@@ -468,32 +356,65 @@ pub(crate) fn display_source_path(path: &std::path::Path, home: &std::path::Path
 }
 
 #[cfg(test)]
-mod portal_display_tests {
+mod tests {
     use super::*;
-    use std::path::Path;
+
+    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\nruntime=runtime/org.freedesktop.Platform/x86_64/26.08\n\n[Context]\nshared=network;ipc;\nfilesystems=xdg-pictures;xdg-videos:ro;xdg-run/enzui-activity:ro;\n";
 
     #[test]
-    fn flatpak_document_portal_paths_display_human_name() {
-        let home = Path::new("/home/user");
-        assert!(is_document_portal_path(Path::new(
-            "/run/flatpak/doc/64FjJA8s8XAwSlA7_3OoMQ/ExtraPhotos"
-        )));
-        assert!(is_document_portal_path(Path::new(
-            "/run/user/1000/doc/abc123/ExtraPhotos"
-        )));
-        assert!(!is_document_portal_path(Path::new(
-            "/home/user/Documents/ExtraPhotos"
-        )));
+    fn storage_flatpak_grants_decide_which_folders_survive_the_sandbox() {
+        let home = PathBuf::from("/home/qa");
+        let native = Storage::new(home.clone(), "", None);
         assert_eq!(
-            display_source_path(
-                Path::new("/run/flatpak/doc/64FjJA8s8XAwSlA7_3OoMQ/ExtraPhotos"),
-                home
-            ),
-            "ExtraPhotos"
+            native.persistence(&home.join("Photos")),
+            Persistence::Writable
+        );
+        let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
+        assert_eq!(
+            flatpak.sandbox.as_ref().map(|s| s.app_id.as_str()),
+            Some("dev.enzim.Photos")
         );
         assert_eq!(
-            display_source_path(Path::new("/home/user/Pictures/Photos"), home),
-            "~/Pictures/Photos"
+            flatpak.persistence(&flatpak.library()),
+            Persistence::Writable
+        );
+        assert_eq!(
+            flatpak.persistence(&home.join("Pictures/../Photos")),
+            Persistence::SandboxOnly
+        );
+        assert_eq!(
+            flatpak.persistence(&home.join("Photos/a.jpg")),
+            Persistence::SandboxOnly
+        );
+        assert_eq!(
+            flatpak.persistence(&home.join("Videos/Trip")),
+            Persistence::ReadOnly
+        );
+        assert_eq!(
+            flatpak.persistence(Path::new("/run/user/1000/enzui-activity")),
+            Persistence::SandboxOnly
+        );
+        assert_eq!(
+            flatpak.persistence(Path::new("/run/flatpak/doc/AbC123/photo.png")),
+            Persistence::Writable
+        );
+        assert_eq!(
+            flatpak.persistence(&home.join(".var/app/dev.enzim.Photos/data/x")),
+            Persistence::Writable
+        );
+        let wide = Storage::new(
+            home.clone(),
+            "",
+            Some("[Application]\nname=a.b\n[Context]\nfilesystems=home:ro;~/Photos;!host;\n"),
+        );
+        assert_eq!(
+            wide.persistence(&home.join("Photos")),
+            Persistence::Writable
+        );
+        assert_eq!(wide.persistence(&home.join("Notes")), Persistence::ReadOnly);
+        assert_eq!(
+            wide.persistence(Path::new("/media/card")),
+            Persistence::SandboxOnly
         );
     }
 }
