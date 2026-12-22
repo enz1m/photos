@@ -1873,7 +1873,15 @@ impl Photos {
             || self.cloud.busy
             || self.cloud.sync.running.is_some()
         {
-            self.notice("Finishing photo work before closing…", false);
+            // It stays until the window closes or another message takes its place.
+            self.toasts.push(
+                enzui_iced_widgets::toast_host::ToastSpec::new(
+                    "Finishing photo work before closing…",
+                )
+                .tone(enzui_iced_widgets::toast::ToastTone::Info)
+                .sticky(true)
+                .coalesce_key("photos-status"),
+            );
             return Task::none();
         }
         if self.revision != self.saved_revision {

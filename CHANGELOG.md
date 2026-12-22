@@ -6,6 +6,7 @@
 - Importing skips files that are already in the import folder with the same content, and says how many.
 - Importing to a full disk says so in plain words.
 - An unfinished crop is still there after looking at another editor tab.
+- The message that Photos is finishing its work stays until the window closes.
 - Photos can be deleted. They stay in Recently deleted for 30 days, where they can be recovered or deleted for good.
 
 ## 0.1.32 — 2026-12-22
