@@ -8,7 +8,8 @@ use enzui_iced_widgets::button::{ButtonKind, ButtonSize, enz_button};
 use enzui_iced_widgets::icon::enz_icon;
 use enzui_iced_widgets::image::{EnzImageFit, enz_image_handle};
 use enzui_iced_widgets::pressable::{PressableStyle, enz_pressable};
-use enzui_iced_widgets::text::{TextAlign, TextSize, TextTone, enz_text};
+use enzui_iced_widgets::status_page::enz_status_page;
+use enzui_iced_widgets::text::{TextSize, TextTone, enz_text};
 use enzui_iced_widgets::toolbar_icon::enz_toolbar_icon;
 use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
@@ -661,34 +662,28 @@ fn empty(app: &Photos) -> Element<'_, Message> {
             ),
         }
     };
-    container(
-        column![
-            enz_icon(if app.shows_deleted() {
-                "trash-2"
-            } else {
-                "images"
-            })
-            .size(48.0),
-            enz_text(heading)
-                .size(TextSize::Title2)
-                .align(TextAlign::Center),
-            enz_text(body)
-                .tone(TextTone::Muted)
-                .align(TextAlign::Center),
-        ]
-        .push((!app.shows_deleted()).then(|| {
-            enz_button(text("photos-import"), Message::Dialog(Dialog::Import))
-                .id(iced::advanced::widget::Id::new("photos-empty-import"))
-                .icon("import")
-                .size(ButtonSize::Sm)
-        }))
-        .spacing(16.0)
-        .align_x(Alignment::Center),
-    )
-    .padding([0.0, app.theme.theme().spacing.lg()])
-    .center_x(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
+    let mut page = enz_status_page(heading)
+        .icon(if app.shows_deleted() {
+            "trash-2"
+        } else {
+            "images"
+        })
+        .description(body)
+        .id_prefix("photos-empty");
+    if !app.shows_deleted() {
+        page = page.primary_action(
+            enzui_iced_core::Action::new("photos-empty-import", Message::Dialog(Dialog::Import))
+                .with_label(text("photos-import")),
+        );
+    }
+    empty_page(app, page.into_element())
+}
+
+fn empty_page<'a>(app: &Photos, page: Element<'a, Message>) -> Element<'a, Message> {
+    container(page)
+        .padding([0.0, app.theme.theme().spacing.lg()])
+        .center(Length::Fill)
+        .into()
 }
 
 fn albums(
@@ -696,18 +691,21 @@ fn albums(
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
     if app.library.albums.is_empty() {
-        return container(
-            enz_text(if app.query.trim().is_empty() {
-                "Create an album to collect your favorite moments."
-            } else {
-                "No matching albums. Try another name."
-            })
-            .tone(TextTone::Muted),
-        )
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .padding(24.0)
-        .into();
+        let (title, description) = if app.query.trim().is_empty() {
+            (
+                "No albums yet",
+                "Create an album to collect your favorite moments.",
+            )
+        } else {
+            ("No matching albums", "Try another name.")
+        };
+        return empty_page(
+            app,
+            enz_status_page(title)
+                .icon("album")
+                .description(description)
+                .into_element(),
+        );
     }
     tiles(
         app,

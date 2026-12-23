@@ -8,6 +8,7 @@
 - An unfinished crop is still there after looking at another editor tab.
 - The message that Photos is finishing its work stays until the window closes.
 - Photos can be deleted. They stay in Recently deleted for 30 days, where they can be recovered or deleted for good.
+- An empty library or album page has a picture, a title and a line of explanation, like in the other apps.
 
 ## 0.1.32 — 2026-12-22
 
