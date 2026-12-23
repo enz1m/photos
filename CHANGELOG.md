@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.33 — 2026-12-23
+
+- Recently deleted keeps photos you delete until you remove them for good.
+- Open camera RAW, JPEG XL, TGA and Photoshop images, and photos larger than 64 megapixels.
+- Save videos, cutouts and copies in any folder.
+- Photos asks before unsaved edits are dropped, and keeps an unfinished crop when you switch tabs.
+- An import skips photos you already have and says when the disk is full.
+- Library folders have their own page in Settings.
+- Everything in the app grows with the text size you choose in Settings.
+- Menus are calmer and wide enough for their text, and tooltips appear only where an icon needs explaining.
+- The new texts are available in all supported languages.
+
 ## Unreleased
 
 - Settings has its pages in a sidebar, and every setting has an icon and a row of its own.
