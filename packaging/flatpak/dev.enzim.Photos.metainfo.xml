@@ -17,7 +17,12 @@
   <url type="bugtracker">https://github.com/enz1m/photos/issues</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/enz1m/photos/73e6d52f99f8caffdd207b9402a898676c6ba911/docs/screenshots/basic-dark.png</image>
+      <caption>Photos showing the library</caption>
+      <image>https://raw.githubusercontent.com/enz1m/photos/87dc9ff800f86e61b38ee8fce08c14e5317a54a0/docs/screenshots/window-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Photos in dark mode</caption>
+      <image>https://raw.githubusercontent.com/enz1m/photos/87dc9ff800f86e61b38ee8fce08c14e5317a54a0/docs/screenshots/window-dark.png</image>
     </screenshot>
   </screenshots>
   <releases>
