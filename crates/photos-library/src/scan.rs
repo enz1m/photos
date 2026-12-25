@@ -82,6 +82,7 @@ fn scan_tree<'a>(
         };
     let known: std::collections::HashMap<_, _> =
         previous.iter().map(|p| (p.path.as_path(), p)).collect();
+    let mut pairings = std::collections::HashMap::new();
     let mut report = ScanReport::default();
     let mut pending = Vec::with_capacity(128);
     let mut visited = HashSet::new();
@@ -169,17 +170,12 @@ fn scan_tree<'a>(
                 stack.push((child.path(), depth + 1));
             }
         } else if meta.is_file() && is_supported_path(&path) {
-            if is_video_path(&path) && paired_movie(&path) {
+            if is_video_path(&path) && paired_movie(&path, &mut pairings, &known) {
                 continue;
             }
-            let cached = known.get(path.as_path()).filter(|old| {
-                old.bytes == meta.len()
-                    && meta
-                        .modified()
-                        .ok()
-                        .map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
-                        == Some(old.modified_ns)
-            });
+            let cached = known
+                .get(path.as_path())
+                .filter(|old| unchanged(old, &meta));
             if let Some(old) = cached {
                 report.photos.push((*old).clone());
                 progress(&report.photos);
@@ -193,6 +189,11 @@ fn scan_tree<'a>(
     }
     if !report.cancelled {
         flush(&mut pending, &mut report, &mut progress);
+    }
+    for photo in &mut report.photos {
+        if let Some(pairing) = pairings.remove(&photo.path) {
+            photo.live = Some(Box::new(pairing));
+        }
     }
     report.photos.sort_by(|a, b| {
         b.captured_at
@@ -401,19 +402,59 @@ pub fn is_video_path(path: &Path) -> bool {
     })
 }
 
-fn paired_movie(path: &Path) -> bool {
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    matches!(ext.as_str(), "mov" | "mp4")
-        && ["jpg", "JPG", "jpeg", "JPEG", "heic", "HEIC", "heif", "HEIF"]
-            .into_iter()
-            .any(|ext| {
-                fs::symlink_metadata(path.with_extension(ext))
-                    .is_ok_and(|m| m.is_file() && !m.file_type().is_symlink())
-            })
+/// Find the movie with the same Live Photo identifier.
+#[must_use]
+pub fn motion_companion(path: &Path) -> Option<PathBuf> {
+    if !matches!(
+        path.extension()?.to_str()?.to_ascii_lowercase().as_str(),
+        "heic" | "heif" | "jpg" | "jpeg"
+    ) {
+        return None;
+    }
+    crate::live::pairing(path, None).movie
+}
+
+fn unchanged(photo: &Photo, meta: &fs::Metadata) -> bool {
+    photo.bytes == meta.len()
+        && meta
+            .modified()
+            .ok()
+            .map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
+            == Some(photo.modified_ns)
+}
+
+fn paired_movie(
+    path: &Path,
+    pairings: &mut std::collections::HashMap<PathBuf, crate::live::Pairing>,
+    known: &std::collections::HashMap<&Path, &Photo>,
+) -> bool {
+    if !matches!(
+        path.extension().and_then(|ext| ext.to_str()),
+        Some("mov" | "MOV" | "mp4" | "MP4")
+    ) {
+        return false;
+    }
+    ["jpg", "JPG", "jpeg", "JPEG", "heic", "HEIC", "heif", "HEIF"]
+        .into_iter()
+        .any(|ext| {
+            let still = path.with_extension(ext);
+            let Ok(meta) = still.symlink_metadata() else {
+                return false;
+            };
+            if !meta.is_file() {
+                return false;
+            }
+            let cached = known
+                .get(still.as_path())
+                .filter(|old| unchanged(old, &meta))
+                .and_then(|old| old.live.as_deref());
+            pairings
+                .entry(still.clone())
+                .or_insert_with(|| crate::live::pairing(&still, cached))
+                .movie
+                .as_deref()
+                == Some(path)
+        })
 }
 
 /// Inspects one explicitly selected media file without scanning its parent folder.
@@ -534,6 +575,7 @@ fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::
         height,
         bytes: meta.len(),
         modified_ns: modified.as_nanos(),
+        live: None,
         captured_at: exif
             .captured_at
             .unwrap_or(i64::try_from(modified.as_secs()).unwrap_or(i64::MAX)),

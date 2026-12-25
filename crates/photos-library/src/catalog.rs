@@ -31,6 +31,8 @@ pub struct Photo {
     pub height: u32,
     pub bytes: u64,
     pub modified_ns: u128,
+    #[serde(skip)]
+    pub live: Option<Box<crate::live::Pairing>>,
     pub captured_at: i64,
     pub camera: Option<String>,
     pub has_location: bool,

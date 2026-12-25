@@ -511,13 +511,39 @@ mod tests {
         image::RgbImage::from_pixel(4, 3, image::Rgb([20, 40, 80]))
             .save(source.join("Live.jpg"))
             .expect("photo");
-        fs::write(source.join("Live.MOV"), b"source movie").expect("movie");
+        let still = source.join("Live.jpg");
+        let movie = source.join("Live.MOV");
+        fs::write(&movie, b"unrelated").expect("movie");
+        assert_eq!(scan::motion_companion(&still), None);
+
+        let id = b"fa45f134-5e95-4420-a718-58a26719d7bf";
+        let mut jpeg = fs::read(&still).expect("jpeg");
+        let mut app1 =
+            b"\xff\xe1\0yExif\0\0MM\0*\0\0\0\x08\0\x01\x87\x69\0\x04\0\0\0\x01\0\0\0\x1a\0\0\0\0"
+                .to_vec();
+        app1.extend_from_slice(b"\0\x01\x92\x7c\0\x07\0\0\0\x45\0\0\0\x2c\0\0\0\0");
+        app1.extend_from_slice(
+            b"Apple iOS\0\0\x01MM\0\x01\0\x11\0\x02\0\0\0\x25\0\0\0\x20\0\0\0\0",
+        );
+        app1.extend_from_slice(id);
+        app1.push(0);
+        jpeg.splice(2..2, app1);
+        fs::write(&still, jpeg).expect("still");
+        fn atom(name: &[u8; 4], bytes: &[u8]) -> Vec<u8> {
+            [&((bytes.len() + 8) as u32).to_be_bytes()[..], name, bytes].concat()
+        }
+        let key = atom(b"mdta", b"com.apple.quicktime.content.identifier");
+        let keys = atom(b"keys", &[&b"\0\0\0\0\0\0\0\x01"[..], &key].concat());
+        let data = atom(b"data", &[&b"\0\0\0\x01\0\0\0\0"[..], id].concat());
+        let list = atom(b"ilst", &atom(b"\0\0\0\x01", &data));
+        let mut clip = atom(b"moov", &atom(b"meta", &[keys, list].concat()));
+        fs::write(&movie, &clip).expect("movie");
         fs::write(destination.join("Live.MOV"), b"existing movie").expect("existing");
         let report = from_folder(&source, &destination, || false).expect("import");
         assert_eq!(report.paths, vec![destination.join("Live (1).jpg")]);
         assert_eq!(
             fs::read(destination.join("Live (1).MOV")).expect("companion"),
-            b"source movie"
+            clip
         );
         assert_eq!(
             fs::read(destination.join("Live.MOV")).expect("unchanged existing"),
@@ -526,12 +552,13 @@ mod tests {
         let again = from_folder(&source, &destination, || false).expect("repeat import");
         assert!(again.paths.is_empty());
         assert_eq!(again.known, vec![destination.join("Live (1).jpg")]);
-        fs::write(source.join("Live.MOV"), b"SOURCE MOVIE").expect("other movie");
+        clip.extend_from_slice(&atom(b"free", b"edit"));
+        fs::write(&movie, &clip).expect("other movie");
         let changed = from_folder(&source, &destination, || false).expect("other movie import");
         assert_eq!(changed.paths, vec![destination.join("Live (2).jpg")]);
         assert_eq!(
             fs::read(source.join("Live.MOV")).expect("source unchanged"),
-            b"SOURCE MOVIE"
+            clip
         );
     }
 

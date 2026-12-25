@@ -331,7 +331,9 @@ fn companion(photo: &Path) -> Option<PathBuf> {
     let shared = ["jpg", "JPG", "jpeg", "JPEG", "heic", "HEIC", "heif", "HEIF"]
         .into_iter()
         .map(|extension| photo.with_extension(extension))
-        .any(|other| other != photo && other.exists());
+        .any(|other| {
+            other != photo && super::formats::motion_companion(&other).as_ref() == Some(&movie)
+        });
     (!shared).then_some(movie)
 }
 
@@ -620,7 +622,6 @@ pub(crate) fn recover(place: &Path) -> Outcome<Recovered> {
     for file in &files {
         loop {
             let new = numbered(file, number);
-            // A live photo is recognized by its two files sharing a name.
             let free =
                 path.is_some() || files.iter().all(|f| !exists(&target, &numbered(f, number)));
             let moved = if free {

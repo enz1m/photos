@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod edit;
 pub mod grouping;
+mod live;
 pub mod metadata;
 pub mod raster;
 pub mod scan;

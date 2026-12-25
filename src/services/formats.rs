@@ -701,17 +701,7 @@ fn sequence_brand(bytes: &[u8]) -> bool {
         })
 }
 
-pub(crate) fn motion_companion(path: &Path) -> Option<PathBuf> {
-    if !matches!(extension(path).as_str(), "heic" | "heif" | "jpg" | "jpeg") {
-        return None;
-    }
-    ["mov", "MOV", "mp4", "MP4"]
-        .into_iter()
-        .map(|ext| path.with_extension(ext))
-        .find(|p| {
-            std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink())
-        })
-}
+pub(crate) use photos_library::scan::motion_companion;
 
 pub(crate) fn motion(
     path: &Path,
