@@ -1,8 +1,13 @@
 # Changelog
 
+## 0.1.34 — 2026-12-26
+
+- A photo and a video are shown as one Live Photo only when they belong together.
+- Text fields have an edit menu, and text and glass are drawn more cleanly.
+
 ## 0.1.33 — 2026-12-23
 
-- Recently deleted keeps photos you delete until you remove them for good.
+- Recently deleted keeps photos you delete for 30 days, so you can bring them back.
 - Open camera RAW, JPEG XL, TGA and Photoshop images, and photos larger than 64 megapixels.
 - Save videos, cutouts and copies in any folder.
 - Photos asks before unsaved edits are dropped, and keeps an unfinished crop when you switch tabs.
