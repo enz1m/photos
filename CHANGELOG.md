@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.35 — 2026-12-26
+
+- In full screen, the app reaches every edge of the screen.
+- Pictures in full screen are shown without an outline.
+
 ## 0.1.34 — 2026-12-26
 
 - A photo and a video are shown as one Live Photo only when they belong together.
