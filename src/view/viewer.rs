@@ -223,6 +223,26 @@ fn labeled_ai_tools(app: &Photos) -> bool {
 
 const LABELED_AI_TOOLS_WIDTH: f32 = 900.0;
 
+/// The look of a picture that fills the page: it follows the page's corners,
+/// and has an outline except in full screen, where it meets the screen's edges.
+pub(super) fn picture_tokens(
+    app: &Photos,
+    geometry: &enzui_iced_widgets::app_shell::ShellGeometry,
+) -> enzui_iced_widgets::image_viewer::ImageViewerTokens {
+    let mut tokens = enzui_iced_widgets::image_viewer::ImageViewerTokens::from_palette(
+        &app.theme.theme().palette,
+    );
+    tokens.radius = geometry
+        .content_corner_radii
+        .into_iter()
+        .fold(0.0_f32, f32::max);
+    // Only a full-screen page has no insets.
+    if geometry.content_inset == [0.0; 4] {
+        tokens.border = iced::Color::TRANSPARENT;
+    }
+    tokens
+}
+
 pub(crate) fn view<'a>(
     app: &'a Photos,
     geometry: &enzui_iced_widgets::app_shell::ShellGeometry,
@@ -248,15 +268,8 @@ pub(crate) fn view<'a>(
     let image: Element<'_, Message> = if viewer.cropping() {
         crop_surface(app)
     } else if let Some(handle) = picture {
-        let mut tokens = enzui_iced_widgets::image_viewer::ImageViewerTokens::from_palette(
-            &app.theme.theme().palette,
-        );
-        tokens.radius = geometry
-            .content_corner_radii
-            .into_iter()
-            .fold(0.0_f32, f32::max);
         enz_image_viewer(handle.clone(), viewer.transform)
-            .tokens(tokens)
+            .tokens(picture_tokens(app, geometry))
             .width(Length::Fill)
             .height(Length::Fill)
             .on_transform(Message::Transform)

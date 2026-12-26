@@ -629,16 +629,9 @@ pub(crate) fn view<'a>(
             .or(thumbnail.as_ref());
         if let Some(handle) = handle {
             let generation = state.generation;
-            let mut tokens = enzui_iced_widgets::image_viewer::ImageViewerTokens::from_palette(
-                &app.theme.theme().palette,
-            );
-            tokens.radius = geometry
-                .content_corner_radii
-                .into_iter()
-                .fold(0.0_f32, f32::max);
             let viewer =
                 enzui_iced_widgets::image_viewer::enz_image_viewer(handle.clone(), state.transform)
-                    .tokens(tokens)
+                    .tokens(super::viewer::picture_tokens(app, geometry))
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .on_transform(move |t| {
