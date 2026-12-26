@@ -367,7 +367,7 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
             .into_element()
         };
         if enzui_iced_widgets::phone::is_phone() {
-            // a phone: the destination's large title, as the other apps' main screens (the
+            // a phone: the destination's title (the
             // grouping — All, Months, Years — is in the ⋮ menu: `phone_grouping_actions`)
             let _ = grouping;
             let title = match app.destination {
@@ -375,13 +375,13 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                 Destination::Imports => "photos-imports",
                 _ => "photos-library",
             };
-            bar = bar.title(text(title)).phone_large_title(true);
+            bar = bar.title(text(title));
         } else {
             bar = bar.leading(grouping);
         }
     } else if enzui_iced_widgets::phone::is_phone() {
-        // a phone's Albums page has no grouping picker: its large title
-        bar = bar.title(text("photos-albums")).phone_large_title(true);
+        // a phone's Albums page has no grouping picker: its title
+        bar = bar.title(text("photos-albums"));
     }
     bar.id("photos-window").into_element()
 }
