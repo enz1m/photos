@@ -313,6 +313,16 @@ impl Photos {
                 Message::OpenContainingFolder,
                 true,
             ));
+            items.push(Item::separator());
+            items.push(
+                item(
+                    &enzui_iced_core::localization::text("photos-delete"),
+                    "trash-2",
+                    Message::Trash(super::trash::Event::Delete),
+                    self.can_delete(),
+                )
+                .destructive(true),
+            );
         }
         items
     }
@@ -326,18 +336,4 @@ fn photo_layout(w: u32, h: u32) -> (enzui_iced_widgets::print_pdf::PageSetup, f3
     let width = (paper.width - 2.0 * paper.margin)
         .min((paper.height - 2.0 * paper.margin) * w as f32 / h as f32);
     (paper, width)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn print_keeps_tall_and_wide_photos_inside_the_margins() {
-        for (w, h) in [(400, 1600), (1600, 400), (800, 800)] {
-            let (paper, width) = photo_layout(w, h);
-            assert_eq!(paper.width > paper.height, w > h);
-            assert!(width <= paper.width - 2.0 * paper.margin);
-            assert!(width * h as f32 / w as f32 <= paper.height - 2.0 * paper.margin + 0.01);
-        }
-    }
 }

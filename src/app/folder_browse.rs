@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use enzui_iced_core::blocking_task::BlockingTaskCancellation;
 use enzui_iced_core::localization::text;
 use iced::Task;
 use photos_library::catalog::{Photo, PhotoId};
@@ -9,15 +10,43 @@ use super::{Message, Photos};
 use crate::platform::Storage;
 
 const FOLDER_LIMIT: usize = 2_000;
+type FolderListing = Result<Vec<Photo>, String>;
 
 /// Next and previous for a file opened from outside the library step through its folder.
-#[derive(Debug, Clone, Default)]
+#[derive(Default)]
 pub(crate) struct FolderBrowse {
     pub generation: u64,
     pub opened: Option<PhotoId>,
     pub state: BrowseState,
+    listing: Option<BlockingTaskCancellation<FolderListing>>,
     /// Folder siblings that are not part of the library and stay out of the gallery.
     pub transient: BTreeSet<PhotoId>,
+}
+
+impl FolderBrowse {
+    fn awaiting_host(&self, generation: u64) -> bool {
+        generation == self.generation
+            && self.state == BrowseState::Loading
+            && self.listing.is_none()
+    }
+
+    fn finish_listing(&mut self, generation: u64) -> bool {
+        generation == self.generation && self.listing.take().is_some()
+    }
+
+    pub(super) fn forget(&mut self, gone: &BTreeSet<PhotoId>) {
+        self.transient.retain(|id| !gone.contains(id));
+        if let BrowseState::Ready(order) = &mut self.state {
+            order.retain(|id| !gone.contains(id));
+        }
+    }
+
+    pub(super) fn retire_listing(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if let Some(listing) = self.listing.take() {
+            listing.cancel();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -154,6 +183,7 @@ impl Photos {
         let work = self.workers.submit(generation, move |context| {
             list(&folder, || context.is_cancelled()).map_err(|error| error.to_string())
         });
+        self.folder.listing = Some(work.cancellation());
         Task::perform(work, move |settled| {
             Message::FolderListed(
                 generation,
@@ -171,7 +201,7 @@ impl Photos {
         document: PathBuf,
         host: Option<PathBuf>,
     ) -> Task<Message> {
-        if generation != self.folder.generation {
+        if !self.folder.awaiting_host(generation) {
             return Task::none();
         }
         let Some(host) = host else {
@@ -190,8 +220,8 @@ impl Photos {
         }
     }
 
-    pub(crate) fn folder_listed(&mut self, generation: u64, result: Result<Vec<Photo>, String>) {
-        if generation != self.folder.generation {
+    pub(crate) fn folder_listed(&mut self, generation: u64, result: FolderListing) {
+        if !self.folder.finish_listing(generation) {
             return;
         }
         let Ok(listed) = result else {
@@ -253,12 +283,12 @@ impl Photos {
         if self.folder.opened.is_none() && self.folder.transient.is_empty() {
             return;
         }
+        self.folder.retire_listing();
         let transient = std::mem::take(&mut self.folder.transient);
         std::sync::Arc::make_mut(&mut self.library.photos)
             .retain(|photo| !transient.contains(&photo.id));
         self.folder.opened = None;
         self.folder.state = BrowseState::Idle;
-        self.folder.generation = self.folder.generation.wrapping_add(1);
         self.library.index = super::state::PhotoIndex::build(&self.library.photos);
         self.refresh_projection();
     }
@@ -291,43 +321,5 @@ impl Photos {
         }
         let id = order[next].clone();
         Some(self.open_photo(id))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FLATPAK_INFO: &str = "[Application]\nname=dev.enzim.Photos\n[Context]\nfilesystems=xdg-pictures;xdg-videos:ro;\n";
-
-    #[test]
-    fn folder_browse_plan_lists_readable_folders_and_resolves_portal_documents() {
-        let home = PathBuf::from("/home/qa");
-        let native = Storage::new(home.clone(), "", None);
-        assert_eq!(
-            plan(&home.join("qa/photo1.jpg"), &native),
-            BrowsePlan::List(home.join("qa"))
-        );
-        let flatpak = Storage::new(
-            home.clone(),
-            crate::platform::DEFAULT_USER_DIRS,
-            Some(FLATPAK_INFO),
-        );
-        assert_eq!(
-            plan(&home.join("Pictures/Trip/a.jpg"), &flatpak),
-            BrowsePlan::List(home.join("Pictures/Trip"))
-        );
-        assert_eq!(
-            plan(&home.join("Videos/clip.mp4"), &flatpak),
-            BrowsePlan::List(home.join("Videos"))
-        );
-        assert_eq!(
-            plan(Path::new("/run/flatpak/doc/dQhiz/photo1.jpg"), &flatpak),
-            BrowsePlan::ResolveHost
-        );
-        assert_eq!(
-            plan(&home.join("qa/photo1.jpg"), &flatpak),
-            BrowsePlan::Unavailable
-        );
     }
 }

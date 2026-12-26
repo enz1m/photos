@@ -53,6 +53,15 @@ pub(crate) fn glass_tabs<'a>(
     .into_element()
 }
 
+/// Hover text for an icon button, left out where the icon is familiar.
+pub(crate) fn hint<'a>(icon: &str, label: &'a str) -> &'a str {
+    match icon {
+        "x" | "check" | "heart" | "heart.fill" | "trash-2" | "search" | "settings"
+        | "refresh-cw" | "play" | "square" => "",
+        _ => label,
+    }
+}
+
 pub(crate) fn icon_action<'a>(
     prefix: &'static str,
     id: &'static str,
@@ -75,7 +84,8 @@ pub(crate) fn icon_action<'a>(
             .with_enabled(enabled),
         move |action, _| {
             enzui_iced_widgets::toolbar_icon::enz_toolbar_icon(icon, action.message().clone())
-                .label(action.label())
+                .aria_label(action.label())
+                .tooltip(hint(icon, action.label()))
                 .enabled(action.is_enabled())
                 .id(enzui_iced_core::identity::OwnerId::of_kind(
                     enzui_iced_widgets::action_bar::COMMAND_ID_KIND,
@@ -104,14 +114,15 @@ pub(crate) fn labeled_action<'a>(
     )
 }
 
-pub(crate) const CHROME_HEIGHT: f32 =
-    enzui_iced_widgets::window_controls::DEFAULT_CONTROL_SIZE + 8.0;
+pub(crate) fn chrome_height() -> f32 {
+    enzui_iced_widgets::window_controls::default_control_size() + 8.0
+}
 
 pub(crate) fn glass_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     // Phone: a plain app bar (Material); the glass capsules are the desktop's look
     if enzui_iced_widgets::phone::is_phone() {
         return iced::widget::container(content)
-            .height(CHROME_HEIGHT)
+            .height(chrome_height())
             .align_y(iced::Alignment::Center)
             .into();
     }
@@ -122,12 +133,12 @@ pub(crate) fn glass_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Elem
 pub(crate) fn floating_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     enzui_iced_widgets::glass::enz_glass(
         iced::widget::container(content)
-            .height(CHROME_HEIGHT)
+            .height(chrome_height())
             .align_y(iced::Alignment::Center)
             .padding([0.0, 4.0]),
     )
     .style(enzui_iced_theme::MaterialStyle::Regular)
-    .radius(CHROME_HEIGHT / 2.0)
+    .radius(chrome_height() / 2.0)
     .into_element()
 }
 

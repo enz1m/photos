@@ -29,6 +29,8 @@ pub(crate) enum Destination {
     Album(u64),
     Imports,
     Source(PathBuf),
+    /// Recently Deleted.
+    Deleted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,11 +104,12 @@ pub(crate) enum Dialog {
     NewAlbum,
     AddToAlbum,
     Import,
-    Sources,
     Export,
     CleanMetadata,
     Cutout,
     DeleteAlbum(u64),
+    /// Removes these deleted photos for good.
+    DeleteForGood(Vec<PathBuf>),
     RenameAlbum(u64),
     CloseEdits,
     LeaveEdits,
@@ -246,6 +249,8 @@ pub(crate) struct ScanSnapshot {
     pub index: PhotoIndex,
     pub warnings: Vec<String>,
     pub truncated: bool,
+    pub deleted: Vec<crate::services::deleted::Item>,
+    pub writable: Vec<PathBuf>,
 }
 
 impl From<photos_library::scan::ScanReport> for ScanSnapshot {
@@ -255,6 +260,7 @@ impl From<photos_library::scan::ScanReport> for ScanSnapshot {
             photos: Arc::new(report.photos),
             warnings: report.warnings,
             truncated: report.truncated,
+            ..Default::default()
         }
     }
 }
@@ -418,6 +424,20 @@ pub(crate) struct Photos {
     pub busy: bool,
     pub import_generation: u64,
     pub import_progress: Option<crate::services::import::ImportProgress>,
+    #[cfg(feature = "center")]
+    pub(crate) center: Option<enzui_iced_agent::center::CenterHost<crate::center::CenterCall>>,
+    #[cfg(feature = "center")]
+    pub(crate) waiting_center_calls: Vec<(
+        enzui_iced_agent::center::CenterCall,
+        crate::center::CenterCall,
+    )>,
+    #[cfg(feature = "center")]
+    pub(crate) center_loaded: bool,
+    #[cfg(feature = "center")]
+    pub(crate) center_present_requested: bool,
+    #[cfg(feature = "center")]
+    pub(crate) background_tasks:
+        Option<Arc<enzui_iced_agent::center::task_host::TaskHost<super::Message>>>,
     /// The import's progress notice was closed; the import goes on and its
     /// result is still reported. The next import shows its progress again.
     pub import_progress_hidden: bool,
@@ -430,10 +450,11 @@ pub(crate) struct Photos {
     pub shortcut_capture: Option<String>,
     pub shortcut_feedback: Option<(String, String)>,
     pub settings_page: String,
-    /// A page is open over the page list in the narrow-window (stacked)
-    /// settings navigation. Kept between opens, like the page itself.
-    pub settings_page_open: bool,
     pub settings_menu: Option<String>,
+    pub folder_menu: super::folders::FolderMenu,
+    /// What the action of the shown toast does.
+    pub toast_action: Option<super::trash::ToastAction>,
+    pub trash: super::trash::Trash,
     pub export_options: crate::services::ExportOptions,
     pub toasts: enzui_iced_widgets::toast_host::ToastHost,
     pub chooser: ChooserSession<PickRequest>,
@@ -456,6 +477,7 @@ pub(crate) struct Photos {
     pub overflow_open: bool,
     pub close_requested: bool,
     pub pending_navigation: Option<Box<super::Message>>,
+    pub pending_add_folders: std::collections::VecDeque<PathBuf>,
     pub folder: super::folder_browse::FolderBrowse,
     /// Host locations of document-portal files, shown instead of the sandbox path.
     pub display_paths: BTreeMap<PathBuf, PathBuf>,
@@ -469,6 +491,11 @@ impl Photos {
 }
 
 impl Viewer {
+    /// Whether the crop is being drawn now. Behind another tab it waits unchanged.
+    pub(crate) fn cropping(&self) -> bool {
+        self.drawing_crop && self.tab == EditorTab::Crop
+    }
+
     pub(crate) fn motion(&self) -> Option<&crate::services::formats::Motion> {
         self.animation
             .as_deref()

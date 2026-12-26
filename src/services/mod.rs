@@ -8,6 +8,7 @@ use photos_library::edit::EditRecipe;
 use photos_library::{metadata, raster, scan};
 
 pub(crate) mod ai_mask;
+pub(crate) mod deleted;
 pub(crate) mod formats;
 pub(crate) mod import;
 pub(crate) mod library_root;
@@ -267,6 +268,40 @@ impl ExportFormat {
             Self::Webp => "webp",
         }
     }
+
+    /// The format named by a file's extension.
+    fn of(path: &Path) -> Option<Self> {
+        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+        match extension.as_str() {
+            "png" => Some(Self::Png),
+            "jpg" | "jpeg" => Some(Self::Jpeg),
+            "webp" => Some(Self::Webp),
+            _ => None,
+        }
+    }
+
+    /// Names a cutout, which is always a PNG.
+    pub(crate) fn name_cutout(path: PathBuf) -> PathBuf {
+        match Self::of(&path) {
+            Some(Self::Jpeg | Self::Webp) if crate::platform::document_id(&path).is_none() => {
+                path.with_extension("png")
+            }
+            _ => Self::Png.name_copy(path),
+        }
+    }
+
+    /// Keeps a chosen name that already names an image format, and adds this format's
+    /// extension to any other name. The document portal only publishes the exact name that
+    /// was chosen, so those names are never changed.
+    pub(crate) fn name_copy(self, path: PathBuf) -> PathBuf {
+        if Self::of(&path).is_some() || crate::platform::document_id(&path).is_some() {
+            return path;
+        }
+        let mut name = path.into_os_string();
+        name.push(".");
+        name.push(self.extension());
+        name.into()
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -301,8 +336,10 @@ pub(crate) fn export_with_metadata(
     recipe: &EditRecipe,
     path: &Path,
     options: ExportOptions,
+    existing: Existing<'_>,
     cancelled: impl Fn() -> bool + Sync,
 ) -> Result<PathBuf> {
+    ensure_not_original(path, existing)?;
     let original = source.pixels.full(&cancelled)?;
     export_encoded(
         &original,
@@ -310,6 +347,7 @@ pub(crate) fn export_with_metadata(
         path,
         options,
         options.keep_metadata.then_some(source),
+        existing,
         cancelled,
     )
 }
@@ -332,7 +370,15 @@ pub(crate) fn export_with_options(
     options: ExportOptions,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
-    export_encoded(source, recipe, path, options, None, cancelled)
+    export_encoded(
+        source,
+        recipe,
+        path,
+        options,
+        None,
+        Existing::Keep,
+        cancelled,
+    )
 }
 
 fn configure_metadata<E: ImageEncoder>(
@@ -357,6 +403,7 @@ fn export_encoded(
     path: &Path,
     options: ExportOptions,
     metadata: Option<&LoadedPhoto>,
+    existing: Existing<'_>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
     anyhow::ensure!(!cancelled(), "export cancelled");
@@ -370,14 +417,9 @@ fn export_encoded(
             image::imageops::FilterType::Lanczos3,
         );
     }
-    let extension = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
     let mut bytes = Vec::new();
-    match extension.as_str() {
-        "png" => {
+    match ExportFormat::of(path).unwrap_or(options.format) {
+        ExportFormat::Png => {
             configure_metadata(
                 image::codecs::png::PngEncoder::new(&mut bytes),
                 metadata,
@@ -390,7 +432,7 @@ fn export_encoded(
                 image::ExtendedColorType::Rgba8,
             )?;
         }
-        "jpg" | "jpeg" => {
+        ExportFormat::Jpeg => {
             let rgb = image::RgbImage::from_fn(pixels.width(), pixels.height(), |x, y| {
                 let p = pixels.get_pixel(x, y);
                 let alpha = u32::from(p[3]);
@@ -408,7 +450,7 @@ fn export_encoded(
             )?
             .encode_image(&rgb)?;
         }
-        "webp" => {
+        ExportFormat::Webp => {
             configure_metadata(
                 image::codecs::webp::WebPEncoder::new_lossless(&mut bytes),
                 metadata,
@@ -421,47 +463,159 @@ fn export_encoded(
                 image::ExtendedColorType::Rgba8,
             )?;
         }
-        _ => anyhow::bail!("choose a .png, .jpg, or .webp destination"),
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
-    save_new(path, &bytes)
-        .context("could not create export; existing files are never overwritten")?;
+    save_copy(path, existing, |output| output.write_all(&bytes))
+        .map_err(|error| explain_save_failure(error, path))?;
     Ok(path.to_owned())
 }
 
-/// Creates a new file; document-portal files are written in place because the portal
-/// filesystem cannot stage an unnamed inode.
-fn save_new(path: &Path, bytes: &[u8]) -> Result<()> {
+fn io_error_kind(error: &anyhow::Error) -> Option<std::io::ErrorKind> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .map(std::io::Error::kind)
+}
+
+pub(crate) fn disk_full(error: &anyhow::Error) -> bool {
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+    matches!(io_error_kind(error), Some(StorageFull | QuotaExceeded))
+}
+
+/// Says in plain words why a new file could not be written.
+pub(crate) fn explain_save_failure(error: anyhow::Error, path: &Path) -> anyhow::Error {
+    use std::io::ErrorKind;
+    let kind = io_error_kind(&error);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let reason = match kind {
+        Some(ErrorKind::AlreadyExists) => {
+            format!("“{name}” already exists. Choose another name.")
+        }
+        Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {
+            format!("There is not enough space to save “{name}”.")
+        }
+        Some(ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem) => {
+            format!("You don’t have permission to save “{name}” in this folder.")
+        }
+        Some(ErrorKind::NotFound) => {
+            format!("Could not save “{name}”: the folder no longer exists.")
+        }
+        _ => return error,
+    };
+    error.context(reason)
+}
+
+/// Whether a copy may take the place of a file that already has the chosen name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Existing<'a> {
+    Keep,
+    /// The file chooser asked and the answer was yes. The original of the copy is still kept.
+    Replace {
+        original: &'a Path,
+    },
+}
+
+/// Writes a complete file before it gets its name, so a failure leaves an existing file as it
+/// was. The portal filesystem cannot stage an unnamed inode, so its files are staged under a
+/// hidden name in the same document folder.
+pub(crate) fn save_copy(
+    path: &Path,
+    existing: Existing<'_>,
+    write: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>,
+) -> Result<()> {
+    use enzui_iced_core::user_file::{self, SavePolicy};
+    use std::os::unix::fs::PermissionsExt as _;
+    ensure_not_original(path, existing)?;
+    let replace = matches!(existing, Existing::Replace { .. });
     if crate::platform::document_id(path).is_none() {
-        enzui_iced_core::user_file::save(
-            path,
-            enzui_iced_core::user_file::SavePolicy::CreateNew,
-            bytes,
-        )?;
+        let policy = if replace {
+            SavePolicy::ReplaceOrCreate
+        } else {
+            SavePolicy::CreateNew
+        };
+        user_file::save_with(path, policy, write)?;
         return Ok(());
     }
-    use std::io::Write as _;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
-        drop(file);
-        let _ = std::fs::remove_file(path);
-        return Err(error.into());
+    let mut staged = tempfile::Builder::new()
+        .prefix(".photos-")
+        .permissions(std::fs::Permissions::from_mode(0o666))
+        .tempfile_in(path.parent().context("the copy has no folder")?)?;
+    write(staged.as_file_mut())?;
+    staged.as_file().sync_all()?;
+    if replace {
+        staged.persist(path).map_err(|error| error.error)?;
+    } else {
+        staged
+            .persist_noclobber(path)
+            .map_err(|error| error.error)?;
     }
     Ok(())
 }
 
+/// Refuses to replace the file a copy is made from, also when it is reached through a link.
+pub(crate) fn ensure_not_original(path: &Path, existing: Existing<'_>) -> Result<()> {
+    let Existing::Replace { original } = existing else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        !same_file(original, path)?,
+        "“{}” is the original. Choose another name.",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    Ok(())
+}
+
+fn same_file(original: &Path, path: &Path) -> std::io::Result<bool> {
+    use std::os::unix::fs::MetadataExt as _;
+    let found = |path: &Path| match std::fs::metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+    let (Some(a), Some(b)) = (found(original)?, found(path)?) else {
+        return Ok(false);
+    };
+    if (a.dev(), a.ino()) == (b.dev(), b.ino()) {
+        return Ok(true);
+    }
+    // The document portal gives a file its own identity there, so compare the contents.
+    let portal = [original, path]
+        .iter()
+        .any(|path| crate::platform::document_id(path).is_some());
+    Ok(portal && a.len() == b.len() && same_contents(original, path)?)
+}
+
+fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::io::Read as _;
+    let (mut a, mut b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    loop {
+        left.clear();
+        right.clear();
+        a.by_ref().take(1 << 20).read_to_end(&mut left)?;
+        b.by_ref().take(1 << 20).read_to_end(&mut right)?;
+        if left != right {
+            return Ok(false);
+        }
+        if left.is_empty() {
+            return Ok(true);
+        }
+    }
+}
+
+/// The library folders whose photos are shown.
 pub(crate) fn roots(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
-    std::iter::once(home.to_owned())
-        .chain(catalog.sources.iter().cloned())
+    std::iter::once(home)
+        .chain(catalog.sources.iter().map(PathBuf::as_path))
+        .filter(|root| !catalog.hidden_folders.contains(*root))
+        .map(Path::to_owned)
         .collect()
 }
 
 pub(crate) fn discovery(
     home: &Path,
     roots: &[PathBuf],
+    hidden: &[PathBuf],
     previous: &[Photo],
     cancelled: impl Fn() -> bool,
     progress: impl FnMut(&[Photo]),
@@ -474,6 +628,10 @@ pub(crate) fn discovery(
     }
     scan::rescan(
         roots,
+        &hidden
+            .iter()
+            .filter_map(|folder| std::fs::canonicalize(folder).ok())
+            .collect::<Vec<_>>(),
         scan::ScanLimits::default(),
         previous,
         cancelled,
@@ -530,10 +688,27 @@ pub(crate) fn photo_key(photo: &Photo, recipe: Option<&EditRecipe>) -> String {
     )
 }
 
-pub(crate) fn validate_source(path: &Path) -> Result<PathBuf> {
-    anyhow::ensure!(path.is_absolute(), "choose an absolute folder path");
-    let path = std::fs::canonicalize(path).context("cannot access source folder")?;
-    anyhow::ensure!(path.is_dir(), "choose an existing folder");
-    std::fs::read_dir(&path).context("cannot read source folder")?;
+pub(crate) fn validate_source(path: &Path, home: &Path) -> Result<PathBuf> {
+    anyhow::ensure!(path.is_absolute(), "Choose an absolute folder path.");
+    let path = std::fs::canonicalize(path).context(
+        "Cannot access that folder. Use Choose folder… to grant Photos access to folders outside Pictures.",
+    )?;
+    anyhow::ensure!(path.is_dir(), "Choose an existing folder.");
+    anyhow::ensure!(
+        path.iter().all(|part| part != scan::DELETED_FOLDER),
+        "Deleted photos can only be shown in Recently deleted."
+    );
+    anyhow::ensure!(
+        path.parent().is_some(),
+        "Cannot add the filesystem root as a source folder."
+    );
+    if let Ok(canonical_home) = std::fs::canonicalize(home) {
+        anyhow::ensure!(
+            path != canonical_home,
+            "Cannot add your home folder as a source folder."
+        );
+    }
+    std::fs::read_dir(&path)
+        .context("Cannot read that folder. Use Choose folder… to grant Photos access.")?;
     Ok(path)
 }

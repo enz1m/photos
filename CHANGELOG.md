@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.1.33 — 2026-12-23
+
+- Recently deleted keeps photos you delete until you remove them for good.
+- Open camera RAW, JPEG XL, TGA and Photoshop images, and photos larger than 64 megapixels.
+- Save videos, cutouts and copies in any folder.
+- Photos asks before unsaved edits are dropped, and keeps an unfinished crop when you switch tabs.
+- An import skips photos you already have and says when the disk is full.
+- Library folders have their own page in Settings.
+- Everything in the app grows with the text size you choose in Settings.
+- Menus are calmer and wide enough for their text, and tooltips appear only where an icon needs explaining.
+- The new texts are available in all supported languages.
+
+## Unreleased
+
+- Settings has its pages in a sidebar, and every setting has an icon and a row of its own.
+- Importing skips files that are already in the import folder with the same content, and says how many.
+- Importing to a full disk says so in plain words.
+- An unfinished crop is still there after looking at another editor tab.
+- The message that Photos is finishing its work stays until the window closes.
+- Photos can be deleted. They stay in Recently deleted for 30 days, where they can be recovered or deleted for good.
+- An empty library or album page has a picture, a title and a line of explanation, like in the other apps.
+
+## 0.1.32 — 2026-12-22
+
+- Source folders show their real names and ask before one is removed.
+- Messages go away on their own, and folder access errors are clearer.
+- Importing one photo now says one item.
+- Double-clicking Remove on a folder no longer skips the confirmation, and the question now shows which folder it is.
+
+## 0.1.31 — 2026-12-21
+
+- Enforce single-writer ownership across GUI, background worker, and --add-folder launches, and carry in-flight work and forwarded intents across worker-to-GUI handoff.
+
+## 0.1.30 — 2026-12-20
+
+- Keep headless Assistant background worker headless on empty startup single-instance wake.
+
+## 0.1.29 — 2026-12-20
+
+- Add headless Assistant tools to search photos, list albums, open, and add to albums.
+
+## 0.1.28
+
+- Open About in Settings to see the app version, licence, website and source code.
+
+## 0.1.27
+
+- This update includes enzUI support for clearing search fields and more even borders around full-width content.
+
 ## 0.1.26
 
 - Screen readers can now see and read the app.

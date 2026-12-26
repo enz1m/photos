@@ -257,7 +257,7 @@ impl Overlay<'_> {
             });
             let label = crate::app::ai::display_label(&object.label);
             let width = label.chars().count() as f32 * 7.2 + 18.0;
-            let room = (whole.y.max(0.0) + super::gallery_scroll::TOP_INSET).max(4.0);
+            let room = (whole.y.max(0.0) + super::gallery_scroll::top_inset()).max(4.0);
             let y = if rect.y - 26.0 >= room {
                 rect.y - 26.0
             } else {

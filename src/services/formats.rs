@@ -60,14 +60,13 @@ fn run_process(request: ProcessRequest, cancelled: &(impl Fn() -> bool + Sync)) 
         finished.store(true, Ordering::Release);
         output
     })?;
-    anyhow::ensure!(
-        output.status.success(),
-        "decoder could not open this file: {}",
-        String::from_utf8_lossy(&output.stderr)
-            .chars()
-            .take(240)
-            .collect::<String>()
-    );
+    if !output.status.success() {
+        eprintln!(
+            "Photos: image decoder failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        anyhow::bail!("This file is damaged or isn't supported");
+    }
     anyhow::ensure!(!cancelled(), "decode cancelled");
     Ok(output.stdout)
 }
@@ -255,23 +254,24 @@ fn probe_dimensions(input: &Path, cancelled: &(impl Fn() -> bool + Sync)) -> Res
             && width <= 32_768
             && height <= 32_768
             && width.saturating_mul(height) <= raster::MAX_PIXELS,
-        "image exceeds the 64 megapixel limit"
+        "This photo is larger than 64 megapixels"
     );
     Ok((u32::try_from(width)?, u32::try_from(height)?))
 }
 
-fn decode_avif(
+fn decode_with_ffmpeg(
     bytes: &[u8],
+    extension: &str,
     limit: Option<u32>,
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<RgbaImage> {
     anyhow::ensure!(!cancelled(), "decode cancelled");
     anyhow::ensure!(
         bytes.len() as u64 <= raster::MAX_ENCODED_BYTES,
-        "photo exceeds the encoded or 64 megapixel size limit"
+        "This photo is larger than 64 megapixels or 128 MB"
     );
     let temporary = tempfile::tempdir()?;
-    let input = temporary.path().join("input.avif");
+    let input = temporary.path().join(format!("input.{extension}"));
     std::fs::write(&input, bytes)?;
     probe_dimensions(&input, cancelled)?;
     let mut args: Vec<OsString> = [
@@ -309,7 +309,9 @@ fn decode_avif(
 }
 
 // Use a reduced inverse DCT for large sequential RGB JPEGs. Leave
-// progressive, profiled and unusual images to the color-managed decoder.
+// progressive, profiled and unusual images to the color-managed decoder, except
+// for a photo with more pixels than that one admits: only the reduced pixels
+// are allocated here, so it can still be shown.
 pub(super) fn scaled_jpeg(
     bytes: &[u8],
     limit: u32,
@@ -323,16 +325,20 @@ pub(super) fn scaled_jpeg(
     if info.pixel_format != PixelFormat::RGB24
         || info.coding_process != CodingProcess::DctSequential
         || info.width.max(info.height) > 32768
-        || u64::from(info.width) * u64::from(info.height) > raster::MAX_PIXELS
         || info.width.max(info.height) / 2 < side
         || cancelled()
     {
         return None;
     }
+    let oversized = u64::from(info.width) * u64::from(info.height) > raster::MAX_PIXELS;
     let (w, h) = decoder.scale(side, side).ok()?;
+    if u64::from(w) * u64::from(h) > raster::MAX_PIXELS {
+        return None;
+    }
     decoder.set_max_decoding_buffer_size(usize::from(w) * usize::from(h) * 3);
     let rgb = decoder.decode().ok()?;
-    if cancelled() || decoder.icc_profile().is_some() {
+    let profile = decoder.icc_profile();
+    if cancelled() || (profile.is_some() && !oversized) {
         return None;
     }
     let mut image =
@@ -351,7 +357,11 @@ pub(super) fn scaled_jpeg(
         }
         image.apply_orientation(orientation);
     }
-    Some((image.into_rgba8(), dimensions))
+    let mut pixels = image.into_rgba8();
+    if let Some(profile) = profile {
+        raster::normalize_rgb(&mut pixels, &profile, cancelled).ok()?;
+    }
+    Some((pixels, dimensions))
 }
 
 pub(crate) fn decode(
@@ -361,28 +371,25 @@ pub(crate) fn decode(
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<RgbaImage> {
     if scan::is_camera_raw(path) {
-        let mut args: Vec<OsString> = [
-            "/codecs/usr/bin/dcraw_emu",
-            "-w",
-            "-q",
-            "0",
-            "-T",
-            "-Z",
-            "-",
-        ]
-        .map(OsString::from)
-        .into();
+        let mut args: Vec<OsString> = ["-w", "-q", "0", "-T", "-Z", "-"]
+            .map(OsString::from)
+            .into();
         if limit.is_some() {
             args.push("-h".into());
         }
-        args.push("/input".into());
-        let output = helper(
-            bytes,
-            args,
-            raster::MAX_ENCODED_BYTES as usize,
-            cancelled,
-            true,
-        )?;
+        let output_limit = raster::MAX_ENCODED_BYTES as usize;
+        // The Flatpak brings its own decoder and cannot nest the helper's sandbox.
+        let output = if super::video::in_flatpak() && !super::video::uses_launcher() {
+            let temporary = tempfile::tempdir()?;
+            let input = temporary.path().join("input");
+            std::fs::write(&input, bytes)?;
+            args.push(input.into());
+            run_prlimit("/app/bin/dcraw_emu", args, output_limit, cancelled)?
+        } else {
+            args.insert(0, "/codecs/usr/bin/dcraw_emu".into());
+            args.push("/input".into());
+            helper(bytes, args, output_limit, cancelled, true)?
+        };
         return raster::decode(&output, cancelled).map_err(Into::into);
     }
     if let Some(side) = limit
@@ -409,13 +416,22 @@ pub(crate) fn decode(
         return super::pixels_from_handle(asset.handle);
     }
     anyhow::ensure!(!cancelled(), "decode cancelled");
-    if let Ok(pixels) = raster::decode(bytes, cancelled) {
-        return Ok(pixels);
+    match raster::decode(bytes, cancelled) {
+        Ok(pixels) => return Ok(pixels),
+        Err(error @ raster::RasterError::TooLarge) => return Err(error.into()),
+        Err(_) => {}
     }
     if is_avif(bytes) || extension(path) == "avif" {
-        return decode_avif(bytes, limit, cancelled);
+        return decode_with_ffmpeg(bytes, "avif", limit, cancelled);
     }
-    let format = match extension(path).as_str() {
+    let extension = extension(path);
+    // The Flatpak runtime has FFmpeg but not ImageMagick.
+    if matches!(extension.as_str(), "jxl" | "tga" | "psd")
+        && !Path::new("/usr/bin/magick").is_file()
+    {
+        return decode_with_ffmpeg(bytes, &extension, limit, cancelled);
+    }
+    let format = match extension.as_str() {
         "psd" => "PSD",
         "psb" => "PSB",
         "heic" | "heif" | "heics" | "heifs" => "HEIC",
@@ -454,7 +470,7 @@ pub(crate) fn decode(
             && w <= 32768
             && h <= 32768
             && u64::from(w) * u64::from(h) <= raster::MAX_PIXELS,
-        "image exceeds the 64 megapixel limit"
+        "This photo is larger than 64 megapixels"
     );
     let mut args: Vec<OsString> = [
         "/usr/bin/magick",
@@ -492,7 +508,7 @@ fn check_decoder_limits<D: ImageDecoder>(decoder: &mut D) -> Result<()> {
             && w <= 32_768
             && h <= 32_768
             && u64::from(w) * u64::from(h) <= raster::MAX_PIXELS,
-        "image exceeds the 64 megapixel limit"
+        "This photo is larger than 64 megapixels"
     );
     let mut limits = Limits::default();
     limits.max_image_width = Some(32_768);
@@ -696,17 +712,7 @@ fn sequence_brand(bytes: &[u8]) -> bool {
         })
 }
 
-pub(crate) fn motion_companion(path: &Path) -> Option<PathBuf> {
-    if !matches!(extension(path).as_str(), "heic" | "heif" | "jpg" | "jpeg") {
-        return None;
-    }
-    ["mov", "MOV", "mp4", "MP4"]
-        .into_iter()
-        .map(|ext| path.with_extension(ext))
-        .find(|p| {
-            std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink())
-        })
-}
+pub(crate) use photos_library::scan::motion_companion;
 
 pub(crate) fn motion(
     path: &Path,
@@ -799,6 +805,7 @@ fn save_extracted_frame(
             &target,
             super::ExportOptions::default(),
             None,
+            super::Existing::Keep,
             cancelled,
         ) {
             Ok(path) => return Ok(path),

@@ -2,7 +2,7 @@
 
 use iced::Task;
 
-use super::{Destination, Dialog, Message, Photos};
+use super::{Destination, Message, Photos};
 
 impl Photos {
     /// Phone: a two-finger pinch on the grid (spread: larger thumbnails)
@@ -52,12 +52,9 @@ impl Photos {
             return self.update(Message::CloseOverflow);
         }
         if self.dialog.is_some() {
-            // a settings dropdown closes first, then a settings page goes back to the page list
+            // a settings dropdown closes first
             if self.settings_menu.is_some() {
                 return self.update(Message::SettingsMenu(None));
-            }
-            if matches!(self.dialog, Some(Dialog::Settings)) && self.settings_page_open {
-                return self.update(Message::SettingsBack);
             }
             return self.update(Message::DismissDialog);
         }

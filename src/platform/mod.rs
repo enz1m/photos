@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-mod storage;
+pub(crate) mod storage;
 
 #[cfg(test)]
 pub(crate) use storage::DEFAULT_USER_DIRS;

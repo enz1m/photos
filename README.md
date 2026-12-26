@@ -4,46 +4,20 @@ A local-first photo library and reversible editor built with
 [enzUI](https://github.com/enz1m/enzui). Browse your collection, organize albums,
 and edit or export copies while keeping originals unchanged.
 
+[Photos on enzim.dev](https://enzim.dev/apps/photos)
+
 <table>
   <tr>
-    <td align="center">
-      <a href="docs/screenshots/basic-light.png"><img src="docs/screenshots/basic-light.png" width="200" alt="Photos — Default · Light"></a>
-      <br><sub>Default · Light</sub>
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/basic-dark.png"><img src="docs/screenshots/basic-dark.png" width="200" alt="Photos — Default · Dark"></a>
-      <br><sub>Default · Dark</sub>
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/lavender.png"><img src="docs/screenshots/lavender.png" width="200" alt="Photos — Lavender · Adjustments"></a>
-      <br><sub>Lavender · Adjustments</sub>
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/sage.png"><img src="docs/screenshots/sage.png" width="200" alt="Photos — Sage · Photo information"></a>
-      <br><sub>Sage · Photo information</sub>
-    </td>
+    <td align="center"><a href="docs/screenshots/window-light.png"><img src="docs/screenshots/window-light.png" width="390" alt="Photos showing the library, light"></a><br><sub>Light</sub></td>
+    <td align="center"><a href="docs/screenshots/window-dark.png"><img src="docs/screenshots/window-dark.png" width="390" alt="Photos showing the library, dark"></a><br><sub>Dark</sub></td>
   </tr>
   <tr>
-    <td align="center">
-      <a href="docs/screenshots/ember.png"><img src="docs/screenshots/ember.png" width="200" alt="Photos — Ember · Crop"></a>
-      <br><sub>Ember · Crop</sub>
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/lagoon.png"><img src="docs/screenshots/lagoon.png" width="200" alt="Photos — Lagoon · Context menu"></a>
-      <br><sub>Lagoon · Context menu</sub>
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/precision.png"><img src="docs/screenshots/precision.png" width="200" alt="Photos — Precision · Album"></a>
-      <br><sub>Precision · Album</sub>
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/comfort.png"><img src="docs/screenshots/comfort.png" width="200" alt="Photos — Comfort · Image viewer"></a>
-      <br><sub>Comfort · Image viewer</sub>
-    </td>
+    <td align="center"><a href="docs/screenshots/desktop-harbour.webp"><img src="docs/screenshots/desktop-harbour.webp" width="390" alt="Photos and Files, harbour colours"></a><br><sub>Photos and Files, harbour colours</sub></td>
+    <td align="center"><a href="docs/screenshots/desktop-lavender.webp"><img src="docs/screenshots/desktop-lavender.webp" width="390" alt="Photos and Files, lavender colours"></a><br><sub>Photos and Files, lavender colours</sub></td>
   </tr>
 </table>
 
-Click a screenshot to enlarge. Example photography from [Unsplash](https://unsplash.com/license).
+Click a screenshot to enlarge. The screenshots show example data. Photographs are CC0 pictures from StockSnap and Wikimedia Commons.
 
 ## Features
 

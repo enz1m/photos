@@ -44,7 +44,7 @@ fn button<'a>(
     };
     let primary = matches!(
         event,
-        Event::Upload | Event::ExportAlbum(_) | Event::Connect
+        Event::Upload | Event::ExportAlbum(_) | Event::Connect | Event::Backup(None)
     );
     let label = label.into();
     let accessible_name = match &event {
@@ -89,8 +89,8 @@ fn icon<'a>(
 ) -> Element<'a, Message> {
     let label = label.into();
     enz_toolbar_icon(icon, self::event(app, event))
-        .aria_label(label.clone())
-        .tooltip(label)
+        .tooltip(super::controls::hint(icon, &label))
+        .aria_label(label)
         .enabled(enabled)
         .id(iced::widget::Id::from(format!(
             "photos-service-{}",
@@ -234,8 +234,6 @@ fn connection(app: &Photos) -> Element<'_, Message> {
     let idle = !state.busy;
     let add: Element<'_, Message> = enz_button("Add", event(app, Event::New))
         .icon("plus")
-        .kind(ButtonKind::Quiet)
-        .size(ButtonSize::Sm)
         .enabled(idle)
         .id(iced::widget::Id::new("photos-service-add"))
         .aria_label("Add server")
@@ -396,7 +394,7 @@ fn backup(app: &Photos) -> Element<'_, Message> {
     body = body.push(
         enzui_iced_widgets::preferences_row::enz_preferences_row("Destination")
             .control(enz_text(scope).size(TextSize::Footnote))
-            .accessory_width(150.0)
+            .accessory_width(enzui_iced_theme::text_scale::ui_px(150.0))
             .label_min_width(90.0)
             .id(iced::widget::Id::new("photos-backup-destination")),
     );
@@ -434,7 +432,9 @@ fn pulse<'a>() -> Element<'a, Message> {
     use enzui_iced_widgets::skeleton::{SkeletonKind, enz_skeleton};
     container(
         enz_skeleton(SkeletonKind::Circle)
-            .label("Loading photo service")
+            .label(enzui_iced_core::localization::text(
+                "photos-loading-service",
+            ))
             .into_element(),
     )
     .center_x(Length::Fill)
@@ -454,6 +454,7 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
             .leading(super::controls::glass_chrome(
                 enz_toolbar_icon("arrow-left", event(app, Event::SearchClose))
                     .aria_label("Close service search")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-search-back")),
             ))
             .push(search(app, true))
@@ -470,13 +471,16 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
             row![
                 enz_toolbar_icon("arrow-left", event(app, Event::Back))
                     .aria_label("Back to service library")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-back")),
                 enz_toolbar_icon("chevron-left", event(app, Event::Step(-1)))
                     .aria_label("Previous service photo")
+                    .tooltip("")
                     .enabled(position.is_some_and(|i| i > 0))
                     .id(iced::widget::Id::new("photos-service-photo-previous")),
                 enz_toolbar_icon("chevron-right", event(app, Event::Step(1)))
                     .aria_label("Next service photo")
+                    .tooltip("")
                     .enabled(position.is_some_and(|i| {
                         state
                             .page
@@ -493,6 +497,7 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
                 row![
                     enz_toolbar_icon("arrow-left", event(app, Event::Back))
                         .aria_label("Back to service albums")
+                        .tooltip("")
                         .id(iced::widget::Id::new("photos-service-albums-back")),
                     enz_text(&album.name).lines(1),
                 ]
@@ -529,7 +534,7 @@ pub(crate) fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
     }
     let field_width = app.theme.theme().sizing.search_field_width;
     let height = enzui_iced_widgets::title_bar::shell_band_height()
-        .unwrap_or(enzui_iced_widgets::app_shell::DEFAULT_SHELL_TITLEBAR_HEIGHT);
+        .unwrap_or_else(enzui_iced_widgets::title_bar::titlebar_height);
     let field_height = enzui_iced_widgets::text_field::TextFieldSize::Md
         .tokens()
         .height;
@@ -671,6 +676,7 @@ pub(crate) fn view<'a>(
             .push(
                 enz_toolbar_icon("x", event(app, Event::ClearSelection))
                     .aria_label("Clear service selection")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-clear-selection")),
             )
             .push(enz_text(format!("{} selected", state.selection.len())));
@@ -691,10 +697,12 @@ pub(crate) fn view<'a>(
             row![
                 enz_toolbar_icon("minus", Message::Density(-1))
                     .aria_label("Smaller thumbnails")
+                    .tooltip("")
                     .enabled(app.density > 0)
                     .id(iced::widget::Id::new("photos-service-smaller")),
                 enz_toolbar_icon("plus", Message::Density(1))
                     .aria_label("Larger thumbnails")
+                    .tooltip("")
                     .enabled(app.density < 7)
                     .id(iced::widget::Id::new("photos-service-larger")),
             ]
@@ -830,6 +838,7 @@ fn library_grid<'a>(
                                 side,
                                 selected: app.cloud.selection.contains(&asset.id),
                                 video: asset.video,
+                                note: None,
                                 open: event(app, Event::Activate(id.clone(), false)),
                                 select: event(app, Event::Select(id.clone())),
                             },
@@ -920,7 +929,7 @@ fn load_footer(app: &Photos) -> Element<'_, Message> {
                 enz_text(error).size(TextSize::Footnote).width(Length::Fill),
                 enz_toolbar_icon("refresh-cw", event(app, Event::RetryMore))
                     .aria_label("Retry loading")
-                    .tooltip("Retry loading")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-retry-loading"))
             ]
             .spacing(8.0),
@@ -937,7 +946,7 @@ fn load_footer(app: &Photos) -> Element<'_, Message> {
                 super::settings::info("service-preview-error", "preview error", error),
                 enz_toolbar_icon("refresh-cw", event(app, Event::RetryPreviews))
                     .aria_label("Retry previews")
-                    .tooltip("Retry previews")
+                    .tooltip("")
                     .id(iced::widget::Id::new("photos-service-retry-previews"))
             ]
             .spacing(4.0),

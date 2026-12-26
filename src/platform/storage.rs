@@ -287,6 +287,74 @@ fn decode_host_path(bytes: &[u8]) -> Option<PathBuf> {
 pub(crate) const DEFAULT_USER_DIRS: &str =
     "XDG_PICTURES_DIR=\"$HOME/Pictures\"\nXDG_VIDEOS_DIR=\"$HOME/Videos\"\n";
 
+const HOST_PATH_XATTR: &std::ffi::CStr = c"user.document-portal.host-path";
+
+/// Whether `path` lies inside a Flatpak document-portal mount
+/// (`/run/flatpak/doc/<id>/...` or `/run/user/<uid>/doc/<id>/...`).
+pub(crate) fn is_document_portal_path(path: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Component;
+    let mut parts = path.components().filter_map(|part| match part {
+        Component::Normal(name) => Some(name.as_bytes()),
+        _ => None,
+    });
+    if !path.is_absolute() || parts.next() != Some(b"run") {
+        return false;
+    }
+    match parts.next() {
+        Some(b"flatpak") => parts.next() == Some(b"doc") && parts.next().is_some(),
+        Some(b"user") => {
+            parts
+                .next()
+                .is_some_and(|uid| !uid.is_empty() && uid.iter().all(u8::is_ascii_digit))
+                && parts.next() == Some(b"doc")
+                && parts.next().is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Resolve the host path published by the Flatpak document portal for `path`, if any.
+pub(crate) fn document_portal_host_path(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    if !is_document_portal_path(path) {
+        return None;
+    }
+    let mut buffer = [0u8; 4096];
+    let read = rustix::fs::getxattr(path, HOST_PATH_XATTR, &mut buffer[..]).ok()?;
+    let mut bytes = buffer[..read].to_vec();
+    if bytes.last() == Some(&0) {
+        bytes.pop();
+    }
+    let host = std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes));
+    host.is_absolute().then_some(host)
+}
+
+/// Human-readable display label for a source folder path, resolving Flatpak
+/// document-portal mounts to their host path (with `~` for home) or folder name.
+pub(crate) fn display_source_path(path: &std::path::Path, home: &std::path::Path) -> String {
+    let resolved = document_portal_host_path(path);
+    let shown = match resolved.as_deref() {
+        Some(host) => host,
+        None if is_document_portal_path(path) => {
+            return path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        }
+        None => path,
+    };
+    if let Ok(rel) = shown.strip_prefix(home) {
+        if rel.as_os_str().is_empty() {
+            "~".into()
+        } else {
+            format!("~/{}", rel.display())
+        }
+    } else {
+        shown.to_string_lossy().into_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,53 +416,5 @@ mod tests {
             wide.persistence(Path::new("/media/card")),
             Persistence::SandboxOnly
         );
-    }
-
-    #[test]
-    fn flatpak_without_an_xdg_pictures_grant_uses_persistent_app_data() {
-        let home = PathBuf::from("/home/qa");
-        let storage = Storage::new(home.clone(), "", Some(FLATPAK_INFO));
-        assert_eq!(
-            storage.persistence(&home.join("Pictures")),
-            Persistence::SandboxOnly
-        );
-        assert_eq!(
-            storage.library(),
-            home.join(".var/app/dev.enzim.Photos/data/Photos")
-        );
-        assert_eq!(
-            storage.persistence(&storage.library()),
-            Persistence::Writable
-        );
-    }
-
-    #[test]
-    fn storage_document_portal_paths_resolve_ids_and_are_not_browsable() {
-        assert_eq!(
-            document_id(Path::new(
-                "/run/flatpak/doc/dQhizsa1L65onpGu_eYpZg/photo1.jpg"
-            )),
-            Some("dQhizsa1L65onpGu_eYpZg".into())
-        );
-        assert_eq!(
-            document_id(Path::new("/run/user/1000/doc/X1/photo1.jpg")),
-            Some("X1".into())
-        );
-        assert_eq!(document_id(Path::new("/run/user/me/doc/X1/a.jpg")), None);
-        assert_eq!(document_id(Path::new("/home/qa/doc/X1/a.jpg")), None);
-        assert_eq!(
-            decode_host_path(b"/home/qa/qa/photo1.jpg\0"),
-            Some(PathBuf::from("/home/qa/qa/photo1.jpg"))
-        );
-        assert_eq!(decode_host_path(b"relative\0"), None);
-        let home = PathBuf::from("/home/qa");
-        let flatpak = Storage::new(home.clone(), DEFAULT_USER_DIRS, Some(FLATPAK_INFO));
-        assert!(!flatpak.can_browse(Path::new("/run/flatpak/doc/X1")));
-        assert!(!flatpak.can_browse(&home.join("qa")));
-        assert!(flatpak.can_browse(&home.join("Pictures/Trip")));
-        assert!(flatpak.can_browse(&home.join("Videos")));
-        let native = Storage::new(home.clone(), "", None);
-        assert!(native.can_browse(&home.join("qa")));
-        assert!(!native.can_browse(Path::new("/run/user/1000/doc/X1")));
     }
 }

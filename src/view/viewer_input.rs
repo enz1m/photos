@@ -6,14 +6,14 @@ pub(super) fn surface<'a>(app: &'a Photos, child: Element<'a, Message>) -> Eleme
     let Some(owner) = app.viewer_owner() else {
         return child;
     };
-    let image = if app.viewer.as_ref().is_some_and(|v| v.drawing_crop) {
+    let image = if app.viewer.as_ref().is_some_and(|v| v.cropping()) {
         child
     } else {
         enzui_iced_widgets::context_target::enz_context_target(child, move |at| {
             Message::OpenContext(crate::app::context::Target::Viewer(owner.clone()), at)
         })
         .id(iced::widget::Id::new("photos-image-actions"))
-        .label("Photo actions")
+        .label(enzui_iced_core::localization::text("photos-image-actions"))
         .into_element()
     };
     Element::new(ViewerInput { app, child: image })

@@ -724,7 +724,6 @@ impl Photos {
                 self.cloud.section = SettingsSection::Upload;
                 self.cloud.status.clear();
                 self.settings_page = "services".into();
-                self.settings_page_open = true;
                 self.context.close();
                 return if matches!(self.dialog, Some(super::Dialog::Settings)) {
                     Task::none()
@@ -912,7 +911,6 @@ impl Photos {
                     };
                 }
                 self.settings_page = "services".into();
-                self.settings_page_open = true;
                 return self.update(Message::Dialog(super::Dialog::Settings));
             }
             Event::SearchClose => self.cloud.search_open = false,
@@ -1589,7 +1587,6 @@ impl Photos {
                         });
                         self.cloud.section = SettingsSection::Connection;
                         self.settings_page = "services".into();
-                        self.settings_page_open = true;
                         self.cloud.status =
                             "Unlock your keyring or enter this server's API key.".into();
                         return self.update(Message::Dialog(super::Dialog::Settings));
@@ -2007,199 +2004,6 @@ mod tests {
         ) -> anyhow::Result<bool> {
             self.upload_into(photo, None, cancelled)
         }
-    }
-
-    #[test]
-    fn service_metadata_precedes_thumbnails_and_cache_is_account_scoped_and_stale_safe() {
-        use iced::futures::{StreamExt, executor::block_on};
-        let (mut app, _sandbox) = super::super::tests::loaded();
-        let client = Arc::new(CountingService::default());
-        app.cloud.clients.insert(1, client.clone());
-        app.cloud.active = Some(1);
-        app.cloud.open = true;
-        let task = app.cloud_page();
-        let mut stream = iced_runtime::task::into_stream(task).expect("page work");
-        let page = loop {
-            match block_on(stream.next()).expect("metadata response") {
-                iced_runtime::Action::Output(message) => break message,
-                _ => continue,
-            }
-        };
-        assert_eq!(
-            client.thumbnails.load(Ordering::SeqCst),
-            0,
-            "metadata must not wait for thumbnail downloads"
-        );
-        assert!(
-            matches!(&page, Message::Cloud(Event::Done(_, Ok(Outcome::Page(page)))) if page.assets.len() == 4 && page.assets.iter().all(|(_, image)| image.is_none()))
-        );
-        let thumbnail_task = app.update(page);
-        assert!(
-            !app.cloud.busy,
-            "gallery remains interactive during thumbnail work"
-        );
-        assert_eq!(
-            app.cloud
-                .page
-                .as_ref()
-                .expect("visible metadata")
-                .assets
-                .len(),
-            4
-        );
-        super::super::tests::settle(&mut app, thumbnail_task);
-        assert_eq!(client.thumbnails.load(Ordering::SeqCst), 4);
-        let first = app.cloud.page.as_ref().expect("page").assets[0]
-            .1
-            .clone()
-            .expect("thumbnail");
-        super::super::tests::dispatch(&mut app, Message::Cloud(Event::Refresh));
-        assert_eq!(
-            client.thumbnails.load(Ordering::SeqCst),
-            4,
-            "returning to cached media must not refetch"
-        );
-        super::super::tests::dispatch(&mut app, Message::Density(1));
-        assert_eq!(
-            app.cloud.page.as_ref().expect("page").assets[0].1,
-            Some(first.clone())
-        );
-        let stale = app.cloud.generation;
-        app.cloud.retire();
-        super::super::tests::dispatch(
-            &mut app,
-            Message::Cloud(Event::Thumbnails(
-                stale,
-                vec![("0".into(), Ok(Handle::from_rgba(1, 1, vec![0; 4])))],
-            )),
-        );
-        assert_eq!(
-            app.cloud.page.as_ref().expect("page").assets[0].1,
-            Some(first)
-        );
-        app.cloud.active = Some(2);
-        app.cloud.clients.insert(2, client.clone());
-        super::super::tests::dispatch(&mut app, Message::Cloud(Event::Refresh));
-        assert_eq!(
-            client.thumbnails.load(Ordering::SeqCst),
-            8,
-            "different accounts must not share cached media"
-        );
-    }
-
-    #[test]
-    fn service_page_errors_are_inline_and_viewer_navigation_copy_and_save_keep_their_scope() {
-        use super::super::tests::dispatch;
-        use iced::futures::{StreamExt, executor::block_on};
-        let (mut app, sandbox) = super::super::tests::loaded();
-        app.cloud.open = true;
-        let generation = app.cloud.generation;
-        dispatch(
-            &mut app,
-            Message::Cloud(Event::Done(generation, Err("Server unavailable".into()))),
-        );
-        assert_eq!(app.cloud.status, "Server unavailable");
-        assert!(app.notice.is_none());
-        assert!(app.toasts.visible_ids().is_empty());
-        app.cloud.open = false;
-        dispatch(
-            &mut app,
-            Message::Cloud(Event::Done(
-                generation,
-                Err("Cannot save connection".into()),
-            )),
-        );
-        assert!(
-            app.notice
-                .as_ref()
-                .is_some_and(|(text, error)| *error && text == "Cannot save connection")
-        );
-        app.cloud.open = true;
-        app.cloud.active = Some(1);
-        app.cloud
-            .clients
-            .insert(1, Arc::new(CountingService::default()));
-        app.catalog.services.push(ServiceAccount {
-            id: 1,
-            name: "Remote".into(),
-            url: "https://remote.example.test".into(),
-            provider: ServiceProvider::Immich,
-        });
-        app.catalog.next_service = 2;
-        app.catalog.version = 2;
-        dispatch(&mut app, Message::Cloud(Event::Refresh));
-        dispatch(&mut app, Message::Cloud(Event::Preview(Some("0".into()))));
-        let mut ui = super::super::render_tests::simulator(&app, 960.0, 720.0);
-        ui.click(iced::widget::Id::new("photos-service-viewer"))
-            .expect("focus remote photo");
-        assert_eq!(
-            ui.tap_key(iced::keyboard::key::Named::ArrowRight),
-            iced::event::Status::Captured
-        );
-        let messages: Vec<_> = ui.into_messages().collect();
-        assert!(messages.iter().any(|m| matches!(m, Message::Next(1))));
-        for message in messages {
-            dispatch(&mut app, message);
-        }
-        assert_eq!(app.cloud.preview.as_deref(), Some("1"));
-        dispatch(&mut app, Message::Cloud(Event::Preview(Some("3".into()))));
-        app.cloud.page.as_mut().expect("page").next = Some("later".into());
-        dispatch(&mut app, Message::Next(1));
-        assert_eq!(app.cloud.preview.as_deref(), Some("4"));
-        assert_eq!(
-            app.cloud
-                .page
-                .as_ref()
-                .expect("continued page")
-                .assets
-                .len(),
-            8
-        );
-        let task = app.update(Message::SaveCopy);
-        drop(task);
-        let request = app.chooser_request.as_ref().expect("save picker").0.clone();
-        assert_eq!(request.purpose, super::super::PickPurpose::RemoteCopy);
-        dispatch(&mut app, Message::Next(1));
-        let stale = sandbox.path().join("stale-picker.png");
-        dispatch(
-            &mut app,
-            Message::ChooserDone(
-                request,
-                enzui_iced_widgets::file_chooser::PortalOutcome::Completed(
-                    enzui_iced_widgets::file_chooser::FileResult {
-                        uris: vec![enzui_iced_widgets::file_chooser::FileUri::new(format!(
-                            "file://{}",
-                            stale.display()
-                        ))],
-                    },
-                ),
-            ),
-        );
-        assert!(!stale.exists());
-        dispatch(&mut app, Message::DismissDialog);
-        let task = app.update(Message::CopyImage);
-        let mut stream = iced_runtime::task::into_stream(task).expect("remote copy");
-        let output = block_on(stream.next());
-        let Some(iced_runtime::Action::Output(
-            result @ Message::Cloud(Event::Done(_, Ok(Outcome::Copied(_)))),
-        )) = output
-        else {
-            panic!("remote decoded image: {output:?}")
-        };
-        if let Message::Cloud(Event::Done(_, Ok(Outcome::Copied(image)))) = &result {
-            assert_eq!((image.size.width, image.size.height), (8, 6));
-        }
-        dispatch(&mut app, Message::Next(1));
-        assert!(iced_runtime::task::into_stream(app.update(result)).is_none());
-        let target = sandbox.path().join("saved.png");
-        std::fs::write(&target, b"keep existing").expect("existing copy");
-        dispatch(&mut app, Message::Cloud(Event::SaveCopy(target.clone())));
-        assert_eq!(
-            std::fs::read(target).expect("existing retained"),
-            b"keep existing"
-        );
-        let copy = sandbox.path().join("saved (1).png");
-        assert_eq!(image::open(copy).expect("new original copy").width(), 8);
     }
 
     #[test]

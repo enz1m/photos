@@ -11,7 +11,6 @@ photos-albums = الألبومات
 photos-my-albums = ألبوماتي
 photos-new-album = ألبوم جديد
 photos-folders = المجلدات
-photos-sources = مجلدات المصدر
 photos-all = كل الصور
 photos-all-compact = الكل
 photos-months = الأشهر
@@ -50,8 +49,6 @@ photos-output-size = حجم الإخراج
 photos-apply-size = تطبيق الحجم
 photos-reset-edits = إعادة تعيين التعديلات
 photos-create-an-album-first-from-the-sidebar = أنشئ ألبومًا أولًا من الشريط الجانبي.
-photos-remove = إزالة
-photos-choose-folder = اختيار مجلد…
 photos-export-file-type = نوع ملف التصدير
 photos-image-size = حجم الصورة
 photos-export-metadata = تصدير البيانات الوصفية
@@ -289,3 +286,83 @@ photos-object-scissors = مقص
 photos-object-teddy-bear = دب محشو
 photos-object-hair-drier = مجفف شعر
 photos-object-toothbrush = فرشاة أسنان
+photos-services = الخدمات
+photos-add-service = إضافة خدمة
+photos-folders-in-library = المجلدات في مكتبتك
+photos-folders-manage = إدارة المجلدات
+photos-folders-hide-note = أوقف مجلدًا لإخفاء صوره دون إزالته.
+photos-folder-hidden = مخفي
+photos-folder-empty = لا توجد صور
+photos-folder-in-home = المجلد الرئيسي
+photos-folder-actions = إجراءات { $name }
+photos-open-folder = فتح المجلد
+photos-add-folder-choose = إضافة مجلد…
+photos-folder-added = تمت إضافة المجلد
+photos-folder-removed = تمت إزالة “{ $name }”. تبقى صوره على القرص.
+photos-undo = تراجع
+photos-recently-deleted = المحذوفة مؤخرًا
+photos-delete = حذف
+photos-recover = استعادة
+photos-delete-now = حذف الآن
+photos-delete-all = حذف الكل
+photos-deleted-stays = تبقى على { $name }
+photos-deleted-kept = محفوظة
+photos-delete-for-good-note = لا يمكن التراجع عن هذا الإجراء.
+photos-deleted-note = تبقى الصور المحذوفة هنا 30 يومًا، ثم تُزال نهائيًا.
+photos-deleted-empty = لا توجد صور محذوفة
+photos-delete-read-only = هذا المجلد للقراءة فقط، لذا لا يمكن حذف صوره.
+photos-delete-disk-full = القرص ممتلئ، لذا لا يمكن حذف الصور.
+photos-delete-older = حذف الأقدم
+photos-delete-failed = تعذّر نقل بعض الصور. ما زالت في مكانها.
+photos-deleted = { $count ->
+    [zero] لم تُحذف أي صورة
+    [one] حُذفت صورة واحدة
+    [two] حُذفت صورتان
+    [few] حُذفت { $count } صور
+    [many] حُذفت { $count } صورة
+   *[other] حُذفت { $count } صورة
+}
+photos-recovered = { $count ->
+    [zero] لم تُستعد أي صورة
+    [one] استُعيدت صورة واحدة
+    [two] استُعيدت صورتان
+    [few] استُعيدت { $count } صور
+    [many] استُعيدت { $count } صورة
+   *[other] استُعيدت { $count } صورة
+}
+photos-deleted-for-good = { $count ->
+    [zero] لم تُحذف أي صورة نهائيًا
+    [one] حُذفت صورة واحدة نهائيًا
+    [two] حُذفت صورتان نهائيًا
+    [few] حُذفت { $count } صور نهائيًا
+    [many] حُذفت { $count } صورة نهائيًا
+   *[other] حُذفت { $count } صورة نهائيًا
+}
+photos-days-left = { $count ->
+    [zero] لا أيام متبقية
+    [one] بقي يوم واحد
+    [two] بقي يومان
+    [few] بقيت { $count } أيام
+    [many] بقي { $count } يومًا
+   *[other] بقي { $count } يوم
+}
+photos-delete-for-good = { $count ->
+    [zero] عدم حذف أي صورة؟
+    [one] حذف صورة واحدة نهائيًا؟
+    [two] حذف صورتين نهائيًا؟
+    [few] حذف { $count } صور نهائيًا؟
+    [many] حذف { $count } صورة نهائيًا؟
+   *[other] حذف { $count } صورة نهائيًا؟
+}
+photos-selected-count = { $count ->
+    [zero] لا شيء محدد
+    [one] صورة واحدة محددة
+    [two] صورتان محددتان
+    [few] { $count } صور محددة
+    [many] { $count } صورة محددة
+   *[other] { $count } صورة محددة
+}
+photos-imported = المستورَد: { $count }
+photos-import-known = موجود في مكتبتك: { $count }
+photos-import-skipped = تم التخطي: { $count }
+photos-import-disk-full = القرص ممتلئ، لذا تعذّر استيراد الباقي.

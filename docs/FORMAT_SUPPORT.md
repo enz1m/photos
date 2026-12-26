@@ -7,8 +7,9 @@ XL, Photoshop PSD/PSB composites and camera RAW formats. Discovery by extension
 does not guarantee that every codec variant or camera model can decode.
 
 ImageMagick handles AVIF, JPEG XL and Photoshop composites, including conversion
-to sRGB. RAW development uses LibRaw's `dcraw_emu`. Configure its private runtime
-under `~/.local/lib/enzim-photos/codecs/usr/` with the executable in `bin` and shared
+to sRGB. RAW development uses LibRaw's `dcraw_emu`, which the Flatpak includes.
+Elsewhere, configure its private runtime under
+`~/.local/lib/enzim-photos/codecs/usr/` with the executable in `bin` and shared
 libraries in `lib`. The app does not install codecs or replace system packages.
 Helpers require bubblewrap and util-linux `prlimit`; media helpers use FFmpeg.
 
@@ -39,7 +40,8 @@ sequence support depends on the installed container and codec support.
 ## Resource and file safety
 
 Still-image admission is limited to 128 MiB encoded input and 64 megapixels for
-editing. Viewer work is separate from gallery thumbnails. Originals are bound
+editing and export. Larger sequential JPEGs are still shown at a reduced size.
+Viewer work is separate from gallery thumbnails. Originals are bound
 read-only to isolated helpers; cancellation and retired generations cannot
 replace a newer viewer or publish partial exports. Original files remain
 unchanged even when decoding or export fails.

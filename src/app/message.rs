@@ -15,6 +15,7 @@ use crate::services::{LoadedPhoto, import::ImportReport};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
+    AboutLink(enzui_iced_widgets::about_dialog::AboutLink),
     Ai(super::ai::Action),
     AiDone(u64, Result<super::ai::Output, super::ai::Failure>),
     AiProgress(u64, super::ai::Phase),
@@ -120,8 +121,6 @@ pub(crate) enum Message {
     /// Phone: a two-finger pinch on the grid (spread: larger thumbnails)
     Pinch(enzui_iced_widgets::pinch::PinchEvent),
     SettingsPage(String),
-    /// Back from a settings page to the page list (narrow windows).
-    SettingsBack,
     Shortcut(enzui_iced_widgets::editable_shortcuts::EditableShortcutsEvent),
     SettingsMenu(Option<String>),
     GallerySections(photos_library::catalog::GallerySections),
@@ -186,6 +185,7 @@ pub(crate) enum Message {
     ResetEdit,
     SaveEdit,
     CancelEdit,
+    LeaveEdit,
     Preview(u64, u64, Result<Handle, String>),
     PreviewReady(u64, u64, Result<iced::widget::image::Allocation, String>),
     OriginalReady(u64, Result<iced::widget::image::Allocation, String>),
@@ -199,6 +199,7 @@ pub(crate) enum Message {
     CreateAlbum,
     AddToAlbum(u64),
     RemoveFromAlbum,
+    Trash(super::trash::Event),
     DeleteAlbum(u64),
     RenameAlbum(u64),
     Pick(PickPurpose),
@@ -222,6 +223,10 @@ pub(crate) enum Message {
     FolderChosen(PickPurpose, PathBuf),
     SourceValidated(Result<PathBuf, String>),
     RemoveSource(PathBuf),
+    /// Opens the Folders page of Settings.
+    OpenFolders,
+    ShowFolder(PathBuf, bool),
+    FolderMenu(PathBuf, enzui_iced_widgets::menu_button::MenuButtonEvent),
     ImportFinished(u64, Result<Arc<ImportReport>, String>),
     ImportProgress(u64, crate::services::import::ImportProgress),
     CancelImport,
@@ -230,4 +235,8 @@ pub(crate) enum Message {
     PersistenceFinished(u64, Result<(), String>),
     ToggleOverflow,
     CloseOverflow,
+    #[cfg(feature = "center")]
+    Center(enzui_iced_agent::center::ConnectorEvent),
+    #[cfg(feature = "center")]
+    BackgroundTaskRefused,
 }

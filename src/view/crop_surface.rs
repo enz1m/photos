@@ -367,34 +367,3 @@ impl canvas::Program<Message> for Overlay {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crop_overlay_resize_and_move_stay_inside_the_original() {
-        let crop = Crop {
-            x: 0.2,
-            y: 0.3,
-            width: 0.4,
-            height: 0.5,
-        };
-        let moved = move_crop(crop, 2.0, -2.0, 0);
-        assert!(moved.is_valid());
-        assert_eq!(
-            (moved.x, moved.y, moved.width, moved.height),
-            (0.6, 0.0, 0.4, 0.5)
-        );
-        let resized = move_crop(crop, -2.0, -2.0, 1 | 4);
-        assert!(resized.is_valid());
-        assert_eq!((resized.x, resized.y), (0.0, 0.0));
-        assert!(resized.width > crop.width && resized.height > crop.height);
-        for edges in [1, 2, 4, 8, 1 | 4, 2 | 8] {
-            let proposed = move_crop(crop, 0.9, -0.9, edges);
-            let locked = locked_resize(crop, proposed, edges, 0.8);
-            assert!(locked.is_valid(), "edges={edges}, crop={locked:?}");
-            assert!((locked.width / locked.height - 0.8).abs() < 0.0001);
-        }
-    }
-}

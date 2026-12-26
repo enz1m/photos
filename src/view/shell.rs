@@ -18,7 +18,7 @@ const WIDE_SEARCH_MIN: f32 = 900.0;
 
 fn tokens() -> ShellTokens {
     ShellTokens {
-        sidebar_width: 232.0,
+        sidebar_width: enzui_iced_theme::text_scale::ui_px(232.0).clamp(232.0, 284.0),
         content_minimum: 600.0,
         sidebar_header: SidebarHeader::Inside,
         page_inset: 0.0,
@@ -27,6 +27,9 @@ fn tokens() -> ShellTokens {
             .frame_material(enzui_iced_theme::MaterialStyle::FlatFrosted)
     }
 }
+
+/// The grouping picker's width at 100% text.
+const PICKER_WIDTH: f32 = 84.0;
 
 fn search_minimum_width(app: &Photos) -> f32 {
     let labels = [
@@ -115,7 +118,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     .on_window_gesture(Message::Window);
     let chrome_inset = enzui_iced_widgets::window_controls::trailing_inset_for_square_corner(
         search_tokens.titlebar_height,
-        super::controls::CHROME_HEIGHT,
+        super::controls::chrome_height(),
     );
     shell = shell.titlebar_background_with_geometry(move |geometry| {
         if geometry.sidebar != enzui_iced_widgets::nav_split::SidebarPresentation::Hidden
@@ -124,7 +127,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         {
             return Space::new().into();
         }
-        let size = super::controls::CHROME_HEIGHT;
+        let size = super::controls::chrome_height();
         iced::widget::container(
             enzui_iced_widgets::glass::enz_glass(Space::new().width(size).height(size))
                 .style(enzui_iced_theme::MaterialStyle::Regular)
@@ -150,7 +153,7 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
             enzui_iced_widgets::toolbar_icon::ToolbarIconTokens::from_palette(&theme.palette)
                 .button_size;
         shell = shell.sidebar_toggle_side_inset(
-            chrome_inset + (super::controls::CHROME_HEIGHT - icon) / 2.0,
+            chrome_inset + (super::controls::chrome_height() - icon) / 2.0,
         );
     }
     if searching {
@@ -178,7 +181,8 @@ fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
             .leading(super::controls::glass_chrome(
                 enz_toolbar_icon("arrow-left", Message::CloseSearch)
                     .id(iced::widget::Id::new("photos-search-back"))
-                    .aria_label(text("photos-close-search")),
+                    .aria_label(text("photos-close-search"))
+                    .tooltip(""),
             ))
             .push(search_field(app, true))
             .fluid_content(120.0)
@@ -188,13 +192,13 @@ fn titlebar(app: &Photos, width: f32) -> Element<'_, Message> {
     if app.viewer.is_some() {
         return super::viewer::titlebar(app);
     }
-    let bar = library_titlebar(app, width >= 700.0);
+    let bar = library_titlebar(app, width >= enzui_iced_theme::text_scale::ui_px(700.0));
     if width < search_minimum_width(app) {
         return bar;
     }
     let field_width = app.theme.theme().sizing.search_field_width;
     let height = enzui_iced_widgets::title_bar::shell_band_height()
-        .unwrap_or(enzui_iced_widgets::app_shell::DEFAULT_SHELL_TITLEBAR_HEIGHT);
+        .unwrap_or_else(enzui_iced_widgets::title_bar::titlebar_height);
     let field_height = enzui_iced_widgets::text_field::TextFieldSize::Md
         .tokens()
         .height;
@@ -252,7 +256,8 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                             "Back to years"
                         } else {
                             "Back to months"
-                        }),
+                        })
+                        .tooltip(""),
                     iced::widget::container(
                         enzui_iced_widgets::text::enz_text(label)
                             .weight(iced::font::Weight::Semibold)
@@ -265,7 +270,7 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
             .id("photos-window")
             .into_element();
     }
-    if app.destination != Destination::Albums {
+    if !matches!(app.destination, Destination::Albums | Destination::Deleted) {
         let labels = [
             text(if wide {
                 "photos-all"
@@ -323,20 +328,16 @@ fn library_titlebar(app: &Photos, wide: bool) -> Element<'_, Message> {
                         .radius
                         .step(app.theme.theme().shape.button_group),
                 )
-                .width(84.0);
-            let picker = iced::widget::container(picker)
-                .width(84.0)
-                .height(enzui_iced_theme::control_scale::control_px(28.0))
-                .align_y(iced::Alignment::Center);
-            // a phone's app bar is plain, the glass capsule is the desktop's look
-            if enzui_iced_widgets::phone::is_phone() {
-                picker.into()
-            } else {
-                enzui_iced_widgets::glass::enz_glass(picker)
-                    .style(enzui_iced_theme::MaterialStyle::Regular)
-                    .radius(enzui_iced_theme::control_scale::control_px(28.0) / 2.0)
-                    .into_element()
-            }
+                .width(enzui_iced_theme::text_scale::ui_px(PICKER_WIDTH));
+            enzui_iced_widgets::glass::enz_glass(
+                iced::widget::container(picker)
+                    .width(enzui_iced_theme::text_scale::ui_px(PICKER_WIDTH))
+                    .height(enzui_iced_theme::text_scale::ui_px(28.0))
+                    .align_y(iced::Alignment::Center),
+            )
+            .style(enzui_iced_theme::MaterialStyle::Regular)
+            .radius(enzui_iced_theme::text_scale::ui_px(14.0))
+            .into_element()
         };
         if enzui_iced_widgets::phone::is_phone() {
             // a phone: the destination's large title, as the other apps' main screens (the
@@ -445,7 +446,8 @@ fn library_actions(app: &Photos) -> Vec<ActionItem<'_, Message>> {
                 Destination::Album(id) => Some(id),
                 _ => None,
             })),
-            !app.selection.is_empty() || matches!(app.destination, Destination::Album(_)),
+            (!app.selection.is_empty() && !app.shows_deleted())
+                || matches!(app.destination, Destination::Album(_)),
         ),
         (
             "photos-import",
@@ -513,7 +515,8 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
                 move |action, _| {
                     enz_toolbar_icon("search", action.message().clone())
                         .id(iced::widget::Id::new(SEARCH_TRIGGER_ID))
-                        .label(action.label())
+                        .aria_label(action.label())
+                        .tooltip("")
                         .active(active)
                         .into_element()
                 },
@@ -530,10 +533,18 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
     if phone_library {
         actions.extend(phone_grouping_actions(app));
     }
-    let control = enzui_iced_widgets::toolbar_icon::TitlebarAffordanceTokens::default()
-        .effective_control_size();
-    let inline = if phone_library { 2 } else { actions.len() };
-    let width = inline as f32 * control + inline.saturating_sub(1) as f32 * 4.0;
+    let width = if enzui_iced_widgets::phone::is_phone() {
+        // (no close button beside them, and the title gives way)
+        let control = enzui_iced_widgets::window_controls::default_control_size();
+        let inline = if phone_library { 2 } else { actions.len() };
+        inline as f32 * control + inline.saturating_sub(1) as f32 * 4.0
+    } else {
+        enzui_iced_widgets::app_shell::titlebar_island_actions_width(
+            normal_geometry(app).content_width,
+            actions.len(),
+            4.0,
+        )
+    };
     let mut bar = enz_action_bar(actions, Message::ToggleOverflow);
     if phone_library {
         bar = bar.max_inline_actions(0);
@@ -597,12 +608,19 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             "album",
             app.catalog.albums.len(),
         ),
+        (
+            Destination::Deleted,
+            text("photos-recently-deleted"),
+            "trash-2",
+            app.trash.items.len(),
+        ),
     ] {
         let id = match destination {
             Destination::Library => "photos-nav-library",
             Destination::Favorites => "photos-nav-favorites",
             Destination::Imports => "photos-nav-imports",
             Destination::Albums => "photos-nav-albums",
+            Destination::Deleted => "photos-nav-deleted",
             _ => unreachable!(),
         };
         sidebar = sidebar.push(
@@ -659,10 +677,11 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
                 enzui_iced_widgets::section_header::enz_section_header(text("photos-folders"))
                     .width(Length::Shrink),
                 Space::new().width(Length::Fill),
-                enz_toolbar_icon("folder-plus", Message::Dialog(Dialog::Sources))
+                enz_toolbar_icon("folder-cog", Message::OpenFolders)
                     .id(iced::widget::Id::new("photos-sources"))
                     .size(32.0, 16.0)
-                    .aria_label(text("photos-sources")),
+                    .aria_label(text("photos-folders-manage"))
+                    .tooltip(text("photos-folders-manage")),
             ]
             .align_y(iced::Alignment::Center),
         )
@@ -672,30 +691,39 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
                 .left(enzui_iced_widgets::sidebar_row::default_label_inset_x()),
         ),
     );
-    sidebar = sidebar.push(super::folder_target(
-        app,
-        enz_sidebar_row(
-            app.paths.storage.label(&app.paths.photos),
-            Message::Navigate(Destination::Source(app.paths.photos.clone())),
-        )
-        .id(iced::advanced::widget::Id::new("photos-nav-home"))
-        .on_context(move |at| {
-            Message::OpenContext(
-                crate::app::context::Target::Sidebar(Destination::Source(app.paths.photos.clone())),
-                at,
+    if !app.catalog.hidden_folders.contains(&app.paths.photos) {
+        sidebar = sidebar.push(super::folder_target(
+            app,
+            enz_sidebar_row(
+                app.paths.storage.label(&app.paths.photos),
+                Message::Navigate(Destination::Source(app.paths.photos.clone())),
             )
-        })
-        .count(nonzero_count(app.folder_count(&app.paths.photos)))
-        .id_prefix("photos-nav-home")
-        .icon("folder-heart")
-        .selected(
-            !app.cloud.open && app.destination == Destination::Source(app.paths.photos.clone()),
-        )
-        .reduced_motion(app.theme.reduced_motion())
-        .into(),
-        app.paths.photos.clone(),
-    ));
-    for source in &app.catalog.sources {
+            .id(iced::advanced::widget::Id::new("photos-nav-home"))
+            .on_context(move |at| {
+                Message::OpenContext(
+                    crate::app::context::Target::Sidebar(Destination::Source(
+                        app.paths.photos.clone(),
+                    )),
+                    at,
+                )
+            })
+            .count(nonzero_count(app.folder_count(&app.paths.photos)))
+            .id_prefix("photos-nav-home")
+            .icon("folder")
+            .selected(
+                !app.cloud.open && app.destination == Destination::Source(app.paths.photos.clone()),
+            )
+            .reduced_motion(app.theme.reduced_motion())
+            .into(),
+            app.paths.photos.clone(),
+        ));
+    }
+    for source in app
+        .catalog
+        .sources
+        .iter()
+        .filter(|source| !app.catalog.hidden_folders.contains(*source))
+    {
         let label = source.file_name().unwrap_or_default().to_string_lossy();
         sidebar = sidebar.push(super::folder_target(
             app,
@@ -725,7 +753,7 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
             source.clone(),
         ));
     }
-    sidebar = sidebar.push_section("Services");
+    sidebar = sidebar.push_section(text("photos-services"));
     for account in &app.catalog.services {
         sidebar = sidebar.push(
             enz_sidebar_row(
@@ -741,9 +769,12 @@ fn sidebar(app: &Photos) -> Element<'_, Message> {
         );
     }
     sidebar = sidebar.push(
-        enz_sidebar_row("Add service", Message::Cloud(crate::app::cloud::Event::New))
-            .id(iced::widget::Id::new("photos-nav-services"))
-            .icon("plus"),
+        enz_sidebar_row(
+            text("photos-add-service"),
+            Message::Cloud(crate::app::cloud::Event::New),
+        )
+        .id(iced::widget::Id::new("photos-nav-services"))
+        .icon("plus"),
     );
     enzui_iced_widgets::scroll_view::enz_scroll_view(sidebar.into_element()).into()
 }

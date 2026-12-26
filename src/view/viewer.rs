@@ -24,10 +24,12 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
                 enz_toolbar_icon("undo-2", Message::VideoUndo(true))
                     .id(iced::widget::Id::new("photos-video-undo"))
                     .aria_label(text("photos-undo-video-edit"))
+                    .tooltip("")
                     .enabled(!editor.history.is_empty()),
                 enz_toolbar_icon("redo-2", Message::VideoUndo(false))
                     .id(iced::widget::Id::new("photos-video-redo"))
                     .aria_label(text("photos-redo-video-edit"))
+                    .tooltip("")
                     .enabled(!editor.redo.is_empty()),
             ]
             .align_y(Alignment::Center),
@@ -41,10 +43,12 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
             enz_toolbar_icon("undo-2", Message::Undo)
                 .id(iced::advanced::widget::Id::new("photos-edit-undo"))
                 .aria_label(text("photos-undo-edit"))
+                .tooltip("")
                 .enabled(!viewer.history.is_empty()),
             enz_toolbar_icon("redo-2", Message::Redo)
                 .id(iced::advanced::widget::Id::new("photos-edit-redo"))
                 .aria_label(text("photos-redo-edit"))
+                .tooltip("")
                 .enabled(!viewer.redo.is_empty()),
         ]
         .align_y(Alignment::Center);
@@ -57,6 +61,7 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
         let back = enz_toolbar_icon("arrow-left", Message::Back)
             .id(iced::advanced::widget::Id::new("photos-back"))
             .aria_label(text("photos-back-to-library"))
+            .tooltip("")
             .into_element();
         // a phone moves between photos with a sideways swipe: the arrows would only crowd the bar
         if enzui_iced_widgets::phone::is_phone() {
@@ -118,7 +123,7 @@ pub(super) fn actions(
                 "check",
                 text("photos-done"),
                 Message::SaveEdit,
-                !viewer.drawing_crop,
+                !viewer.cropping(),
             ),
         ];
     }
@@ -187,6 +192,13 @@ pub(super) fn actions(
             viewer.loaded.is_some(),
         ),
         (
+            "photos-delete",
+            "trash-2",
+            text("photos-delete"),
+            Message::Trash(crate::app::trash::Event::Delete),
+            app.can_delete(),
+        ),
+        (
             "photos-edit",
             "sliders-horizontal",
             if video {
@@ -238,7 +250,7 @@ pub(crate) fn view<'a>(
     } else {
         viewer.preview.as_ref()
     };
-    let image: Element<'_, Message> = if viewer.drawing_crop {
+    let image: Element<'_, Message> = if viewer.cropping() {
         crop_surface(app)
     } else if let Some(handle) = picture {
         let mut tokens = enzui_iced_widgets::image_viewer::ImageViewerTokens::from_palette(
@@ -372,7 +384,8 @@ pub(crate) fn view<'a>(
                     )
                 )
                 .id(iced::widget::Id::new("photos-motion-play"))
-                .aria_label(text("photos-play-or-pause-motion")),
+                .aria_label(text("photos-play-or-pause-motion"))
+                .tooltip(""),
                 enz_button(text("photos-save-frame"), Message::SaveFrame)
                     .id(iced::widget::Id::new("photos-preview-save-frame"))
                     .icon("image-down")
@@ -394,7 +407,7 @@ pub(crate) fn view<'a>(
         Space::new().into()
     };
     let overlay = picture
-        .filter(|_| !viewer.editing && !viewer.drawing_crop && viewer.stream.is_none())
+        .filter(|_| !viewer.editing && !viewer.cropping() && viewer.stream.is_none())
         .and_then(|handle| super::ai_overlay::view(app, handle, viewer.transform));
     let picture = iced::widget::Stack::with_children(
         std::iter::once(image)
@@ -414,7 +427,7 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(super::editor::view(app, false))
-                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::top_inset()))
             ]
             .into()
         }
@@ -425,7 +438,7 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(super::ai_panel::view(app, false))
-                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::top_inset()))
             ]
             .into()
         }
@@ -436,7 +449,7 @@ pub(crate) fn view<'a>(
             row![
                 picture,
                 container(info(app, false))
-                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::TOP_INSET))
+                    .padding(iced::Padding::ZERO.top(super::gallery_scroll::top_inset()))
             ]
             .into()
         }
@@ -486,8 +499,8 @@ fn info(app: &Photos, compact: bool) -> Element<'_, Message> {
             )
             .push(
                 enz_text(format!(
-                    "{:.1} MB · {}",
-                    photo.bytes as f64 / 1_000_000.0,
+                    "{} · {}",
+                    super::file_size(photo.bytes),
                     photo.format.to_uppercase()
                 ))
                 .tone(TextTone::Muted),

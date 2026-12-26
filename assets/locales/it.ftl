@@ -11,7 +11,6 @@ photos-albums = Album
 photos-my-albums = I miei album
 photos-new-album = Nuovo album
 photos-folders = Cartelle
-photos-sources = Cartelle di origine
 photos-all = Tutte le foto
 photos-all-compact = Tutto
 photos-months = Mesi
@@ -50,8 +49,6 @@ photos-output-size = Dimensioni finali
 photos-apply-size = Applica dimensioni
 photos-reset-edits = Azzera modifiche
 photos-create-an-album-first-from-the-sidebar = Crea prima un album dalla barra laterale.
-photos-remove = Rimuovi
-photos-choose-folder = Scegli cartella…
 photos-export-file-type = Tipo di file da esportare
 photos-image-size = Dimensioni dell’immagine
 photos-export-metadata = Esporta metadati
@@ -280,3 +277,59 @@ photos-object-scissors = Forbici
 photos-object-teddy-bear = Orsacchiotto
 photos-object-hair-drier = Asciugacapelli
 photos-object-toothbrush = Spazzolino
+photos-loading-service = Caricamento del servizio foto
+photos-image-actions = Azioni della foto
+photos-clear-thumbnail-cache = Svuota la cache delle miniature
+photos-services = Servizi
+photos-add-service = Aggiungi servizio
+photos-folders-in-library = Cartelle nella libreria
+photos-folders-manage = Gestisci cartelle
+photos-folders-hide-note = Disattiva una cartella per nasconderne le foto senza rimuoverla.
+photos-folder-hidden = Nascosta
+photos-folder-empty = Nessuna foto
+photos-folder-in-home = Home
+photos-folder-actions = Azioni per { $name }
+photos-open-folder = Apri cartella
+photos-add-folder-choose = Aggiungi cartella…
+photos-folder-added = Cartella aggiunta
+photos-folder-removed = “{ $name }” rimossa. Le foto restano sul disco.
+photos-undo = Annulla
+photos-recently-deleted = Eliminate di recente
+photos-delete = Elimina
+photos-recover = Recupera
+photos-delete-now = Elimina ora
+photos-delete-all = Elimina tutto
+photos-deleted-stays = Resta su { $name }
+photos-deleted-kept = Conservata
+photos-delete-for-good-note = L’operazione non può essere annullata.
+photos-deleted-note = Le foto eliminate restano qui per 30 giorni, poi vengono rimosse definitivamente.
+photos-deleted-empty = Nessuna foto eliminata
+photos-delete-read-only = Questa cartella è di sola lettura, quindi le sue foto non possono essere eliminate.
+photos-delete-disk-full = Il disco è pieno, quindi le foto non possono essere eliminate.
+photos-delete-older = Elimina le più vecchie
+photos-delete-failed = Non è stato possibile spostare alcune foto. Sono ancora al loro posto.
+photos-deleted = { $count ->
+    [one] { $count } foto eliminata
+   *[other] { $count } foto eliminate
+}
+photos-recovered = { $count ->
+    [one] { $count } foto recuperata
+   *[other] { $count } foto recuperate
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto eliminata definitivamente
+   *[other] { $count } foto eliminate definitivamente
+}
+photos-days-left = { $count ->
+    [one] { $count } giorno rimasto
+   *[other] { $count } giorni rimasti
+}
+photos-delete-for-good = Eliminare definitivamente { $count } foto?
+photos-selected-count = { $count ->
+    [one] { $count } selezionata
+   *[other] { $count } selezionate
+}
+photos-imported = Importate: { $count }
+photos-import-known = Già nella libreria: { $count }
+photos-import-skipped = Ignorate: { $count }
+photos-import-disk-full = Il disco è pieno, quindi non è stato possibile importare il resto.

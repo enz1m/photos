@@ -97,6 +97,17 @@ pub(crate) fn catalog(app: &Photos) -> Vec<ShortcutBinding<Message>> {
     } else {
         bindings.push(binding(app, "photos-select-all", Message::SelectAll));
     }
+    if app
+        .viewer
+        .as_ref()
+        .map_or(!app.selection.is_empty(), |viewer| !viewer.editing)
+    {
+        bindings.push(binding(
+            app,
+            "photos-delete",
+            Message::Trash(super::trash::Event::Delete),
+        ));
+    }
     bindings.push(binding(app, "photos-back", back_message(app)));
     bindings
 }
@@ -108,7 +119,7 @@ pub(crate) fn back_message(app: &Photos) -> Message {
     {
         Message::SelectionMode(false)
     } else if app.viewer.as_ref().is_some_and(|viewer| viewer.editing) {
-        Message::CancelEdit
+        Message::LeaveEdit
     } else if app.viewer.is_some() && app.ai.running() {
         Message::AiCancel
     } else if app
@@ -253,6 +264,13 @@ pub(crate) fn defaults() -> Vec<ShortcutBinding<()>> {
         ShortcutBinding::new("photos-select-all", (), Shortcut::new(Modifier::CTRL, 'a'))
             .with_description(text("photos-select-all-photos"))
             .with_section("Application"),
+        ShortcutBinding::new(
+            "photos-delete",
+            (),
+            Shortcut::new(Modifier::NONE, NamedKey::Delete),
+        )
+        .with_description(text("photos-delete"))
+        .with_section("Application"),
         ShortcutBinding::new(
             "photos-back",
             (),

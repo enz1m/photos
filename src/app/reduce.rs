@@ -11,6 +11,10 @@ use super::{Destination, Dialog, Message, Photos, PickPurpose};
 
 impl Photos {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
+        #[cfg(feature = "center")]
+        if let Message::Center(event) = message {
+            return self.center_event(event);
+        }
         if let Some(dialog) = &self.dialog {
             self.dialogs.set_policy(
                 dialog,
@@ -42,8 +46,10 @@ impl Photos {
                     | Message::RenameAlbum(_)
                     | Message::AddToAlbum(_)
                     | Message::RemoveFromAlbum
+                    | Message::Trash(_)
                     | Message::DeleteAlbum(_)
                     | Message::RemoveSource(_)
+                    | Message::ShowFolder(..)
                     | Message::SaveEdit
                     | Message::SaveAndClose
                     | Message::SaveAndContinue
@@ -67,10 +73,7 @@ impl Photos {
                 | Message::Dialog(Dialog::Import)
                 | Message::DialogFrom(Dialog::Import, _)
                 | Message::Cloud(super::cloud::Event::Open(_) | super::cloud::Event::Connect)
-        ) && self
-            .viewer
-            .as_ref()
-            .is_some_and(|viewer| viewer.editing && viewer.recipe != viewer.before_edit)
+        ) && self.has_unsaved_edits()
         {
             self.pending_navigation = Some(Box::new(message));
             return self.open_dialog(Dialog::LeaveEdits);
@@ -100,6 +103,8 @@ impl Photos {
             self.ai.settings_hint = None;
         }
         match message {
+            #[cfg(feature = "center")]
+            Message::Center(_) | Message::BackgroundTaskRefused => {}
             Message::Ai(action) => return self.start_ai(action),
             Message::AiDone(generation, result) => return self.finish_ai(generation, result),
             Message::AiProgress(generation, phase) => self.ai_progress(generation, phase),
@@ -139,20 +144,8 @@ impl Photos {
             Message::Cloud(event) => return self.cloud_event(event),
             Message::InstanceWake => {
                 let (intents, raise) = self.instance.drain(None);
-                let mut tasks = vec![raise];
-                for intent in intents {
-                    if let enzui_iced_core::activation::ApplicationIntent::Open(uris) = intent {
-                        if uris.len() != 1 {
-                            self.notice("Open one local media file at a time.", true);
-                            continue;
-                        }
-                        match enzui_iced_core::portal::uri::file_uri_to_path(&uris[0]) {
-                            Ok(path) => tasks.push(self.update(Message::OpenExternal(path))),
-                            Err(error) => self.notice(error.to_string(), true),
-                        }
-                    }
-                }
-                return Task::batch(tasks);
+                let applied = self.apply_forwarded_intents(intents);
+                return Task::batch([raise, applied]);
             }
             Message::OpenExternal(path) => {
                 self.cloud.playback_service = false;
@@ -476,11 +469,12 @@ impl Photos {
             }
             Message::FrameSaved(generation, result) => {
                 self.busy = false;
+                let pump = self.pump_pending_add_folders();
                 if generation != self.load_generation {
                     return if result.is_ok() {
-                        self.scan()
+                        Task::batch([self.scan(), pump])
                     } else {
-                        Task::none()
+                        pump
                     };
                 }
                 match result {
@@ -492,10 +486,11 @@ impl Photos {
                             ),
                             false,
                         );
-                        return self.scan();
+                        return Task::batch([self.scan(), pump]);
                     }
                     Err(error) => self.notice(error, true),
                 }
+                return pump;
             }
             Message::FileOpened(generation, result) => {
                 if generation != self.load_generation || !self.opening_file {
@@ -583,10 +578,11 @@ impl Photos {
                         }
                     }
                 }
+                let pending_folder = self.pump_pending_add_folders();
                 if self.opening_file {
-                    return preview;
+                    return Task::batch([preview, pending_folder]);
                 }
-                return Task::batch([preview, self.scan()]);
+                return Task::batch([preview, self.scan(), pending_folder]);
             }
             Message::Refresh => {
                 self.library.failed.clear();
@@ -638,9 +634,15 @@ impl Photos {
                         Arc::make_mut(&mut snapshot.photos).push(photo);
                     }
                 }
+                self.trash.items = std::mem::take(&mut snapshot.deleted);
+                self.trash.writable = std::mem::take(&mut snapshot.writable);
                 let retire = self.replace_scan(snapshot);
                 self.refresh_projection();
-                return Task::batch([retire, self.schedule_thumbnails()]);
+                #[cfg(feature = "center")]
+                let center_ready = self.mark_center_loaded();
+                #[cfg(not(feature = "center"))]
+                let center_ready = Task::none();
+                return Task::batch([retire, self.schedule_thumbnails(), center_ready]);
             }
             Message::Navigate(destination) => {
                 self.ai.matches = None;
@@ -736,16 +738,14 @@ impl Photos {
                 return Task::batch([self.changed(), self.schedule_thumbnails()]);
             }
             Message::Shortcut(event) => return self.edit_shortcut(event),
+            Message::AboutLink(link) => {
+                link.open();
+            }
             Message::SettingsPage(page) => {
                 self.cloud.sync.close_form();
                 self.shortcut_capture = None;
                 self.shortcut_feedback = None;
                 self.settings_page = page;
-                self.settings_page_open = true;
-                self.settings_menu = None;
-            }
-            Message::SettingsBack => {
-                self.settings_page_open = false;
                 self.settings_menu = None;
             }
             Message::SettingsMenu(menu) => {
@@ -900,8 +900,12 @@ impl Photos {
             }
             Message::SelectAll => {
                 self.selection.enter_selection_mode();
-                self.selection
-                    .replace(self.library.order().iter().cloned(), None, None);
+                let order = if self.shows_deleted() {
+                    self.trash.order()
+                } else {
+                    self.library.order()
+                };
+                self.selection.replace(order.iter().cloned(), None, None);
             }
             Message::FavoriteSelection => {
                 let selected = self.selection.selected_in_order(self.library.order());
@@ -1073,31 +1077,12 @@ impl Photos {
                     .and_then(|photo| photo.path.parent())
                     .map(PathBuf::from)
                 {
-                    let generation = self.load_generation;
-                    let work = self.workers.submit(generation, move |_| {
-                        std::process::Command::new("xdg-open")
-                            .arg(parent)
-                            .status()
-                            .map_err(|e| e.to_string())
-                            .and_then(|status| {
-                                if status.success() {
-                                    Ok(())
-                                } else {
-                                    Err("Could not open the containing folder".to_owned())
-                                }
-                            })
-                    });
-                    return Task::perform(work, move |settled| {
-                        Message::FolderOpened(
-                            generation,
-                            settled
-                                .into_result()
-                                .map_err(|e| e.to_string())
-                                .and_then(|r| r),
-                        )
-                    });
+                    return self.open_folder(parent);
                 }
             }
+            Message::OpenFolders => return self.open_folders_page(),
+            Message::FolderMenu(folder, event) => return self.folder_menu_event(folder, &event),
+            Message::ShowFolder(folder, shown) => return self.show_folder(folder, shown),
             Message::FolderOpened(generation, result) => {
                 if generation == self.load_generation
                     && let Err(error) = result
@@ -1117,7 +1102,17 @@ impl Photos {
             }
             Message::ExportMetadata(keep) => self.export_options.keep_metadata = keep,
             Message::Toast(event) => {
+                let undo = matches!(
+                    event,
+                    enzui_iced_widgets::toast_host::ToastEvent::Action(..)
+                );
                 self.toasts.update(event);
+                if undo {
+                    return self.toast_action();
+                }
+                if self.toasts.is_empty() {
+                    self.notice = None;
+                }
             }
             Message::ExportQuality(value) => {
                 self.export_options.quality = value.clamp(1.0, 100.0) as u8
@@ -1160,8 +1155,6 @@ impl Photos {
             Message::EditorTab(tab) => {
                 if let Some(viewer) = self.viewer.as_mut() {
                     viewer.tab = tab;
-                    viewer.drawing_crop = false;
-                    viewer.crop_draft = None;
                 }
             }
             Message::Adjust(adjustment, value) => {
@@ -1305,6 +1298,13 @@ impl Photos {
             {
                 return self.undo_video(matches!(message, Message::Undo));
             }
+            Message::LeaveEdit => {
+                return if self.has_unsaved_edits() {
+                    self.open_dialog(Dialog::LeaveEdits)
+                } else {
+                    self.update(Message::CancelEdit)
+                };
+            }
             Message::CancelEdit
                 if self
                     .viewer
@@ -1324,8 +1324,10 @@ impl Photos {
             Message::Undo | Message::Redo => {
                 let undo = matches!(message, Message::Undo);
                 if let Some(viewer) = self.viewer.as_mut().filter(|v| v.editing) {
-                    viewer.drawing_crop = false;
-                    viewer.crop_draft = None;
+                    if viewer.cropping() {
+                        viewer.drawing_crop = false;
+                        viewer.crop_draft = None;
+                    }
                     let previous = if undo {
                         viewer.history.pop()
                     } else {
@@ -1344,7 +1346,8 @@ impl Photos {
             }
             Message::ResetEdit => return self.edit_with(|recipe| *recipe = EditRecipe::default()),
             Message::SaveEdit => {
-                if self.viewer.as_ref().is_some_and(|v| v.drawing_crop) {
+                if let Some(viewer) = self.viewer.as_mut().filter(|v| v.drawing_crop) {
+                    viewer.tab = super::EditorTab::Crop;
                     self.notice("Apply or cancel the crop first.", true);
                     return Task::none();
                 }
@@ -1548,6 +1551,7 @@ impl Photos {
                     return Task::batch([self.changed(), self.schedule_thumbnails()]);
                 }
             }
+            Message::Trash(event) => return self.trash_event(event),
             Message::DeleteAlbum(id) => {
                 self.catalog.albums.retain(|a| a.id != id);
                 self.destination = Destination::Albums;
@@ -1596,36 +1600,37 @@ impl Photos {
                 self.busy = false;
                 match result {
                     Ok(path) => {
-                        if !self.catalog.sources.contains(&path)
-                            && path != self.paths.photos
-                            && Some(&path) != self.canonical_home.as_ref()
-                        {
-                            self.catalog.sources.push(path);
+                        if self.catalog_authority.is_none() && !self.persistence_blocked {
+                            self.pending_add_folders.push_front(path);
+                            return self.continue_close();
                         }
-                        self.notice("Source folder added. Photos are read in place.", false);
-                        let dismiss = self.dismiss_dialog();
-                        return Task::batch([
-                            dismiss,
-                            self.changed(),
-                            self.scan(),
-                            self.continue_close(),
-                        ]);
+                        let canonical_home = std::fs::canonicalize(&self.paths.storage.home).ok();
+                        if path.parent().is_none() {
+                            self.notice("Cannot add the filesystem root as a source folder.", true);
+                        } else if canonical_home.as_ref() == Some(&path) {
+                            self.notice("Cannot add your home folder as a source folder.", true);
+                        } else {
+                            self.catalog.hidden_folders.remove(&path);
+                            if !self.catalog.sources.contains(&path) && path != self.paths.photos {
+                                self.catalog.sources.push(path);
+                            }
+                            self.notice(
+                                enzui_iced_core::localization::text("photos-folder-added"),
+                                false,
+                            );
+                            return Task::batch([
+                                self.changed(),
+                                self.scan(),
+                                self.continue_close(),
+                                self.pump_pending_add_folders(),
+                            ]);
+                        }
                     }
                     Err(error) => self.notice(error, true),
                 }
-                return self.continue_close();
+                return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
-            Message::RemoveSource(path) => {
-                self.catalog.sources.retain(|source| source != &path);
-                if self.catalog.settings.import_destination.as_ref() == Some(&path) {
-                    self.catalog.settings.import_destination = None;
-                }
-                if self.destination == Destination::Source(path) {
-                    self.destination = Destination::Library;
-                }
-                self.notice("Source folder removed. Its files are unchanged.", false);
-                return Task::batch([self.changed(), self.scan()]);
-            }
+            Message::RemoveSource(path) => return self.remove_folder(path),
             Message::ImportProgress(generation, progress) => {
                 if generation == self.import_generation && self.import_cancel.is_some() {
                     self.import_activity.progress(progress);
@@ -1650,31 +1655,35 @@ impl Photos {
                     Ok(report) => {
                         let mut report = Arc::unwrap_or_clone(report);
                         self.catalog.imported.append(&mut report.ids);
-                        if !report.paths.is_empty()
+                        if !(report.paths.is_empty() && report.known.is_empty())
                             && let Some(root) = &report.destination
-                            && root != &self.paths.photos
-                            && !self.catalog.sources.contains(root)
                         {
-                            self.catalog.sources.push(root.clone());
+                            // New photos would otherwise not appear.
+                            self.catalog.hidden_folders.remove(root);
+                            if root != &self.paths.photos && !self.catalog.sources.contains(root) {
+                                self.catalog.sources.push(root.clone());
+                            }
                         }
-                        let mut notice = format!(
-                            "Imported {} items · {} skipped",
-                            report.paths.len(),
-                            report.skipped
-                        );
+                        let mut notice = import_notice(&report);
+                        let failed = report.full || !report.errors.is_empty() || report.cancelled;
                         if let Some(error) = report.errors.first() {
                             notice.push_str(&format!(" · {error}"));
                         }
                         if report.cancelled {
                             notice.push_str(" · Import cancelled");
                         }
-                        self.notice(notice, !report.errors.is_empty() || report.cancelled);
+                        self.notice(notice, failed);
                         self.destination = Destination::Imports;
-                        return Task::batch([self.changed(), self.scan(), self.continue_close()]);
+                        return Task::batch([
+                            self.changed(),
+                            self.scan(),
+                            self.continue_close(),
+                            self.pump_pending_add_folders(),
+                        ]);
                     }
                     Err(error) => self.notice(error, true),
                 }
-                return self.continue_close();
+                return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
             Message::ExportFinished(result) => {
                 self.busy = false;
@@ -1688,7 +1697,7 @@ impl Photos {
                     ),
                     Err(error) => self.notice(error, true),
                 }
-                return self.continue_close();
+                return Task::batch([self.continue_close(), self.pump_pending_add_folders()]);
             }
             Message::PersistenceFinished(revision, result) => {
                 self.settle_native_drops(revision, result.is_ok());
@@ -1736,7 +1745,7 @@ impl Photos {
             .map_or_else(Task::none, |command| self.update(command))
     }
 
-    fn open_dialog(&mut self, dialog: Dialog) -> Task<Message> {
+    pub(super) fn open_dialog(&mut self, dialog: Dialog) -> Task<Message> {
         self.open_dialog_from(dialog, None)
     }
 
@@ -1747,7 +1756,6 @@ impl Photos {
     ) -> Task<Message> {
         let dialog = if matches!(dialog, Dialog::Help) {
             self.settings_page = "shortcuts".into();
-            self.settings_page_open = true;
             Dialog::Settings
         } else {
             dialog
@@ -1845,6 +1853,12 @@ impl Photos {
         }
     }
 
+    fn has_unsaved_edits(&self) -> bool {
+        self.viewer
+            .as_ref()
+            .is_some_and(|viewer| viewer.editing && viewer.recipe != viewer.before_edit)
+    }
+
     fn request_close(&mut self) -> Task<Message> {
         if self.cloud.busy && !self.cloud.cancellable() {
             self.notice(
@@ -1861,11 +1875,7 @@ impl Photos {
         self.cloud.sync.cancel();
         self.cloud.retire();
         self.cancel_chooser();
-        if self
-            .viewer
-            .as_ref()
-            .is_some_and(|viewer| viewer.editing && viewer.recipe != viewer.before_edit)
-        {
+        if self.has_unsaved_edits() {
             return self.open_dialog(Dialog::CloseEdits);
         }
         self.close_requested = true;
@@ -1876,8 +1886,21 @@ impl Photos {
         if !self.close_requested {
             return Task::none();
         }
-        if self.busy || self.save_inflight || self.cloud.busy || self.cloud.sync.running.is_some() {
-            self.notice("Finishing photo work before closing…", false);
+        if self.busy
+            || self.trash.busy
+            || self.save_inflight
+            || self.cloud.busy
+            || self.cloud.sync.running.is_some()
+        {
+            // It stays until the window closes or another message takes its place.
+            self.toasts.push(
+                enzui_iced_widgets::toast_host::ToastSpec::new(
+                    "Finishing photo work before closing…",
+                )
+                .tone(enzui_iced_widgets::toast::ToastTone::Info)
+                .sticky(true)
+                .coalesce_key("photos-status"),
+            );
             return Task::none();
         }
         if self.revision != self.saved_revision {
@@ -1890,6 +1913,7 @@ impl Photos {
         }
         self.cancel_chooser();
         self.retire_viewer();
+        self.folder.retire_listing();
         iced::exit()
     }
 
@@ -1961,7 +1985,7 @@ impl Photos {
         self.prepare_chooser(request, operation, options)
     }
 
-    fn folder_chosen(&mut self, purpose: PickPurpose, path: PathBuf) -> Task<Message> {
+    pub(super) fn folder_chosen(&mut self, purpose: PickPurpose, path: PathBuf) -> Task<Message> {
         if self.busy {
             return Task::none();
         }
@@ -1988,7 +2012,9 @@ impl Photos {
             PickPurpose::VideoExport => self.export_video(path),
             PickPurpose::Cutout => Task::batch([
                 self.dismiss_dialog(),
-                self.start_ai(super::ai::Action::Save(path.with_extension("png"))),
+                self.start_ai(super::ai::Action::Save(
+                    crate::services::ExportFormat::name_cutout(path),
+                )),
             ]),
             PickPurpose::ImportDestination => {
                 self.catalog.settings.import_destination = Some(path);
@@ -1996,8 +2022,9 @@ impl Photos {
             }
             PickPurpose::Source => {
                 self.busy = true;
+                let home = self.paths.storage.home.clone();
                 let work = self.workers.submit(0, move |_| {
-                    crate::services::validate_source(&path).map_err(|e| e.to_string())
+                    crate::services::validate_source(&path, &home).map_err(|e| e.to_string())
                 });
                 Task::perform(work, |settled| {
                     Message::SourceValidated(
@@ -2059,16 +2086,29 @@ impl Photos {
                 if purpose == PickPurpose::Clean {
                     options = Default::default();
                 }
-                let path = if purpose == PickPurpose::Export {
-                    path.with_extension(options.format.extension())
-                } else {
-                    path
+                let Some(original) = self.selected_photo().map(|photo| photo.path.clone()) else {
+                    return Task::none();
                 };
+                let chosen = path;
+                let path = options.format.name_copy(chosen.clone());
                 self.busy = true;
                 let work = self.workers.submit(0, move |context| {
-                    crate::services::export_with_metadata(&source, &recipe, &path, options, || {
-                        context.is_cancelled()
-                    })
+                    // The chooser asked about the chosen name, not about one with an added ending.
+                    let existing = if path == chosen {
+                        crate::services::Existing::Replace {
+                            original: &original,
+                        }
+                    } else {
+                        crate::services::Existing::Keep
+                    };
+                    crate::services::export_with_metadata(
+                        &source,
+                        &recipe,
+                        &path,
+                        options,
+                        existing,
+                        || context.is_cancelled(),
+                    )
                     .map_err(|e| e.to_string())
                 });
                 Task::batch([
@@ -2119,4 +2159,24 @@ impl Photos {
             self.schedule_thumbnails(),
         ])
     }
+}
+
+fn import_notice(report: &crate::services::import::ImportReport) -> String {
+    let mut parts =
+        vec![enzui_iced_core::localized!("photos-imported", "count" => report.paths.len())];
+    if !report.known.is_empty() {
+        parts.push(enzui_iced_core::localized!(
+            "photos-import-known",
+            "count" => report.known.len()
+        ));
+    }
+    if report.full {
+        parts.push(enzui_iced_core::localized!("photos-import-disk-full"));
+    } else if report.skipped > 0 {
+        parts.push(enzui_iced_core::localized!(
+            "photos-import-skipped",
+            "count" => report.skipped
+        ));
+    }
+    parts.join(" · ")
 }

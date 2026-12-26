@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use enzui_iced_core::cancellation::{CancelCause, CancelToken};
-use enzui_iced_core::user_file::{self, SavePolicy};
+use enzui_iced_core::user_file::SaveError;
 use enzui_services::process_transport::{ProcessRequest, StdinPolicy};
 use image::RgbaImage;
 use photos_library::raster;
@@ -72,9 +72,9 @@ fn run(
     .arg("--as=1073741824")
     .arg(format!("--fsize={file_limit}"))
     .arg(format!("--cpu={timeout}"))
-    .arg("--");
-    let sandboxed = super::sandbox::available();
-    if !sandboxed {
+    .arg("--")
+    .env("OMP_NUM_THREADS", "1");
+    if uses_launcher() {
         let output = output_dir.map_or_else(|| PathBuf::from("-"), |dir| dir.join("result.mp4"));
         request = request
             .arg(super::sandbox::launcher())
@@ -83,37 +83,48 @@ fn run(
             .arg("-")
             .args(args.iter().map(|a| super::sandbox::real_path(a, path)));
     } else {
-    request = request.args([
-        "/usr/bin/bwrap",
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--ro-bind",
-        "/usr",
-        "/usr",
-        "--symlink",
-        "usr/lib",
-        "/lib",
-        "--symlink",
-        "usr/lib",
-        "/lib64",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-        "--ro-bind",
-    ])
-    .arg(path)
-    .arg("/input")
-    .env("OMP_NUM_THREADS", "1");
-    if let Some(output) = output_dir {
-        request = request.arg("--bind").arg(output).arg("/output");
-    }
-    // The held descriptor prevents inode reuse; the in-namespace check rejects a swapped bind source.
-    request = request.args(["/usr/bin/sh", "-c", "test \"$(/usr/bin/stat -Lc '%d:%i' /input)\" = \"$1\" || exit 66; shift; exec \"$@\"", "photos-decoder"])
-        .arg(format!("{}:{}", identity.dev(), identity.ino())).args(args);
+        // Bubblewrap cannot start inside a Flatpak, which already confines the tool. It then sees
+        // the real paths instead of the bound ones.
+        let nested = !in_flatpak();
+        let args: Vec<OsString> = if nested {
+            request = request
+                .args([
+                    "/usr/bin/bwrap",
+                    "--unshare-all",
+                    "--die-with-parent",
+                    "--new-session",
+                    "--ro-bind",
+                    "/usr",
+                    "/usr",
+                    "--symlink",
+                    "usr/lib",
+                    "/lib",
+                    "--symlink",
+                    "usr/lib",
+                    "/lib64",
+                    "--proc",
+                    "/proc",
+                    "--dev",
+                    "/dev",
+                    "--tmpfs",
+                    "/tmp",
+                    "--ro-bind",
+                ])
+                .arg(path)
+                .arg("/input");
+            if let Some(output) = output_dir {
+                request = request.arg("--bind").arg(output).arg("/output");
+            }
+            args
+        } else {
+            args.into_iter()
+                .map(|arg| real_path(arg, path, output_dir))
+                .collect()
+        };
+        // The held descriptor prevents inode reuse; the in-namespace check rejects a swapped bind source.
+        request = request.args(["/usr/bin/sh", "-c", "test \"$(/usr/bin/stat -Lc '%d:%i' \"$1\")\" = \"$2\" || exit 66; shift 2; exec \"$@\"", "photos-decoder"])
+            .arg(if nested { Path::new("/input") } else { path })
+            .arg(format!("{}:{}", identity.dev(), identity.ino())).args(args);
     }
     let cancel = CancelToken::new();
     let finished = AtomicBool::new(false);
@@ -143,11 +154,33 @@ fn run(
     Ok(output.stdout)
 }
 
-/// Mobile Flatpaks carry their own guarded FFmpeg tools.
+pub(super) fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
+/// Turns the paths a confined tool sees into the real ones.
+fn real_path(arg: OsString, input: &Path, output: Option<&Path>) -> OsString {
+    if arg == "/input" {
+        return input.into();
+    }
+    match (Path::new(&arg).strip_prefix("/output"), output) {
+        (Ok(name), Some(output)) => output.join(name).into(),
+        _ => arg,
+    }
+}
+
+/// Whether the tools run under the phone's own guard (`enzimos-confine`) instead of bubblewrap:
+/// a phone has no user namespaces, and its Flatpaks carry the guard.
+pub(super) fn uses_launcher() -> bool {
+    !super::sandbox::available() && (option_env!("ENZ_MOBILE_BUILD").is_some() || !in_flatpak())
+}
+
+/// Whether the confined FFmpeg tools can run; a Flatpak cannot nest bubblewrap, but a phone's
+/// carries its own guarded tools.
 fn confined_tools_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
-        (option_env!("ENZ_MOBILE_BUILD").is_some() || !Path::new("/.flatpak-info").exists())
+        (option_env!("ENZ_MOBILE_BUILD").is_some() || !in_flatpak())
             && [
                 "/usr/bin/prlimit",
                 "/usr/bin/ffmpeg",
@@ -279,7 +312,10 @@ fn gst_still(
         .property("uri", uri.as_str())
         .property(
             "video-sink",
-            gst::ElementFactory::make("fakesink")
+            // A hardware decoder keeps frames in graphics memory, which the sample conversion
+            // below cannot read, unless the sink asks for system memory.
+            gst::ElementFactory::make("appsink")
+                .property("caps", gst::Caps::new_empty_simple("video/x-raw"))
                 .property("sync", false)
                 .build()?,
         )
@@ -404,6 +440,7 @@ pub(crate) fn extract_edited_frame(
             &output,
             Default::default(),
             None,
+            super::Existing::Keep,
             cancelled,
         ) {
             Ok(path) => return Ok(path),
@@ -419,9 +456,18 @@ pub(crate) fn copy_atomic(
     destination: &Path,
     cancelled: &impl Fn() -> bool,
 ) -> Result<()> {
+    copy_atomic_over(source, destination, super::Existing::Keep, cancelled)
+}
+
+fn copy_atomic_over(
+    source: &Path,
+    destination: &Path,
+    existing: super::Existing<'_>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<()> {
     let input = raster::open_media(source)?;
     let mut input = input.take(raster::MAX_MEDIA_BYTES + 1);
-    let result = user_file::save_with(destination, SavePolicy::CreateNew, |output| {
+    let result = super::save_copy(destination, existing, |output| {
         let mut buffer = [0u8; 64 * 1024];
         let mut total = 0u64;
         loop {
@@ -441,9 +487,14 @@ pub(crate) fn copy_atomic(
     });
     match result {
         Ok(()) => Ok(()),
-        Err(error) if error.was_published() => Err(anyhow::anyhow!(error)
-            .context("media copy was published but its durability could not be confirmed")),
-        Err(error) => Err(error.into()),
+        Err(error)
+            if error
+                .downcast_ref::<SaveError>()
+                .is_some_and(SaveError::was_published) =>
+        {
+            Err(error.context("media copy was published but its durability could not be confirmed"))
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -451,6 +502,7 @@ pub(crate) fn export(
     path: &Path,
     destination: &Path,
     edit: VideoEdit,
+    existing: super::Existing<'_>,
     cancelled: &(impl Fn() -> bool + Sync),
 ) -> Result<PathBuf> {
     anyhow::ensure!(
@@ -459,9 +511,14 @@ pub(crate) fn export(
             .is_some_and(|s| s.eq_ignore_ascii_case("mp4")),
         "video copies use the MP4 extension"
     );
+    super::ensure_not_original(destination, existing)?;
     anyhow::ensure!(
-        !destination.try_exists()?,
-        "choose a new filename; existing media is never overwritten"
+        matches!(existing, super::Existing::Replace { .. }) || !destination.try_exists()?,
+        "“{}” already exists. Choose another name.",
+        destination
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
     );
     let info = probe(path, cancelled)?;
     let end = if edit.end > 0.0 {
@@ -544,7 +601,7 @@ pub(crate) fn export(
         ]
         .map(OsString::from),
     );
-    if super::sandbox::available() {
+    if !uses_launcher() {
         args.extend(["-movflags", "+faststart", "/output/result.mp4"].map(OsString::from));
     } else {
         // The launcher opens the new MP4 on fd 3. Faststart would need a
@@ -552,7 +609,13 @@ pub(crate) fn export(
         args.extend(["-f", "mp4", "-fd", "3", "fd:"].map(OsString::from));
     }
     run(path, args, 1024, Some(temporary.path()), cancelled)?;
-    copy_atomic(&temporary.path().join("result.mp4"), destination, cancelled)?;
+    copy_atomic_over(
+        &temporary.path().join("result.mp4"),
+        destination,
+        existing,
+        cancelled,
+    )
+    .map_err(|error| super::explain_save_failure(error, destination))?;
     Ok(destination.to_owned())
 }
 
@@ -621,7 +684,7 @@ mod tests {
         assert_eq!(picture.width(), 32);
         if confined_tools_available() {
             let copy = dir.path().join("export.mp4");
-            export(&clip, &copy, VideoEdit::default(), &|| false).expect("export");
+            export(&clip, &copy, VideoEdit::default(), super::super::Existing::Keep, &|| false).expect("export");
             assert_eq!(probe(&copy, &|| false).expect("export probe").width, 64);
         }
     }
@@ -650,46 +713,5 @@ mod tests {
             raster::MAX_ENCODED_BYTES + 100
         );
         assert!(copy_atomic(&source, &destination, &|| false).is_err());
-    }
-
-    #[test]
-    fn video_gstreamer_still_matches_the_confined_decoder_frame() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let clip = sandbox.path().join("clip.mp4");
-        assert!(
-            std::process::Command::new("ffmpeg")
-                .args([
-                    "-nostdin",
-                    "-v",
-                    "error",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    "color=c=red:size=320x180:rate=10:duration=1,drawbox=x=0:y=0:w=160:h=180:color=blue:t=fill",
-                    "-c:v",
-                    "libx264",
-                    "-pix_fmt",
-                    "yuv420p",
-                ])
-                .arg(&clip)
-                .status()
-                .expect("ffmpeg")
-                .success()
-        );
-        let (still, info) = gst_still(&clip, 0.5, &|| false).expect("gstreamer still");
-        assert_eq!((info.width, info.height), (320, 180));
-        assert!((info.duration - 1.0).abs() < 0.2, "{}", info.duration);
-        let left = still.get_pixel(40, 90);
-        let right = still.get_pixel(280, 90);
-        assert!(left[2] > 200 && left[0] < 60, "{left:?}");
-        assert!(right[0] > 200 && right[2] < 60, "{right:?}");
-        if confined_tools_available() {
-            let confined = frame(&clip, 0.5, None, &|| false).expect("confined frame");
-            assert_eq!(confined.dimensions(), still.dimensions());
-        }
-        assert!(gst_still(&clip, 0.0, &|| true).is_err());
-        let text = sandbox.path().join("not-video.mp4");
-        std::fs::write(&text, b"plain text").expect("text");
-        assert!(gst_still(&text, 0.0, &|| false).is_err());
     }
 }

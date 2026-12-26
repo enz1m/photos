@@ -354,8 +354,11 @@ impl Photos {
         self.notice("Exporting video…", false);
         let generation = self.load_generation;
         let task = self.workers.submit(generation, move |context| {
-            crate::services::video::export(&path, &destination, edit, &|| context.is_cancelled())
-                .map_err(|e| e.to_string())
+            let existing = crate::services::Existing::Replace { original: &path };
+            crate::services::video::export(&path, &destination, edit, existing, &|| {
+                context.is_cancelled()
+            })
+            .map_err(|e| e.to_string())
         });
         Task::perform(task, |settled| {
             Message::ExportFinished(

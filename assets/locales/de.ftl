@@ -11,7 +11,6 @@ photos-albums = Alben
 photos-my-albums = Meine Alben
 photos-new-album = Neues Album
 photos-folders = Ordner
-photos-sources = Quellordner
 photos-all = Alle Fotos
 photos-all-compact = Alle
 photos-months = Monate
@@ -50,8 +49,6 @@ photos-output-size = Ausgabegröße
 photos-apply-size = Größe übernehmen
 photos-reset-edits = Bearbeitungen zurücksetzen
 photos-create-an-album-first-from-the-sidebar = Erstellen Sie zuerst in der Seitenleiste ein Album.
-photos-remove = Entfernen
-photos-choose-folder = Ordner auswählen …
 photos-export-file-type = Dateityp für den Export
 photos-image-size = Bildgröße
 photos-export-metadata = Metadaten exportieren
@@ -281,3 +278,59 @@ photos-object-scissors = Schere
 photos-object-teddy-bear = Teddybär
 photos-object-hair-drier = Föhn
 photos-object-toothbrush = Zahnbürste
+photos-loading-service = Fotodienst wird geladen
+photos-image-actions = Fotoaktionen
+photos-clear-thumbnail-cache = Vorschaubild-Cache leeren
+photos-services = Dienste
+photos-add-service = Dienst hinzufügen
+photos-folders-in-library = Ordner in deiner Mediathek
+photos-folders-manage = Ordner verwalten
+photos-folders-hide-note = Schalte einen Ordner aus, um seine Fotos auszublenden, ohne ihn zu entfernen.
+photos-folder-hidden = Ausgeblendet
+photos-folder-empty = Keine Fotos
+photos-folder-in-home = Persönlicher Ordner
+photos-folder-actions = Aktionen für { $name }
+photos-open-folder = Ordner öffnen
+photos-add-folder-choose = Ordner hinzufügen…
+photos-folder-added = Ordner hinzugefügt
+photos-folder-removed = „{ $name }“ entfernt. Die Fotos bleiben auf dem Datenträger.
+photos-undo = Rückgängig
+photos-recently-deleted = Zuletzt gelöscht
+photos-delete = Löschen
+photos-recover = Wiederherstellen
+photos-delete-now = Jetzt löschen
+photos-delete-all = Alle löschen
+photos-deleted-stays = Bleibt auf { $name }
+photos-deleted-kept = Behalten
+photos-delete-for-good-note = Das kann nicht rückgängig gemacht werden.
+photos-deleted-note = Gelöschte Fotos bleiben 30 Tage hier und werden dann endgültig entfernt.
+photos-deleted-empty = Keine gelöschten Fotos
+photos-delete-read-only = Dieser Ordner ist schreibgeschützt. Seine Fotos können nicht gelöscht werden.
+photos-delete-disk-full = Der Datenträger ist voll. Fotos können nicht gelöscht werden.
+photos-delete-older = Ältere löschen
+photos-delete-failed = Einige Fotos konnten nicht verschoben werden. Sie sind noch am alten Ort.
+photos-deleted = { $count ->
+    [one] { $count } Foto gelöscht
+   *[other] { $count } Fotos gelöscht
+}
+photos-recovered = { $count ->
+    [one] { $count } Foto wiederhergestellt
+   *[other] { $count } Fotos wiederhergestellt
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } Foto endgültig gelöscht
+   *[other] { $count } Fotos endgültig gelöscht
+}
+photos-days-left = { $count ->
+    [one] Noch { $count } Tag
+   *[other] Noch { $count } Tage
+}
+photos-delete-for-good = { $count ->
+    [one] { $count } Foto endgültig löschen?
+   *[other] { $count } Fotos endgültig löschen?
+}
+photos-selected-count = { $count } ausgewählt
+photos-imported = { $count } importiert
+photos-import-known = { $count } schon in deiner Mediathek
+photos-import-skipped = { $count } übersprungen
+photos-import-disk-full = Der Datenträger ist voll. Der Rest konnte nicht importiert werden.

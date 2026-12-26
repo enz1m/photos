@@ -11,7 +11,6 @@ photos-albums = Album
 photos-my-albums = Mina album
 photos-new-album = Nytt album
 photos-folders = Mappar
-photos-sources = Källmappar
 photos-all = Alla foton
 photos-all-compact = Alla
 photos-months = Månader
@@ -50,8 +49,6 @@ photos-output-size = Utmatningsstorlek
 photos-apply-size = Verkställ storlek
 photos-reset-edits = Återställ redigeringar
 photos-create-an-album-first-from-the-sidebar = Skapa först ett album via sidofältet.
-photos-remove = Ta bort
-photos-choose-folder = Välj mapp …
 photos-export-file-type = Filtyp för export
 photos-image-size = Bildstorlek
 photos-export-metadata = Exportera metadata
@@ -280,3 +277,62 @@ photos-object-scissors = Sax
 photos-object-teddy-bear = Teddybjörn
 photos-object-hair-drier = Hårtork
 photos-object-toothbrush = Tandborste
+photos-loading-service = Läser in fototjänsten
+photos-image-actions = Fotoåtgärder
+photos-clear-thumbnail-cache = Rensa miniatyrcachen
+photos-services = Tjänster
+photos-add-service = Lägg till tjänst
+photos-folders-in-library = Mappar i ditt bibliotek
+photos-folders-manage = Hantera mappar
+photos-folders-hide-note = Stäng av en mapp för att dölja dess foton utan att ta bort den.
+photos-folder-hidden = Dold
+photos-folder-empty = Inga foton
+photos-folder-in-home = Hem
+photos-folder-actions = Åtgärder för { $name }
+photos-open-folder = Öppna mapp
+photos-add-folder-choose = Lägg till mapp…
+photos-folder-added = Mappen har lagts till
+photos-folder-removed = ”{ $name }” togs bort. Fotona finns kvar på disken.
+photos-undo = Ångra
+photos-recently-deleted = Nyligen raderade
+photos-delete = Radera
+photos-recover = Återställ
+photos-delete-now = Radera nu
+photos-delete-all = Radera alla
+photos-deleted-stays = Finns kvar på { $name }
+photos-deleted-kept = Behålls
+photos-delete-for-good-note = Det går inte att ångra.
+photos-deleted-note = Raderade foton finns kvar här i 30 dagar och tas sedan bort för gott.
+photos-deleted-empty = Inga raderade foton
+photos-delete-read-only = Mappen är skrivskyddad, så dess foton kan inte raderas.
+photos-delete-disk-full = Disken är full, så foton kan inte raderas.
+photos-delete-older = Radera äldre
+photos-delete-failed = Några foton kunde inte flyttas. De finns kvar där de var.
+photos-deleted = { $count ->
+    [one] { $count } foto raderat
+   *[other] { $count } foton raderade
+}
+photos-recovered = { $count ->
+    [one] { $count } foto återställt
+   *[other] { $count } foton återställda
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto raderat för gott
+   *[other] { $count } foton raderade för gott
+}
+photos-days-left = { $count ->
+    [one] { $count } dag kvar
+   *[other] { $count } dagar kvar
+}
+photos-delete-for-good = { $count ->
+    [one] Radera { $count } foto för gott?
+   *[other] Radera { $count } foton för gott?
+}
+photos-selected-count = { $count ->
+    [one] { $count } markerat
+   *[other] { $count } markerade
+}
+photos-imported = { $count } importerade
+photos-import-known = { $count } finns redan i ditt bibliotek
+photos-import-skipped = { $count } överhoppade
+photos-import-disk-full = Disken är full, så resten kunde inte importeras.

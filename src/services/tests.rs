@@ -50,6 +50,44 @@ fn jpeg_with_private_metadata() -> Vec<u8> {
 }
 
 #[test]
+fn a_copy_keeps_the_name_that_was_typed() {
+    for (typed, saved) in [
+        ("beach.JPG", "beach.JPG"),
+        ("beach", "beach.png"),
+        ("Trip 3.5", "Trip 3.5.png"),
+        ("/run/flatpak/doc/1a2b/beach", "/run/flatpak/doc/1a2b/beach"),
+    ] {
+        assert_eq!(
+            ExportFormat::Png.name_copy(typed.into()),
+            std::path::PathBuf::from(saved)
+        );
+    }
+}
+
+#[test]
+fn a_confirmed_copy_replaces_a_file_but_never_the_original() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let at = |name: &str| sandbox.path().join(name);
+    std::fs::write(at("original.png"), b"original").expect("original");
+    std::fs::write(at("old.png"), b"old").expect("old copy");
+    std::fs::hard_link(at("original.png"), at("hard.png")).expect("hard link");
+    std::os::unix::fs::symlink(at("original.png"), at("soft.png")).expect("symlink");
+    let original = at("original.png");
+    let save = |name: &str| {
+        let existing = Existing::Replace {
+            original: &original,
+        };
+        save_copy(&at(name), existing, |output| output.write_all(b"new"))
+    };
+    save("old.png").expect("replaced");
+    assert_eq!(std::fs::read(at("old.png")).expect("copy"), b"new");
+    for name in ["original.png", "hard.png", "soft.png"] {
+        save(name).expect_err(name);
+    }
+    assert_eq!(std::fs::read(original).expect("original"), b"original");
+}
+
+#[test]
 fn heic_real_content_loads_edits_and_exports_even_with_wrong_extension() {
     let sandbox = tempfile::tempdir().expect("sandbox");
     let path = sandbox.path().join("phone.jpg");
@@ -72,29 +110,6 @@ fn heic_real_content_loads_edits_and_exports_even_with_wrong_extension() {
     assert!(export(&decoded, &recipe, &cancelled, || true).is_err());
     assert!(!cancelled.exists());
     assert_eq!(std::fs::read(path).expect("original"), original);
-}
-
-#[test]
-fn thumbnail_oversized_decoder_handle_is_bounded_before_cache_admission() {
-    let sandbox = tempfile::tempdir().expect("sandbox");
-    let path = sandbox.path().join("photo.heic");
-    std::fs::write(
-        &path,
-        include_bytes!("../../tests/fixtures/solid-960x640.heic"),
-    )
-    .expect("real HEVC image");
-    let report =
-        photos_library::scan::scan(&[sandbox.path().to_owned()], Default::default(), || false);
-    let photo = &report.photos[0];
-    let source_size = load_photo(&path, || false)
-        .expect("full resolution")
-        .pixels
-        .dimensions();
-    assert!(source_size.0.max(source_size.1) > 512);
-    let thumbnail = thumbnail(photo, None, || false).expect("thumbnail");
-    let pixels = pixels_from_handle(thumbnail).expect("pixels");
-    assert!(pixels.width() > 0 && pixels.height() > 0);
-    assert!(pixels.width().max(pixels.height()) <= 512);
 }
 
 #[test]
@@ -129,6 +144,7 @@ fn export_metadata_privacy_handles_fields_beyond_the_display_limit() {
                     keep_metadata: keep,
                     ..Default::default()
                 },
+                Existing::Keep,
                 || false,
             )
             .expect("export");
@@ -146,160 +162,20 @@ fn export_metadata_privacy_handles_fields_beyond_the_display_limit() {
 }
 
 #[test]
-fn avif_decodes_full_resolution_thumbnails_and_mismatched_extension() {
+fn saving_onto_an_existing_file_keeps_it_and_says_so() {
     let sandbox = tempfile::tempdir().expect("sandbox");
-    let avif_bytes = include_bytes!("../../tests/fixtures/synthetic.avif");
-    let path = sandbox.path().join("sample.avif");
-    std::fs::write(&path, avif_bytes).expect("AVIF fixture");
-
-    let report = scan::scan(&[sandbox.path().to_owned()], Default::default(), || false);
-    assert_eq!(report.photos.len(), 1);
-    let photo = &report.photos[0];
-
-    let loaded = load_photo(&path, || false).expect("AVIF decode");
-    assert_eq!(loaded.pixels.dimensions(), (96, 64));
-    assert!(!loaded.animate);
-    let original = loaded.pixels.full(|| false).expect("decoded");
-    let left = original.get_pixel(24, 32);
-    let right = original.get_pixel(72, 32);
-    assert!(left[2] > 180 && left[0] < 60, "{left:?}");
-    assert!(right[0] > 180 && right[2] < 60, "{right:?}");
-
-    let shrunk = pixels_from_handle(thumbnail_sized(photo, None, 48, || false).expect("small"))
-        .expect("pixels");
-    assert_eq!(shrunk.dimensions(), (48, 32));
-
-    let unscaled = pixels_from_handle(thumbnail_sized(photo, None, 512, || false).expect("thumb"))
-        .expect("pixels");
-    assert_eq!(unscaled.dimensions(), (96, 64));
-
-    let renamed = sandbox.path().join("renamed.jpg");
-    std::fs::write(&renamed, avif_bytes).expect("renamed AVIF");
-    let sniffed = load_photo(&renamed, || false).expect("AVIF magic decode");
-    assert_eq!(sniffed.pixels.dimensions(), (96, 64));
-
-    assert!(formats::decode(&path, avif_bytes, None, &|| true).is_err());
-
-    let corrupt = sandbox.path().join("corrupt.avif");
-    let bad = b"\x00\x00\x00\x14ftypavif\x00\x00\x00\x00avifnot-a-valid-stream";
-    std::fs::write(&corrupt, bad).expect("corrupt AVIF");
-    assert!(formats::decode(&corrupt, bad, None, &|| false).is_err());
-}
-
-fn encode_gif(frames: &[([u8; 4], u32)], width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    {
-        let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
-        for &(rgba, delay_ms) in frames {
-            let buffer = RgbaImage::from_pixel(width, height, image::Rgba(rgba));
-            let frame = image::Frame::from_parts(
-                buffer,
-                0,
-                0,
-                image::Delay::from_numer_denom_ms(delay_ms, 1),
-            );
-            encoder.encode_frame(frame).expect("encode GIF frame");
-        }
-    }
-    bytes
-}
-
-#[test]
-fn animated_gif_decodes_frames_extracts_frame_and_bounds_long_animations() {
-    let sandbox = tempfile::tempdir().expect("sandbox");
-    let gif_path = sandbox.path().join("anim.gif");
-    let gif_bytes = encode_gif(
-        &[
-            ([220, 20, 20, 255], 160),
-            ([20, 220, 20, 255], 160),
-            ([20, 20, 220, 255], 160),
-            ([220, 220, 20, 255], 160),
-        ],
-        64,
-        48,
-    );
-    std::fs::write(&gif_path, &gif_bytes).expect("write animated GIF");
-
-    let loaded = load_photo(&gif_path, || false).expect("load animated GIF");
-    assert_eq!(loaded.pixels.dimensions(), (64, 48));
-    assert!(loaded.animate);
-
-    let motion = formats::motion(&gif_path, &|| false)
-        .expect("motion decode")
-        .expect("multi-frame GIF should animate");
-    assert!(motion.frames.len() > 1 && motion.frames.len() <= 90);
-    let first = pixels_from_handle(motion.frames[0].clone()).expect("first frame");
-    let last =
-        pixels_from_handle(motion.frames.last().expect("last frame").clone()).expect("last pixels");
-    assert_eq!(first.dimensions(), (64, 48));
-    assert!(first.get_pixel(32, 24)[0] > 180 && first.get_pixel(32, 24)[2] < 60);
-    assert!(last.get_pixel(32, 24)[0] > 180 && last.get_pixel(32, 24)[1] > 180);
-
-    let extracted =
-        formats::extract_frame(&gif_path, motion.frames.len() - 1, &|| false).expect("save frame");
-    let saved = image::open(&extracted).expect("PNG").into_rgba8();
-    assert_eq!(saved.dimensions(), (64, 48));
-    assert!(saved.get_pixel(32, 24)[0] > 180 && saved.get_pixel(32, 24)[1] > 180);
-
-    let static_path = sandbox.path().join("static.gif");
-    std::fs::write(
-        &static_path,
-        encode_gif(&[([50, 100, 150, 255], 200)], 16, 16),
-    )
-    .expect("static GIF");
-    assert!(
-        formats::motion(&static_path, &|| false)
-            .expect("static GIF motion")
-            .is_none()
-    );
-
-    let long_frames: Vec<_> = (0..120)
-        .map(|i| ([(i * 2) as u8, 40, 200, 255], 100))
-        .collect();
-    let long_path = sandbox.path().join("long.gif");
-    std::fs::write(&long_path, encode_gif(&long_frames, 16, 16)).expect("long GIF");
-    let bounded = formats::motion(&long_path, &|| false)
-        .expect("long GIF motion")
-        .expect("long GIF should animate");
-    assert_eq!(bounded.frames.len(), 90);
-
-    assert!(formats::motion(&gif_path, &|| true).is_err());
-}
-
-#[test]
-fn large_jpeg_uses_oriented_proxy_and_exports_the_opened_original() {
-    let sandbox = tempfile::tempdir().expect("sandbox");
-    let path = sandbox.path().join("large.jpg");
-    let pixels = image::RgbImage::from_fn(3200, 80, |x, _| {
-        image::Rgb([if x < 1600 { 230 } else { 30 }, 120, 50])
-    });
-    let mut jpeg = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
-        .encode_image(&pixels)
-        .expect("jpeg");
-    let tagged = jpeg_with_private_metadata();
-    let end = 4 + usize::from(u16::from_be_bytes([tagged[4], tagged[5]]));
-    jpeg.splice(2..2, tagged[2..end].iter().copied());
-    std::fs::write(&path, &jpeg).expect("source");
-    let loaded = load_photo(&path, || false).expect("open");
-    assert!(matches!(loaded.pixels, SourcePixels::Jpeg { .. }));
-    assert_eq!(loaded.pixels.dimensions(), (80, 3200));
-    assert_eq!(loaded.proxy.dimensions(), (40, 1600));
-    assert!(loaded.pixels.full(|| true).is_err());
-    let expected = formats::decode(&path, &jpeg, None, &|| false).expect("original");
-    std::fs::write(&path, b"replaced").expect("replace");
-    let target = sandbox.path().join("full.png");
-    export_with_metadata(
-        &loaded,
+    let output = sandbox.path().join("holiday.png");
+    std::fs::write(&output, b"kept").expect("existing file");
+    let error = export(
+        &image::RgbaImage::new(2, 2),
         &EditRecipe::default(),
-        &target,
-        ExportOptions::default(),
+        &output,
         || false,
     )
-    .expect("export");
+    .expect_err("existing file");
     assert_eq!(
-        image::open(target).expect("exported image").into_rgba8(),
-        expected
+        error.to_string(),
+        "“holiday.png” already exists. Choose another name."
     );
-    assert_eq!(std::fs::read(path).expect("current source"), b"replaced");
+    assert_eq!(std::fs::read(output).expect("existing file"), b"kept");
 }

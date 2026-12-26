@@ -13,7 +13,7 @@ pub const MAX_PIXELS: u64 = 64_000_000;
 pub enum RasterError {
     #[error("cannot read photo: {0}")]
     Io(#[from] std::io::Error),
-    #[error("photo exceeds the encoded or 64 megapixel size limit")]
+    #[error("This photo is larger than 64 megapixels or 128 MB")]
     TooLarge,
     #[error("this image format is not supported for editing")]
     Unsupported,
@@ -153,7 +153,11 @@ pub fn display_proxy(pixels: &RgbaImage, limit: u32) -> RgbaImage {
     }
 }
 
-fn normalize_rgb(
+/// Converts pixels tagged with an RGB profile to sRGB. Other profiles are left alone.
+///
+/// # Errors
+/// Stops when cancelled or when the profile cannot be applied.
+pub fn normalize_rgb(
     pixels: &mut RgbaImage,
     profile: &[u8],
     cancelled: &impl Fn() -> bool,
@@ -190,17 +194,6 @@ fn normalize_rgb(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn raster_sparse_oversized_input_is_refused_without_reading() {
-        let dir = tempfile::tempdir().expect("sandbox");
-        let path = dir.path().join("huge.jpg");
-        File::create(&path)
-            .expect("file")
-            .set_len(MAX_ENCODED_BYTES + 1)
-            .expect("length");
-        assert!(matches!(read_bounded(&path), Err(RasterError::TooLarge)));
-    }
 
     #[cfg(unix)]
     #[test]

@@ -265,7 +265,7 @@ fn result_card<'a>(
             enz_toolbar_icon("x", Message::Ai(Action::Clear))
                 .id(iced::advanced::widget::Id::new("photos-ai-hide"))
                 .aria_label(text("photos-ai-hide"))
-                .tooltip(text("photos-ai-hide")),
+                .tooltip(""),
         );
     }
     card(app, false, column![header, body.spacing(10.0)].spacing(6.0))
@@ -403,7 +403,8 @@ pub(super) fn view(app: &Photos, compact: bool) -> Element<'_, Message> {
                 .width(Length::Fill),
             enz_toolbar_icon("x", Message::Ai(Action::Panel(false)))
                 .id(iced::advanced::widget::Id::new("photos-ai-close"))
-                .aria_label(text("photos-ai-close")),
+                .aria_label(text("photos-ai-close"))
+                .tooltip(""),
         ]
         .align_y(Alignment::Center),
     ]

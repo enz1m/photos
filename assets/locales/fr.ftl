@@ -11,7 +11,6 @@ photos-albums = Albums
 photos-my-albums = Mes albums
 photos-new-album = Nouvel album
 photos-folders = Dossiers
-photos-sources = Dossiers sources
 photos-all = Toutes les photos
 photos-all-compact = Tout
 photos-months = Mois
@@ -50,8 +49,6 @@ photos-output-size = Dimensions de sortie
 photos-apply-size = Appliquer les dimensions
 photos-reset-edits = Réinitialiser les modifications
 photos-create-an-album-first-from-the-sidebar = Créez d’abord un album depuis la barre latérale.
-photos-remove = Retirer
-photos-choose-folder = Choisir un dossier…
 photos-export-file-type = Format du fichier exporté
 photos-image-size = Dimensions de l’image
 photos-export-metadata = Exporter les métadonnées
@@ -280,3 +277,62 @@ photos-object-scissors = Ciseaux
 photos-object-teddy-bear = Ours en peluche
 photos-object-hair-drier = Sèche-cheveux
 photos-object-toothbrush = Brosse à dents
+photos-loading-service = Chargement du service photo
+photos-image-actions = Actions sur la photo
+photos-clear-thumbnail-cache = Vider le cache des miniatures
+photos-services = Services
+photos-add-service = Ajouter un service
+photos-folders-in-library = Dossiers de votre photothèque
+photos-folders-manage = Gérer les dossiers
+photos-folders-hide-note = Désactivez un dossier pour masquer ses photos sans le retirer.
+photos-folder-hidden = Masqué
+photos-folder-empty = Aucune photo
+photos-folder-in-home = Dossier personnel
+photos-folder-actions = Actions pour { $name }
+photos-open-folder = Ouvrir le dossier
+photos-add-folder-choose = Ajouter un dossier…
+photos-folder-added = Dossier ajouté
+photos-folder-removed = « { $name } » retiré. Ses photos restent sur le disque.
+photos-undo = Annuler
+photos-recently-deleted = Supprimées récemment
+photos-delete = Supprimer
+photos-recover = Récupérer
+photos-delete-now = Supprimer maintenant
+photos-delete-all = Tout supprimer
+photos-deleted-stays = Reste sur { $name }
+photos-deleted-kept = Conservée
+photos-delete-for-good-note = Cette action est irréversible.
+photos-deleted-note = Les photos supprimées restent ici 30 jours, puis sont effacées définitivement.
+photos-deleted-empty = Aucune photo supprimée
+photos-delete-read-only = Ce dossier est en lecture seule : ses photos ne peuvent pas être supprimées.
+photos-delete-disk-full = Le disque est plein : les photos ne peuvent pas être supprimées.
+photos-delete-older = Supprimer les anciennes
+photos-delete-failed = Certaines photos n’ont pas pu être déplacées. Elles sont toujours à leur place.
+photos-deleted = { $count ->
+    [one] { $count } photo supprimée
+   *[other] { $count } photos supprimées
+}
+photos-recovered = { $count ->
+    [one] { $count } photo récupérée
+   *[other] { $count } photos récupérées
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } photo supprimée définitivement
+   *[other] { $count } photos supprimées définitivement
+}
+photos-days-left = { $count ->
+    [one] { $count } jour restant
+   *[other] { $count } jours restants
+}
+photos-delete-for-good = { $count ->
+    [one] Supprimer définitivement { $count } photo ?
+   *[other] Supprimer définitivement { $count } photos ?
+}
+photos-selected-count = { $count ->
+    [one] { $count } sélectionnée
+   *[other] { $count } sélectionnées
+}
+photos-imported = Importées : { $count }
+photos-import-known = Déjà dans votre photothèque : { $count }
+photos-import-skipped = Ignorées : { $count }
+photos-import-disk-full = Le disque est plein : le reste n’a pas pu être importé.

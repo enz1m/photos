@@ -11,7 +11,6 @@ photos-albums = Albumy
 photos-my-albums = Moje albumy
 photos-new-album = Nowy album
 photos-folders = Foldery
-photos-sources = Foldery źródłowe
 photos-all = Wszystkie zdjęcia
 photos-all-compact = Wszystkie
 photos-months = Miesiące
@@ -50,8 +49,6 @@ photos-output-size = Rozmiar wynikowy
 photos-apply-size = Zastosuj rozmiar
 photos-reset-edits = Cofnij wszystkie zmiany
 photos-create-an-album-first-from-the-sidebar = Najpierw utwórz album na pasku bocznym.
-photos-remove = Usuń
-photos-choose-folder = Wybierz folder…
 photos-export-file-type = Format eksportu
 photos-image-size = Rozmiar obrazu
 photos-export-metadata = Eksportuj metadane
@@ -284,3 +281,69 @@ photos-object-scissors = Nożyczki
 photos-object-teddy-bear = Pluszowy miś
 photos-object-hair-drier = Suszarka do włosów
 photos-object-toothbrush = Szczoteczka do zębów
+photos-loading-service = Wczytywanie usługi zdjęć
+photos-image-actions = Działania na zdjęciu
+photos-clear-thumbnail-cache = Wyczyść pamięć podręczną miniatur
+photos-services = Usługi
+photos-add-service = Dodaj usługę
+photos-folders-in-library = Foldery w bibliotece
+photos-folders-manage = Zarządzaj folderami
+photos-folders-hide-note = Wyłącz folder, aby ukryć jego zdjęcia bez usuwania go.
+photos-folder-hidden = Ukryty
+photos-folder-empty = Brak zdjęć
+photos-folder-in-home = Katalog domowy
+photos-folder-actions = Działania dla: { $name }
+photos-open-folder = Otwórz folder
+photos-add-folder-choose = Dodaj folder…
+photos-folder-added = Dodano folder
+photos-folder-removed = Usunięto „{ $name }”. Zdjęcia pozostają na dysku.
+photos-undo = Cofnij
+photos-recently-deleted = Ostatnio usunięte
+photos-delete = Usuń
+photos-recover = Odzyskaj
+photos-delete-now = Usuń teraz
+photos-delete-all = Usuń wszystkie
+photos-deleted-stays = Pozostaje w { $name }
+photos-deleted-kept = Zachowane
+photos-delete-for-good-note = Tej operacji nie można cofnąć.
+photos-deleted-note = Usunięte zdjęcia pozostają tu przez 30 dni, a potem znikają na stałe.
+photos-deleted-empty = Brak usuniętych zdjęć
+photos-delete-read-only = Ten folder jest tylko do odczytu, więc nie można usunąć jego zdjęć.
+photos-delete-disk-full = Dysk jest pełny, więc nie można usunąć zdjęć.
+photos-delete-older = Usuń starsze
+photos-delete-failed = Nie udało się przenieść niektórych zdjęć. Są nadal na swoim miejscu.
+photos-deleted = { $count ->
+    [one] Usunięto { $count } zdjęcie
+    [few] Usunięto { $count } zdjęcia
+    [many] Usunięto { $count } zdjęć
+   *[other] Usunięto { $count } zdjęcia
+}
+photos-recovered = { $count ->
+    [one] Odzyskano { $count } zdjęcie
+    [few] Odzyskano { $count } zdjęcia
+    [many] Odzyskano { $count } zdjęć
+   *[other] Odzyskano { $count } zdjęcia
+}
+photos-deleted-for-good = { $count ->
+    [one] Trwale usunięto { $count } zdjęcie
+    [few] Trwale usunięto { $count } zdjęcia
+    [many] Trwale usunięto { $count } zdjęć
+   *[other] Trwale usunięto { $count } zdjęcia
+}
+photos-days-left = { $count ->
+    [one] Został { $count } dzień
+    [few] Zostały { $count } dni
+    [many] Zostało { $count } dni
+   *[other] Zostało { $count } dnia
+}
+photos-delete-for-good = { $count ->
+    [one] Trwale usunąć { $count } zdjęcie?
+    [few] Trwale usunąć { $count } zdjęcia?
+    [many] Trwale usunąć { $count } zdjęć?
+   *[other] Trwale usunąć { $count } zdjęcia?
+}
+photos-selected-count = Zaznaczono { $count }
+photos-imported = Zaimportowane: { $count }
+photos-import-known = Już w bibliotece: { $count }
+photos-import-skipped = Pominięte: { $count }
+photos-import-disk-full = Dysk jest pełny, więc nie udało się zaimportować reszty.

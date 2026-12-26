@@ -1,4 +1,4 @@
-use enzui_iced_core::list_selection::SelectionOrder;
+use enzui_iced_core::list_selection::{ClickModifiers, SelectionOrder};
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -8,12 +8,17 @@ use enzui_iced_widgets::button::{ButtonKind, ButtonSize, enz_button};
 use enzui_iced_widgets::icon::enz_icon;
 use enzui_iced_widgets::image::{EnzImageFit, enz_image_handle};
 use enzui_iced_widgets::pressable::{PressableStyle, enz_pressable};
-use enzui_iced_widgets::text::{TextAlign, TextSize, TextTone, enz_text};
+use enzui_iced_widgets::status_page::enz_status_page;
+use enzui_iced_widgets::text::{TextSize, TextTone, enz_text};
 use enzui_iced_widgets::toolbar_icon::enz_toolbar_icon;
 use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
 
+use crate::app::trash::Event;
 use crate::app::{Destination, Dialog, Grouping, Message, Photos};
+
+/// Round ends on one row. Any rounder, and a second row would cut into the text.
+const BAR_RADIUS: f32 = 22.0;
 
 pub(crate) const CONTROLS_INSET: f32 = 20.0;
 
@@ -22,7 +27,8 @@ pub(crate) fn view(
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
     let gallery = gallery(app, geometry);
-    if !app.catalog.settings.description_search
+    if app.shows_deleted()
+        || !app.catalog.settings.description_search
         || app.query.trim().is_empty()
         || app.destination == Destination::Albums
     {
@@ -55,13 +61,22 @@ fn gallery(
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
     let sp = app.theme.theme().spacing;
-    let count = app.library.visible.len();
-    let show_periods =
-        app.ai.matches.is_none() && app.grouping != Grouping::All && app.period_filter.is_none();
+    let deleted = app.shows_deleted();
+    let count = if deleted {
+        app.trash.visible.len()
+    } else {
+        app.library.visible.len()
+    };
+    let show_periods = !deleted
+        && app.ai.matches.is_none()
+        && app.grouping != Grouping::All
+        && app.period_filter.is_none();
     let content = if app.destination == Destination::Albums {
         albums(app, geometry)
     } else if count == 0 {
         empty(app)
+    } else if deleted {
+        deleted_grid(app, geometry)
     } else if show_periods {
         periods(app, geometry)
     } else {
@@ -92,7 +107,7 @@ fn gallery(
     // Phone: two fingers resize the thumbnails (as in Google / Apple Photos), no floating buttons
     let phone = enzui_iced_widgets::phone::is_phone();
     let body = if phone { enzui_iced_widgets::pinch::enz_pinch_area(body, Message::Pinch) } else { body };
-    let controls: Element<'_, Message> = if count == 0 {
+    let controls: Element<'_, Message> = if count == 0 || deleted {
         Space::new().into()
     } else {
         super::controls::glass_chrome(
@@ -100,27 +115,31 @@ fn gallery(
                 enz_toolbar_icon("minus", Message::Density(-1))
                     .id(iced::advanced::widget::Id::new("photos-density-smaller"))
                     .aria_label(text("photos-smaller-thumbnails"))
+                    .tooltip("")
                     .enabled(app.density > 0),
                 enz_toolbar_icon("plus", Message::Density(1))
                     .id(iced::advanced::widget::Id::new("photos-density-larger"))
                     .aria_label(text("photos-larger-thumbnails"))
+                    .tooltip("")
                     .enabled(app.density < 7)
             ]
             .spacing(4.0),
         )
     };
-    let selection: Element<'_, Message> = if app.selection.is_empty() {
+    // Recently deleted always says how long photos stay and can be emptied from its bar.
+    let bar = !app.selection.is_empty() || (deleted && count > 0);
+    let selection: Element<'_, Message> = if !bar {
         Space::new().into()
     } else {
         let actions = enzui_iced_widgets::glass::enz_glass(
             container(
                 enzui_iced_widgets::view_that_fits::enz_view_that_fits(vec![
                     Box::new(move || {
-                        container(selection_actions(app, false))
+                        container(bar_actions(app, false))
                             .width(Length::Fill.min(440.0))
                             .into()
                     }),
-                    Box::new(move || selection_actions(app, true)),
+                    Box::new(move || bar_actions(app, true)),
                 ])
                 .id(iced::widget::Id::new("photos-selection-layout")),
             )
@@ -133,7 +152,8 @@ fn gallery(
             app.theme
                 .theme()
                 .radius
-                .step(app.theme.theme().shape.button_group),
+                .step(app.theme.theme().shape.button_group)
+                .min(BAR_RADIUS),
         );
         container(
             enzui_iced_widgets::clamp::enz_clamp(
@@ -153,7 +173,7 @@ fn gallery(
         })
         .into()
     };
-    let density: Element<'_, Message> = if app.selection.is_empty() && !phone {
+    let density: Element<'_, Message> = if !bar && !phone {
         container(
             iced::widget::mouse_area(controls)
                 .on_press(Message::Ignore)
@@ -169,17 +189,98 @@ fn gallery(
     iced::widget::stack![body, selection, density].into()
 }
 
+fn bar_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
+    if app.shows_deleted() {
+        deleted_actions(app, compact)
+    } else {
+        selection_actions(app, compact)
+    }
+}
+
+fn deleted_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
+    let button = |label: &str, id: &'static str, kind, event| {
+        enz_button(text(label), Message::Trash(event))
+            .id(iced::advanced::widget::Id::new(id))
+            .kind(kind)
+            .size(ButtonSize::Sm)
+    };
+    let removable = |item: &crate::services::deleted::Item| item.days_left.is_some();
+    let (lead, actions): (Element<'_, Message>, _) = if app.selection.is_empty() {
+        let note = enz_text(text("photos-deleted-note"))
+            .size(TextSize::Footnote)
+            .tone(TextTone::Muted);
+        let all = button(
+            "photos-delete-all",
+            "photos-deleted-all",
+            ButtonKind::Destructive,
+            Event::AskRemoveAll,
+        )
+        .enabled(!app.trash.busy && app.trash.items.iter().any(removable));
+        let note = container(note).padding(iced::Padding::ZERO.left(6.0));
+        (note.into(), row![all])
+    } else {
+        let clear = enz_toolbar_icon("x", Message::SelectionMode(false))
+            .id(iced::advanced::widget::Id::new("photos-selection-mode"))
+            .aria_label(text("photos-clear-selection"))
+            .tooltip("");
+        let count = selected_count(app.selected_deleted().count());
+        let recover = button(
+            "photos-recover",
+            "photos-deleted-recover",
+            ButtonKind::Quiet,
+            Event::Recover,
+        )
+        .icon("archive-restore")
+        .enabled(!app.trash.busy);
+        let remove = button(
+            "photos-delete-now",
+            "photos-deleted-remove",
+            ButtonKind::Destructive,
+            Event::AskRemove,
+        )
+        .enabled(!app.trash.busy && app.selected_deleted().any(removable));
+        (
+            row![clear, count]
+                .spacing(8.0)
+                .align_y(Alignment::Center)
+                .into(),
+            row![recover, remove],
+        )
+    };
+    let actions = actions.spacing(8.0).align_y(Alignment::Center);
+    let lead = container(lead).width(Length::Fill);
+    if compact {
+        column![lead, container(actions).align_right(Length::Fill)]
+            .spacing(8.0)
+            .width(Length::Fill)
+            .into()
+    } else {
+        row![lead, actions]
+            .spacing(12.0)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
+            .into()
+    }
+}
+
+fn selected_count<'a>(count: usize) -> Element<'a, Message> {
+    enz_text(enzui_iced_core::localized!("photos-selected-count", "count" => count))
+        .size(TextSize::Body)
+        .weight(iced::font::Weight::Semibold)
+        .into()
+}
+
 fn selection_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
     let clear = enz_toolbar_icon("x", Message::SelectionMode(false))
         .id(iced::advanced::widget::Id::new("photos-selection-mode"))
-        .aria_label(text("photos-clear-selection"));
+        .aria_label(text("photos-clear-selection"))
+        .tooltip("");
     let selected = app.selection.selected_in_order(app.library.order()).len();
-    let count = enz_text(format!("{selected} selected"))
-        .size(TextSize::Body)
-        .weight(iced::font::Weight::Semibold);
+    let count = selected_count(selected);
     let favorite = enz_toolbar_icon("heart", Message::FavoriteSelection)
         .id(iced::advanced::widget::Id::new("photos-selection-favorite"))
         .aria_label(text("photos-favorite-selected-photos"))
+        .tooltip("")
         .enabled(selected > 0);
     let album = enz_button(
         text("photos-add-to-album"),
@@ -198,16 +299,27 @@ fn selection_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
     .aria_label("Upload to service…")
     .tooltip("Upload to service…")
     .enabled(selected > 0);
+    let delete = enz_toolbar_icon("trash-2", Message::Trash(Event::Delete))
+        .id(iced::widget::Id::new("photos-selection-delete"))
+        .aria_label(text("photos-delete"))
+        .tooltip("")
+        .enabled(app.can_delete());
     if compact {
         column![
             row![clear, count]
                 .spacing(8.0)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
-            row![Space::new().width(Length::Fill), favorite, backup, album]
-                .spacing(8.0)
-                .align_y(Alignment::Center)
-                .width(Length::Fill)
+            row![
+                Space::new().width(Length::Fill),
+                favorite,
+                backup,
+                delete,
+                album
+            ]
+            .spacing(8.0)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
         ]
         .spacing(4.0)
         .width(Length::Fill)
@@ -219,6 +331,7 @@ fn selection_actions(app: &Photos, compact: bool) -> Element<'_, Message> {
             Space::new().width(Length::Fill),
             favorite,
             backup,
+            delete,
             album
         ]
         .spacing(8.0)
@@ -232,7 +345,9 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
     for Photos
 {
     fn len(&self) -> u64 {
-        if self.destination == Destination::Albums {
+        if self.shows_deleted() {
+            self.trash.visible.len() as u64
+        } else if self.destination == Destination::Albums {
             self.library.albums.len() as u64
         } else {
             self.library.groups.len() as u64
@@ -240,6 +355,15 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
     }
     fn item(&self, index: u64) -> Option<Option<iced::widget::image::Handle>> {
         let index = usize::try_from(index).ok()?;
+        if self.shows_deleted() {
+            let item = &self.trash.items[*self.trash.visible.get(index)?];
+            let key = crate::services::thumbnail_key(
+                &item.photo,
+                item.edit.as_ref(),
+                self.library.thumbnail_limit,
+            );
+            return Some(self.library.cache.borrow_mut().get(&key));
+        }
         let cover = if self.destination == Destination::Albums {
             self.library.albums.get(index)?.cover
         } else {
@@ -265,6 +389,10 @@ impl enzui_iced_core::virtual_sequence::KeyedProvider<Option<iced::widget::image
     for Photos
 {
     fn key(&self, index: u64) -> Option<enzui_iced_core::virtual_sequence::SequenceKey> {
+        if self.shows_deleted() {
+            let id = self.trash.order().get(usize::try_from(index).ok()?)?;
+            return Some(enzui_iced_core::virtual_sequence::SequenceKey::new(&id.0));
+        }
         if self.destination == Destination::Albums {
             return self
                 .library
@@ -285,6 +413,13 @@ impl enzui_iced_core::virtual_sequence::KeyedProvider<Option<iced::widget::image
             })
     }
     fn index_of(&self, key: &enzui_iced_core::virtual_sequence::SequenceKey) -> Option<u64> {
+        if self.shows_deleted() {
+            let order = self.trash.order();
+            return order
+                .iter()
+                .position(|id| id.0 == key.as_str())
+                .map(|index| index as u64);
+        }
         if self.destination == Destination::Albums {
             let id = key.as_str().strip_prefix("album-")?.parse::<u64>().ok()?;
             return self
@@ -360,22 +495,90 @@ fn periods(
     )
 }
 
+fn tile_grid(app: &Photos, width: f32) -> (f32, enzui_iced_core::virtual_grid::TileGrid) {
+    if enzui_iced_widgets::phone::is_phone() {
+        // phone (iOS / Google Photos): square tiles edge to edge, 2 px apart; a pinch changes the columns
+        let cols = [8.0f32, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0][usize::from(app.density.min(7))];
+        // the pane's left inset and the scrollbar's hit strip are taken from the width first;
+        // the grid then stretches the tiles to fill the row
+        let w = (width - 4.0 - 16.0).max(1.0);
+        let side = ((w - 2.0 * (cols - 1.0)) / cols).floor().max(40.0);
+        return (
+            side,
+            enzui_iced_core::virtual_grid::TileGrid::new(side, side).with_spacing(2.0, 2.0),
+        );
+    }
+    let side =
+        [64.0, 88.0, 112.0, 144.0, 176.0, 224.0, 280.0, 352.0][usize::from(app.density.min(7))];
+    (
+        side,
+        enzui_iced_core::virtual_grid::TileGrid::new(side, side).with_spacing(12.0, 16.0),
+    )
+}
+
+fn deleted_grid(
+    app: &Photos,
+    geometry: enzui_iced_widgets::app_shell::ShellGeometry,
+) -> Element<'_, Message> {
+    let (side, grid) = tile_grid(app, geometry.content_width);
+    tiles(app, app, geometry, grid, move |index, thumbnail| {
+        let Some(item) = app
+            .trash
+            .visible
+            .get(index as usize)
+            .map(|index| &app.trash.items[*index])
+        else {
+            return Space::new().into();
+        };
+        let id = &item.photo.id;
+        let select = Message::Trash(Event::Clicked(id.clone(), ClickModifiers::TOGGLE));
+        let tile = super::media_tile::view(
+            app,
+            super::media_tile::Tile {
+                // Nothing may take a deleted photo from here but Recover.
+                paths: Rc::default(),
+                key: id.0.clone(),
+                label: item.photo.name.clone(),
+                thumbnail: thumbnail.clone(),
+                loading: false,
+                side,
+                selected: app.selection.contains(id),
+                video: photos_library::scan::is_video_path(&item.photo.path),
+                note: Some(item.days_left.map_or_else(
+                    || text("photos-deleted-kept"),
+                    // The last day counts until the photo is gone.
+                    |days| enzui_iced_core::localized!("photos-days-left", "count" => days.max(1)),
+                )),
+                open: select.clone(),
+                select,
+            },
+            move |m| {
+                Message::Trash(Event::Clicked(
+                    id.clone(),
+                    ClickModifiers {
+                        toggle: m.control(),
+                        range: m.shift(),
+                    },
+                ))
+            },
+        );
+        enzui_iced_widgets::context_target::enz_context_target(tile, move |at| {
+            Message::OpenContext(crate::app::context::Target::Deleted(id.clone()), at)
+        })
+        .id(iced::advanced::widget::Id::from(format!(
+            "photos-context-{}",
+            id.0
+        )))
+        .label(format!("Actions for {}", item.photo.name))
+        .into()
+    })
+}
+
 fn grid(
     app: &Photos,
     geometry: enzui_iced_widgets::app_shell::ShellGeometry,
 ) -> Element<'_, Message> {
-    let (side, gap) = if enzui_iced_widgets::phone::is_phone() {
-        // phone (iOS / Google Photos): square tiles edge to edge, 2 px apart; +/- changes the columns
-        let cols = [8.0f32, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0][usize::from(app.density.min(7))];
-        // the pane's left inset and the scrollbar's hit strip are taken from the width first;
-        // the grid then stretches the tiles to fill the row
-        let w = (geometry.content_width - 4.0 - 16.0).max(1.0);
-        (((w - 2.0 * (cols - 1.0)) / cols).floor().max(40.0), 2.0)
-    } else {
-        ([64.0, 88.0, 112.0, 144.0, 176.0, 224.0, 280.0, 352.0][usize::from(app.density.min(7))], 12.0)
-    };
-    let grid = enzui_iced_core::virtual_grid::TileGrid::new(side, side)
-        .with_spacing(gap, if gap < 12.0 { gap } else { 16.0 });
+    let (side, grid) = tile_grid(app, geometry.content_width);
     let source = &app.library;
     let selected_paths = OnceCell::new();
     let grid = tiles(app, source, geometry, grid, move |index, thumbnail| {
@@ -411,6 +614,7 @@ fn grid(
                 side,
                 selected,
                 video: photos_library::scan::is_video_path(&photo.path),
+                note: None,
                 open: Message::Open(photo.id.clone()),
                 select: Message::TileClicked(
                     photo.id.clone(),
@@ -449,6 +653,7 @@ fn grid(
 }
 
 fn empty(app: &Photos) -> Element<'_, Message> {
+    let deleted_heading = text("photos-deleted-empty");
     let (heading, body) = if !app.query.is_empty() {
         ("No matching photos", text("photos-ai-no-search-results"))
     } else {
@@ -461,6 +666,7 @@ fn empty(app: &Photos) -> Element<'_, Message> {
                 "This album is ready for photos",
                 "Open any photo and use Add to album to collect it here.".into(),
             ),
+            Destination::Deleted => (deleted_heading.as_str(), text("photos-deleted-note")),
             Destination::Imports => (
                 "Bring your photos home",
                 "Import a folder to copy its photos into your home Photos folder.".into(),
@@ -471,27 +677,28 @@ fn empty(app: &Photos) -> Element<'_, Message> {
             ),
         }
     };
-    container(
-        column![
-            enz_icon("images").size(48.0),
-            enz_text(heading)
-                .size(TextSize::Title2)
-                .align(TextAlign::Center),
-            enz_text(body)
-                .tone(TextTone::Muted)
-                .align(TextAlign::Center),
-            enz_button(text("photos-import"), Message::Dialog(Dialog::Import))
-                .id(iced::advanced::widget::Id::new("photos-empty-import"))
-                .icon("import")
-                .size(ButtonSize::Sm),
-        ]
-        .spacing(16.0)
-        .align_x(Alignment::Center),
-    )
-    .padding([0.0, app.theme.theme().spacing.lg()])
-    .center_x(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
+    let mut page = enz_status_page(heading)
+        .icon(if app.shows_deleted() {
+            "trash-2"
+        } else {
+            "images"
+        })
+        .description(body)
+        .id_prefix("photos-empty");
+    if !app.shows_deleted() {
+        page = page.primary_action(
+            enzui_iced_core::Action::new("photos-empty-import", Message::Dialog(Dialog::Import))
+                .with_label(text("photos-import")),
+        );
+    }
+    empty_page(app, page.into_element())
+}
+
+fn empty_page<'a>(app: &Photos, page: Element<'a, Message>) -> Element<'a, Message> {
+    container(page)
+        .padding([0.0, app.theme.theme().spacing.lg()])
+        .center(Length::Fill)
+        .into()
 }
 
 fn albums(
@@ -500,35 +707,26 @@ fn albums(
 ) -> Element<'_, Message> {
     if app.library.albums.is_empty() {
         let searching = !app.query.trim().is_empty();
-        // the same empty page as the other sections: icon, heading, line, action
-        let mut empty = iced::widget::column![
-            enz_icon("album").size(48.0),
-            enz_text(if searching { "No matching albums" } else { "No albums yet" })
-                .size(TextSize::Title2)
-                .align(enzui_iced_widgets::text::TextAlign::Center),
-            enz_text(if searching {
-                "Try another name."
-            } else {
-                "Create an album to collect your favorite moments."
-            })
-            .tone(TextTone::Muted)
-            .align(enzui_iced_widgets::text::TextAlign::Center)
-        ]
-        .spacing(16.0)
-        .align_x(Alignment::Center);
-        if !searching {
+        let (title, description) = if searching {
+            ("No matching albums", "Try another name.")
+        } else {
+            (
+                "No albums yet",
+                "Create an album to collect your favorite moments.",
+            )
+        };
+        let mut page = enz_status_page(title).icon("album").description(description);
+        if !searching && enzui_iced_widgets::phone::is_phone() {
             // the desktop sidebar's "New album" (a phone has no sidebar)
-            empty = empty.push(
-                enzui_iced_widgets::button::enz_button("New album", Message::Dialog(crate::app::Dialog::NewAlbum))
-                    .icon("plus")
-                    .into_element(),
+            page = page.primary_action(
+                enzui_iced_core::action::Action::new(
+                    "photos-new-album-empty",
+                    Message::Dialog(crate::app::Dialog::NewAlbum),
+                )
+                .with_label("New album"),
             );
         }
-        return container(empty)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .padding(24.0)
-        .into();
+        return empty_page(app, page.into_element());
     }
     tiles(
         app,

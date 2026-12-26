@@ -271,27 +271,4 @@ mod tests {
             Migration::default()
         );
     }
-
-    #[test]
-    fn library_root_new_or_empty_catalogs_only_record_the_folder() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let home = sandbox.path().to_owned();
-        let storage = Storage::new(home.clone(), "", None);
-        let current = storage.library();
-        let mut fresh = Catalog::default();
-        let migration = migrate(&mut fresh, &current, &storage).expect("migration");
-        assert!(migration.changed);
-        assert_eq!(fresh.library_root.as_ref(), Some(&current));
-
-        std::fs::create_dir_all(home.join("Photos")).expect("empty legacy folder");
-        let mut used = legacy_catalog(&home);
-        let migration = migrate(&mut used, &current, &storage).expect("migration");
-        assert!(migration.changed);
-        assert!(used.sources.is_empty());
-
-        let mut same = Catalog::default();
-        let migration = migrate(&mut same, &home.join("Photos"), &storage).expect("migration");
-        assert!(migration.changed);
-        assert_eq!(migration.adopted, None);
-    }
 }

@@ -11,7 +11,6 @@ photos-albums = Álbuns
 photos-my-albums = Meus álbuns
 photos-new-album = Novo álbum
 photos-folders = Pastas
-photos-sources = Pastas de origem
 photos-all = Todas as fotos
 photos-all-compact = Tudo
 photos-months = Meses
@@ -50,8 +49,6 @@ photos-output-size = Dimensões de saída
 photos-apply-size = Aplicar dimensões
 photos-reset-edits = Redefinir edições
 photos-create-an-album-first-from-the-sidebar = Crie primeiro um álbum pela barra lateral.
-photos-remove = Remover
-photos-choose-folder = Escolher pasta…
 photos-export-file-type = Tipo de arquivo para exportar
 photos-image-size = Dimensões da imagem
 photos-export-metadata = Exportar metadados
@@ -280,3 +277,62 @@ photos-object-scissors = Tesoura
 photos-object-teddy-bear = Ursinho de pelúcia
 photos-object-hair-drier = Secador de cabelo
 photos-object-toothbrush = Escova de dentes
+photos-loading-service = Carregando o serviço de fotos
+photos-image-actions = Ações da foto
+photos-clear-thumbnail-cache = Limpar o cache de miniaturas
+photos-services = Serviços
+photos-add-service = Adicionar serviço
+photos-folders-in-library = Pastas na sua biblioteca
+photos-folders-manage = Gerenciar pastas
+photos-folders-hide-note = Desative uma pasta para ocultar as fotos sem removê-la.
+photos-folder-hidden = Oculta
+photos-folder-empty = Nenhuma foto
+photos-folder-in-home = Pasta pessoal
+photos-folder-actions = Ações para { $name }
+photos-open-folder = Abrir pasta
+photos-add-folder-choose = Adicionar pasta…
+photos-folder-added = Pasta adicionada
+photos-folder-removed = “{ $name }” removida. As fotos continuam no disco.
+photos-undo = Desfazer
+photos-recently-deleted = Apagadas recentemente
+photos-delete = Apagar
+photos-recover = Recuperar
+photos-delete-now = Apagar agora
+photos-delete-all = Apagar tudo
+photos-deleted-stays = Continua em { $name }
+photos-deleted-kept = Mantida
+photos-delete-for-good-note = Isso não pode ser desfeito.
+photos-deleted-note = As fotos apagadas ficam aqui por 30 dias e depois são removidas de vez.
+photos-deleted-empty = Nenhuma foto apagada
+photos-delete-read-only = Esta pasta é somente leitura, então as fotos dela não podem ser apagadas.
+photos-delete-disk-full = O disco está cheio, então as fotos não podem ser apagadas.
+photos-delete-older = Apagar antigas
+photos-delete-failed = Não foi possível mover algumas fotos. Elas continuam onde estavam.
+photos-deleted = { $count ->
+    [one] { $count } foto apagada
+   *[other] { $count } fotos apagadas
+}
+photos-recovered = { $count ->
+    [one] { $count } foto recuperada
+   *[other] { $count } fotos recuperadas
+}
+photos-deleted-for-good = { $count ->
+    [one] { $count } foto apagada de vez
+   *[other] { $count } fotos apagadas de vez
+}
+photos-days-left = { $count ->
+    [one] Falta { $count } dia
+   *[other] Faltam { $count } dias
+}
+photos-delete-for-good = { $count ->
+    [one] Apagar { $count } foto de vez?
+   *[other] Apagar { $count } fotos de vez?
+}
+photos-selected-count = { $count ->
+    [one] { $count } selecionada
+   *[other] { $count } selecionadas
+}
+photos-imported = Importadas: { $count }
+photos-import-known = Já na sua biblioteca: { $count }
+photos-import-skipped = Ignoradas: { $count }
+photos-import-disk-full = O disco está cheio, então não foi possível importar o restante.

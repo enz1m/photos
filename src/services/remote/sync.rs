@@ -32,6 +32,17 @@ struct Receipt {
     digest: String,
 }
 
+/// The local photos that are also on the server, as far as this history knows.
+pub(crate) fn synced(state: &Path) -> BTreeSet<PathBuf> {
+    let ledger = std::fs::read(state)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Ledger>(&bytes).ok());
+    ledger.map_or_else(BTreeSet::new, |ledger| {
+        let downloaded = ledger.downloaded.into_values().map(|receipt| receipt.path);
+        downloaded.chain(ledger.uploaded.into_keys()).collect()
+    })
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Report {
     pub paths: Vec<PathBuf>,
@@ -43,6 +54,7 @@ pub(crate) struct Report {
 }
 
 pub(crate) struct UploadScope {
+    pub skip: Vec<PathBuf>,
     pub roots: Vec<PathBuf>,
     pub members: Option<BTreeSet<PhotoId>>,
     pub excluded: BTreeSet<PhotoId>,
@@ -113,6 +125,16 @@ pub(crate) fn run_scoped(
     report
 }
 
+/// The lock on a sync folder. A child process that is just starting still holds a
+/// copy of the descriptor, so closing ours alone can leave the folder locked.
+struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 fn execute(
     provider: &dyn PhotoService,
     plan: &ServiceSync,
@@ -137,6 +159,7 @@ fn execute(
     lease
         .try_lock()
         .context("Another Photos process is syncing this folder")?;
+    let _lease = Lease(lease);
     let mut authority = StateAuthority::open_or_create(state)?;
     let mut ledger: Ledger = match authority.read_bounded(16 * 1024 * 1024)? {
         CustodySnapshot::Absent => Ledger {
@@ -176,12 +199,15 @@ fn execute(
         }
     }
     if matches!(plan.direction, SyncDirection::Upload | SyncDirection::Both) {
-        let scan = photos_library::scan::scan(
+        let scan = photos_library::scan::rescan(
             scope.map_or(std::slice::from_ref(&folder), |scope| {
                 scope.roots.as_slice()
             }),
+            scope.map_or(&[], |scope| scope.skip.as_slice()),
             Default::default(),
+            &[],
             cancelled,
+            |_| {},
         );
         ensure!(
             !scan.cancelled && !scan.truncated && scan.warnings.is_empty(),
