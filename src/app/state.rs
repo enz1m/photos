@@ -446,6 +446,7 @@ pub(crate) struct Photos {
     pub dialog: Option<Dialog>,
     pub dialogs: DialogStack<Dialog>,
     pub dialog_text: String,
+    pub confirm_name_discard: bool,
     pub shortcuts: enzui_iced_core::EditableShortcutCatalog<()>,
     pub shortcut_capture: Option<String>,
     pub shortcut_feedback: Option<(String, String)>,

@@ -51,12 +51,26 @@ impl Photos {
         if self.overflow_open {
             return self.update(Message::CloseOverflow);
         }
-        if self.dialog.is_some() {
+        if let Some(dialog) = &self.dialog {
+            let original = match dialog {
+                super::Dialog::NewAlbum => Some(""),
+                super::Dialog::RenameAlbum(id) => self.catalog.albums.iter()
+                    .find(|album| album.id == *id).map(|album| album.name.as_str()),
+                _ => None,
+            };
+            if original.is_some_and(|name| name != self.dialog_text) {
+                self.confirm_name_discard = !self.confirm_name_discard;
+                return Task::none();
+            }
             // a settings dropdown closes first
             if self.settings_menu.is_some() {
                 return self.update(Message::SettingsMenu(None));
             }
             return self.update(Message::DismissDialog);
+        }
+        if self.nav.overlay_open {
+            self.nav.dismiss_overlay();
+            return Task::none();
         }
         // the video editor closes (cancelling its edits) before the viewer
         if self

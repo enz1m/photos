@@ -194,6 +194,7 @@ pub(crate) enum Message {
     Dialog(Dialog),
     DialogFrom(Dialog, iced::advanced::widget::Id),
     DialogText(String),
+    KeepAlbumName,
     DismissDialog,
     Modal(DialogEvent<Dialog>),
     CreateAlbum,

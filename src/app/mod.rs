@@ -169,6 +169,7 @@ impl Photos {
             dialog: None,
             dialogs: Default::default(),
             dialog_text: String::new(),
+            confirm_name_discard: false,
             shortcuts: shortcuts::restore("").expect("empty shortcut overrides"),
             shortcut_capture: None,
             shortcut_feedback: None,

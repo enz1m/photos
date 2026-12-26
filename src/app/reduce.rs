@@ -1485,6 +1485,7 @@ impl Photos {
             Message::DialogFrom(dialog, invoker) => {
                 return self.open_dialog_from(dialog, Some(invoker));
             }
+            Message::KeepAlbumName => self.confirm_name_discard = false,
             Message::DialogText(value) => self.dialog_text = value,
             Message::DismissDialog => {
                 if !self.busy {
@@ -1775,6 +1776,7 @@ impl Photos {
         if matches!(dialog, Dialog::Settings) {
             self.settings_menu = None;
         }
+        self.confirm_name_discard = false;
         self.dialog_text = match dialog {
             Dialog::RenameAlbum(id) => self
                 .catalog

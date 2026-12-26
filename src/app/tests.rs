@@ -275,3 +275,21 @@ fn hidden_folders_stay_out_of_the_library() {
     names.sort_unstable();
     assert_eq!(names, ["beach.png", "first.png", "second.png"]);
 }
+
+#[test]
+fn back_closes_drawer_before_navigating_and_keeps_an_edited_album_name() {
+    let (mut app, _dir) = loaded();
+    app.destination = Destination::Albums;
+    app.nav.overlay_open = true;
+    let _ = app.phone_back();
+    assert!(!app.nav.overlay_open);
+    assert_eq!(app.destination, Destination::Albums);
+    dispatch(&mut app, Message::Dialog(Dialog::NewAlbum));
+    dispatch(&mut app, Message::DialogText("Trips".into()));
+    let _ = app.phone_back();
+    assert!(app.confirm_name_discard);
+    let _ = app.phone_back();
+    assert!(!app.confirm_name_discard);
+    assert_eq!(app.dialog_text, "Trips");
+    assert!(matches!(app.dialog, Some(Dialog::NewAlbum)));
+}

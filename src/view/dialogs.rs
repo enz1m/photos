@@ -11,6 +11,16 @@ use iced::{Element, Length};
 use crate::app::{Dialog, Message, Photos, PickPurpose};
 
 pub(crate) fn view<'a>(app: &'a Photos, dialog: &Dialog) -> Element<'a, Message> {
+    if app.confirm_name_discard && matches!(dialog, Dialog::NewAlbum | Dialog::RenameAlbum(_)) {
+        return enz_surface(column![
+            enz_text("Discard album name?").size(TextSize::Title3),
+            row![
+                enz_button("Keep editing", Message::KeepAlbumName).size(ButtonSize::Sm),
+                enz_button(text("photos-discard"), Message::DismissDialog)
+                    .kind(ButtonKind::Destructive).size(ButtonSize::Sm),
+            ].spacing(8),
+        ].spacing(16)).padding(20.0).into_element();
+    }
     let (title, explanation) = match dialog {
         Dialog::VideoEdit => return Space::new().into(),
         Dialog::Help | Dialog::Settings => return super::settings::view(app),
