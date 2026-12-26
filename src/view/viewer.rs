@@ -321,6 +321,7 @@ pub(crate) fn view<'a>(
                     container(
                         enzui_iced_widgets::image::enz_image_handle(h)
                             .fit(enzui_iced_widgets::image::EnzImageFit::Contain)
+                            .placeholder_background(canvas)
                             .width(Length::Fill)
                             .height(Length::Fill),
                     )
