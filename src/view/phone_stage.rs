@@ -208,6 +208,48 @@ impl<Message: Clone> PhoneStage<'_, Message> {
             pending: None,
         });
     }
+
+    fn advance_animations(
+        &self,
+        tree: &mut widget_advanced::Tree,
+        shell: &mut iced::advanced::Shell<'_, Message>,
+    ) {
+        let now = Instant::now();
+        let state = tree.state.downcast_mut::<StageState>();
+        let mut animating = false;
+        if let Some(started) = state.open_started {
+            if self.reduced_motion
+                || now.duration_since(started).as_millis() >= u128::from(OPEN_DURATION_MS)
+            {
+                state.open_started = None;
+            } else {
+                animating = true;
+            }
+        }
+        if let Some(settle) = state.settle {
+            if settle.progress(now) >= 1.0 {
+                state.settle = None;
+                match settle.pending {
+                    Some(PendingAction::Prev) => {
+                        if let Some(msg) = &self.on_prev {
+                            shell.publish(msg.clone());
+                        }
+                    }
+                    Some(PendingAction::Next) => {
+                        if let Some(msg) = &self.on_next {
+                            shell.publish(msg.clone());
+                        }
+                    }
+                    None => {}
+                }
+            } else {
+                animating = true;
+            }
+        }
+        if animating {
+            shell.request_redraw();
+        }
+    }
 }
 
 impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for PhoneStage<'_, Message> {
@@ -257,13 +299,11 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for PhoneStage
         }
     }
 
-    fn frame_interest(&self, tree: &widget_advanced::Tree) -> bool {
-        let state = tree.state.downcast_ref::<StageState>();
-        state.open_started.is_some()
-            || state.settle.is_some()
-            || self.children[0]
-                .as_widget()
-                .frame_interest(&tree.children[0])
+    fn frame_interest(&self, _tree: &widget_advanced::Tree) -> bool {
+        // Stay subscribed while mounted so a gesture release (which does not rebuild
+        // the view tree) immediately receives RedrawRequested frames for spring-back.
+        // When idle, update_frame does nothing and requests no redraws.
+        true
     }
 
     fn update_frame(
@@ -276,41 +316,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for PhoneStage
         shell: &mut iced::advanced::Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let now = Instant::now();
-        let state = tree.state.downcast_mut::<StageState>();
-        let mut animating = false;
-        if let Some(started) = state.open_started {
-            if self.reduced_motion
-                || now.duration_since(started).as_millis() >= u128::from(OPEN_DURATION_MS)
-            {
-                state.open_started = None;
-            } else {
-                animating = true;
-            }
-        }
-        if let Some(settle) = state.settle {
-            if settle.progress(now) >= 1.0 {
-                state.settle = None;
-                match settle.pending {
-                    Some(PendingAction::Prev) => {
-                        if let Some(msg) = &self.on_prev {
-                            shell.publish(msg.clone());
-                        }
-                    }
-                    Some(PendingAction::Next) => {
-                        if let Some(msg) = &self.on_next {
-                            shell.publish(msg.clone());
-                        }
-                    }
-                    None => {}
-                }
-            } else {
-                animating = true;
-            }
-        }
-        if animating {
-            shell.request_redraw();
-        }
+        self.advance_animations(tree, shell);
         if let Some(child_layout) = layout.children(&tree.children).next() {
             self.children[0].as_widget_mut().update_frame(
                 &mut tree.children[0],
@@ -342,6 +348,10 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for PhoneStage
         let now = Instant::now();
 
         match event {
+            Event::Window(iced::window::Event::RedrawRequested(_)) => {
+                self.advance_animations(tree, shell);
+                return;
+            }
             Event::Touch(touch::Event::FingerPressed { id, position }) => {
                 if !bounds.contains(*position) {
                     return;

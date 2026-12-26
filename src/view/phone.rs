@@ -9,7 +9,11 @@ use crate::app::{Message, Photos};
 pub(super) fn with_phone_nav<'a>(app: &'a Photos, page: Element<'a, Message>) -> Element<'a, Message> {
     use crate::app::Destination;
     use enzui_iced_widgets::phone::{NavItem, enz_nav_pages};
-    if !enzui_iced_widgets::phone::is_phone() || app.viewer.is_some() || app.cloud.open {
+    if !enzui_iced_widgets::phone::is_phone()
+        || app.viewer.is_some()
+        || app.cloud.open
+        || !app.selection.is_empty()
+    {
         return page;
     }
     let cur = &app.destination;
