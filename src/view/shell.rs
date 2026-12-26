@@ -528,9 +528,8 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
     let phone_library = enzui_iced_widgets::phone::is_phone()
         && !app.cloud.open
         && app.viewer.is_none()
-        && app.period_filter.is_none()
-        && app.destination != Destination::Albums;
-    if phone_library {
+        && app.period_filter.is_none();
+    if phone_library && app.destination != Destination::Albums {
         actions.extend(phone_grouping_actions(app));
     }
     let width = if enzui_iced_widgets::phone::is_phone() {
