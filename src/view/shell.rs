@@ -120,7 +120,34 @@ pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
         search_tokens.titlebar_height,
         super::controls::chrome_height(),
     );
+    let phone_library_bar = enzui_iced_widgets::phone::is_phone()
+        && app.viewer.is_none()
+        && !(app.cloud.open && app.cloud.preview.is_some());
+    let bar_bg = theme.palette.background;
+    let bar_border = theme.palette.border;
+    let bar_scrolled = app.library.scroll_top > 1.0;
     shell = shell.titlebar_background_with_geometry(move |geometry| {
+        if phone_library_bar {
+            // Reserve a legible opaque surface behind the phone library title and actions
+            // so bright scrolled thumbnails never bleed into the header.
+            return iced::widget::container(Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(move |_| iced::widget::container::Style {
+                    background: Some(bar_bg.into()),
+                    border: iced::Border {
+                        color: if bar_scrolled {
+                            bar_border
+                        } else {
+                            iced::Color::TRANSPARENT
+                        },
+                        width: if bar_scrolled { 1.0 } else { 0.0 },
+                        radius: 0.0.into(),
+                    },
+                    ..Default::default()
+                })
+                .into();
+        }
         if geometry.sidebar != enzui_iced_widgets::nav_split::SidebarPresentation::Hidden
             || !geometry.shows_toggle
             || enzui_iced_widgets::phone::is_phone()
@@ -549,18 +576,18 @@ fn action_island(app: &Photos) -> Element<'_, Message> {
         bar = bar.max_inline_actions(0);
     }
     iced::widget::container(
-        bar
-            .collector(Collector::Kebab {
-                icon: "ellipsis-vertical".into(),
-                tokens: None,
-            })
-            .collector_placement(CollectorPlacement::TrailingCluster)
-            .gap(4.0)
-            .overflow_open(app.overflow_open)
-            .on_dismiss(Message::CloseOverflow)
-            .menu_id_prefix(prefix)
-            .overflow_trigger_id(iced::widget::Id::from(format!("{prefix}-overflow")))
-            .into_element(),
+        bar.collector(Collector::Kebab {
+            icon: "ellipsis-vertical".into(),
+            tokens: (enzui_iced_widgets::phone::is_phone() && app.viewer.is_some())
+                .then(|| super::controls::canvas_icon_tokens(&app.theme.theme().palette)),
+        })
+        .collector_placement(CollectorPlacement::TrailingCluster)
+        .gap(4.0)
+        .overflow_open(app.overflow_open)
+        .on_dismiss(Message::CloseOverflow)
+        .menu_id_prefix(prefix)
+        .overflow_trigger_id(iced::widget::Id::from(format!("{prefix}-overflow")))
+        .into_element(),
     )
     .width(
         Length::Fill.max(if app.cloud.open && app.viewport_width.get() < 700.0 {
@@ -802,14 +829,29 @@ fn phone_grouping_actions(app: &Photos) -> Vec<ActionItem<'_, Message>> {
     use enzui_iced_core::menu_model::CheckState;
     [
         ("photos-group-all", text("photos-all"), Grouping::All),
-        ("photos-group-months", text("photos-months"), Grouping::Months),
+        (
+            "photos-group-months",
+            text("photos-months"),
+            Grouping::Months,
+        ),
         ("photos-group-years", text("photos-years"), Grouping::Years),
     ]
     .into_iter()
     .map(|(id, label, grouping)| {
-        super::controls::icon_action("photos-library-actions", id, "calendar", label, Message::Grouping(grouping), true)
-            .check(if app.grouping == grouping { CheckState::Checked } else { CheckState::Unchecked })
-            .group("grouping")
+        super::controls::icon_action(
+            "photos-library-actions",
+            id,
+            "calendar",
+            label,
+            Message::Grouping(grouping),
+            true,
+        )
+        .check(if app.grouping == grouping {
+            CheckState::Checked
+        } else {
+            CheckState::Unchecked
+        })
+        .group("grouping")
     })
     .collect()
 }

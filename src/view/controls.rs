@@ -62,6 +62,95 @@ pub(crate) fn hint<'a>(icon: &str, label: &'a str) -> &'a str {
     }
 }
 
+/// Pick high-contrast ink for controls drawn directly on the media canvas (`palette.image_canvas`),
+/// including disabled, hover and pressed states.
+pub(crate) fn canvas_ink(canvas: iced::Color) -> iced::Color {
+    let luma = 0.2126 * canvas.r + 0.7152 * canvas.g + 0.0722 * canvas.b;
+    if luma < 0.5 {
+        iced::Color::WHITE
+    } else {
+        iced::Color::from_rgb8(0x16, 0x17, 0x1B)
+    }
+}
+
+pub(crate) fn canvas_icon_tokens(
+    palette: &Palette,
+) -> enzui_iced_widgets::toolbar_icon::ToolbarIconTokens {
+    let ink = canvas_ink(palette.image_canvas);
+    let base = if ink == iced::Color::WHITE {
+        Palette::dark()
+    } else {
+        Palette::light()
+    };
+    let mut t = enzui_iced_widgets::toolbar_icon::ToolbarIconTokens::from_palette(&base);
+    t.icon_color = ink;
+    t.hover_color = ink;
+    t.pressed_color = ink;
+    t.active_color = ink;
+    t.disabled_color = iced::Color { a: 0.38, ..ink };
+    t.hover_background = iced::Color { a: 0.14, ..ink };
+    t.pressed_background = iced::Color { a: 0.22, ..ink };
+    t
+}
+
+pub(crate) fn canvas_button_tokens(palette: &Palette) -> enzui_iced_widgets::button::ButtonTokens {
+    let ink = canvas_ink(palette.image_canvas);
+    let base = if ink == iced::Color::WHITE {
+        Palette::dark()
+    } else {
+        Palette::light()
+    };
+    let mut t = enzui_iced_widgets::button::ButtonTokens::from_palette(&base);
+    t.ghost_fg = ink;
+    t.ghost_hover_fg = ink;
+    t.ghost_pressed_fg = ink;
+    t.ghost_hover_bg = iced::Color { a: 0.14, ..ink };
+    t.ghost_pressed_bg = iced::Color { a: 0.22, ..ink };
+    t.disabled_fg = iced::Color { a: 0.38, ..ink };
+    t
+}
+
+pub(crate) fn icon_action_on_canvas<'a>(
+    palette: &Palette,
+    prefix: &'static str,
+    id: &'static str,
+    icon: &'static str,
+    label: impl Into<String>,
+    message: Message,
+    enabled: bool,
+) -> enzui_iced_widgets::action_bar::ActionItem<'a, Message> {
+    if !enzui_iced_widgets::phone::is_phone() {
+        return icon_action(prefix, id, icon, label, message, enabled);
+    }
+    let tokens = canvas_icon_tokens(palette);
+    use enzui_iced_core::{
+        Action,
+        action_overflow::{Descriptor, Presentation},
+    };
+    enzui_iced_widgets::action_bar::ActionItem::with_inline(
+        Descriptor::new(id)
+            .with_presentation(Presentation::Compact)
+            .with_enabled(enabled),
+        Action::new(id, message)
+            .with_label(label)
+            .with_icon(enzui_iced_core::Icon::named(icon))
+            .with_enabled(enabled),
+        move |action, _| {
+            enzui_iced_widgets::toolbar_icon::enz_toolbar_icon(icon, action.message().clone())
+                .tokens(tokens)
+                .aria_label(action.label())
+                .tooltip(hint(icon, action.label()))
+                .enabled(action.is_enabled())
+                .id(enzui_iced_core::identity::OwnerId::of_kind(
+                    enzui_iced_widgets::action_bar::COMMAND_ID_KIND,
+                    prefix,
+                )
+                .id(id))
+                .into_element()
+        },
+    )
+}
+
 pub(crate) fn icon_action<'a>(
     prefix: &'static str,
     id: &'static str,
@@ -130,7 +219,9 @@ pub(crate) fn glass_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Elem
 }
 
 /// Glass chrome floating over the photos (a selection bar, the size buttons): glass everywhere
-pub(crate) fn floating_chrome<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+pub(crate) fn floating_chrome<'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
     enzui_iced_widgets::glass::enz_glass(
         iced::widget::container(content)
             .height(chrome_height())

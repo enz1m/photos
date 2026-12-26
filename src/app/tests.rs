@@ -293,3 +293,33 @@ fn back_closes_drawer_before_navigating_and_keeps_an_edited_album_name() {
     assert_eq!(app.dialog_text, "Trips");
     assert!(matches!(app.dialog, Some(Dialog::NewAlbum)));
 }
+
+#[test]
+fn fallback_thumbs_preserve_textures_across_density_changes_within_budget() {
+    let (mut app, _dir) = loaded();
+    let photo = app.library.photos[0].clone();
+    let handle = iced::widget::image::Handle::from_rgba(16, 16, vec![255u8; 16 * 16 * 4]);
+    app.library.thumbnail_limit = 256;
+    let key = crate::services::thumbnail_key(&photo, None, 256);
+    let base = crate::services::photo_key(&photo, None);
+    app.library.cache.borrow_mut().insert(key, handle.clone());
+    app.library
+        .fallback_thumbs
+        .borrow_mut()
+        .insert(base, handle);
+
+    // Changing thumbnail_limit (as pinch-zooming does) misses exact `cache` but still
+    // resolves the prior texture from the bounded fallback cache.
+    app.library.thumbnail_limit = 512;
+    assert!(app.library.thumbnail_for(&photo, None).is_some());
+
+    // Bounded cache evicts older handles so memory never grows unboundedly.
+    let mut small = enzui_iced_resources::HandleCache::new(2048);
+    let tile = iced::widget::image::Handle::from_rgba(16, 16, vec![0u8; 16 * 16 * 4]); // 1024 B
+    small.insert("a".to_owned(), tile.clone());
+    small.insert("b".to_owned(), tile.clone());
+    small.insert("c".to_owned(), tile);
+    assert!(small.bytes() <= 2048);
+    assert!(!small.contains(&"a".to_owned()));
+    assert!(small.contains(&"c".to_owned()));
+}

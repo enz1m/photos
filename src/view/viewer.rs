@@ -13,58 +13,75 @@ pub(crate) fn titlebar(app: &Photos) -> Element<'_, Message> {
     let Some(viewer) = app.viewer.as_ref() else {
         return Space::new().into();
     };
+    let palette = &app.theme.theme().palette;
+    let phone = enzui_iced_widgets::phone::is_phone();
+    let icon_tokens = phone.then(|| super::controls::canvas_icon_tokens(palette));
+    let button_tokens = phone.then(|| super::controls::canvas_button_tokens(palette));
     let mut bar = enz_title_bar();
     if let Some(editor) = &viewer.video_editor {
+        let mut cancel = enz_button(text("photos-cancel"), Message::VideoClose(true))
+            .id(iced::widget::Id::new("photos-video-cancel"))
+            .kind(ButtonKind::Quiet)
+            .size(enzui_iced_widgets::button::ButtonSize::Sm);
+        let mut undo = enz_toolbar_icon("undo-2", Message::VideoUndo(true))
+            .id(iced::widget::Id::new("photos-video-undo"))
+            .aria_label(text("photos-undo-video-edit"))
+            .tooltip("")
+            .enabled(!editor.history.is_empty());
+        let mut redo = enz_toolbar_icon("redo-2", Message::VideoUndo(false))
+            .id(iced::widget::Id::new("photos-video-redo"))
+            .aria_label(text("photos-redo-video-edit"))
+            .tooltip("")
+            .enabled(!editor.redo.is_empty());
+        if let Some(tokens) = button_tokens {
+            cancel = cancel.tokens(tokens);
+        }
+        if let Some(tokens) = icon_tokens {
+            undo = undo.tokens(tokens);
+            redo = redo.tokens(tokens);
+        }
         bar = bar.leading(super::controls::glass_chrome(
-            row![
-                enz_button(text("photos-cancel"), Message::VideoClose(true))
-                    .id(iced::widget::Id::new("photos-video-cancel"))
-                    .kind(ButtonKind::Quiet)
-                    .size(enzui_iced_widgets::button::ButtonSize::Sm),
-                enz_toolbar_icon("undo-2", Message::VideoUndo(true))
-                    .id(iced::widget::Id::new("photos-video-undo"))
-                    .aria_label(text("photos-undo-video-edit"))
-                    .tooltip("")
-                    .enabled(!editor.history.is_empty()),
-                enz_toolbar_icon("redo-2", Message::VideoUndo(false))
-                    .id(iced::widget::Id::new("photos-video-redo"))
-                    .aria_label(text("photos-redo-video-edit"))
-                    .tooltip("")
-                    .enabled(!editor.redo.is_empty()),
-            ]
-            .align_y(Alignment::Center),
+            row![cancel, undo, redo].align_y(Alignment::Center),
         ));
     } else if viewer.editing {
-        let leading = row![
-            enz_button(text("photos-cancel"), Message::CancelEdit)
-                .id(iced::advanced::widget::Id::new("photos-edit-cancel"))
-                .kind(ButtonKind::Quiet)
-                .size(enzui_iced_widgets::button::ButtonSize::Sm),
-            enz_toolbar_icon("undo-2", Message::Undo)
-                .id(iced::advanced::widget::Id::new("photos-edit-undo"))
-                .aria_label(text("photos-undo-edit"))
-                .tooltip("")
-                .enabled(!viewer.history.is_empty()),
-            enz_toolbar_icon("redo-2", Message::Redo)
-                .id(iced::advanced::widget::Id::new("photos-edit-redo"))
-                .aria_label(text("photos-redo-edit"))
-                .tooltip("")
-                .enabled(!viewer.redo.is_empty()),
-        ]
-        .align_y(Alignment::Center);
+        let mut cancel = enz_button(text("photos-cancel"), Message::CancelEdit)
+            .id(iced::advanced::widget::Id::new("photos-edit-cancel"))
+            .kind(ButtonKind::Quiet)
+            .size(enzui_iced_widgets::button::ButtonSize::Sm);
+        let mut undo = enz_toolbar_icon("undo-2", Message::Undo)
+            .id(iced::advanced::widget::Id::new("photos-edit-undo"))
+            .aria_label(text("photos-undo-edit"))
+            .tooltip("")
+            .enabled(!viewer.history.is_empty());
+        let mut redo = enz_toolbar_icon("redo-2", Message::Redo)
+            .id(iced::advanced::widget::Id::new("photos-edit-redo"))
+            .aria_label(text("photos-redo-edit"))
+            .tooltip("")
+            .enabled(!viewer.redo.is_empty());
+        if let Some(tokens) = button_tokens {
+            cancel = cancel.tokens(tokens);
+        }
+        if let Some(tokens) = icon_tokens {
+            undo = undo.tokens(tokens);
+            redo = redo.tokens(tokens);
+        }
+        let leading = row![cancel, undo, redo].align_y(Alignment::Center);
         bar = bar.leading(super::controls::glass_chrome(leading));
     } else {
         let (previous, next) = app.viewer_neighbours();
         let unavailable = app
             .folder_unavailable()
             .then(|| text("photos-folder-browse-unavailable"));
-        let back = enz_toolbar_icon("arrow-left", Message::Back)
+        let mut back_btn = enz_toolbar_icon("arrow-left", Message::Back)
             .id(iced::advanced::widget::Id::new("photos-back"))
             .aria_label(text("photos-back-to-library"))
-            .tooltip("")
-            .into_element();
+            .tooltip("");
+        if let Some(tokens) = icon_tokens {
+            back_btn = back_btn.tokens(tokens);
+        }
+        let back = back_btn.into_element();
         // a phone moves between photos with a sideways swipe: the arrows would only crowd the bar
-        if enzui_iced_widgets::phone::is_phone() {
+        if phone {
             return bar.leading(back).id("photos-window").into_element();
         }
         let navigation = enzui_iced_widgets::titlebar_icon_group::enz_titlebar_icon_group(vec![
@@ -97,8 +114,10 @@ pub(super) fn actions(
     let Some(viewer) = app.viewer.as_ref() else {
         return Vec::new();
     };
+    let palette = &app.theme.theme().palette;
     if viewer.video_editor.is_some() {
-        return vec![super::controls::icon_action(
+        return vec![super::controls::icon_action_on_canvas(
+            palette,
             "photos-viewer-actions",
             "photos-video-done",
             "check",
@@ -109,7 +128,8 @@ pub(super) fn actions(
     }
     if viewer.editing {
         return vec![
-            super::controls::icon_action(
+            super::controls::icon_action_on_canvas(
+                palette,
                 "photos-viewer-actions",
                 "photos-edit-compare",
                 "eye",
@@ -117,7 +137,8 @@ pub(super) fn actions(
                 Message::Compare(!viewer.compare),
                 true,
             ),
-            super::controls::icon_action(
+            super::controls::icon_action_on_canvas(
+                palette,
                 "photos-viewer-actions",
                 "photos-edit-done",
                 "check",
@@ -176,6 +197,13 @@ pub(super) fn actions(
             true,
         ),
         (
+            "photos-share",
+            "share-2",
+            "Share".into(),
+            Message::Share,
+            viewer.loaded.is_some(),
+        ),
+        (
             "photos-export",
             "download",
             if video {
@@ -216,7 +244,15 @@ pub(super) fn actions(
         if id == "photos-ai-tools" && labeled_ai_tools(app) {
             super::controls::labeled_action(id, icon, label, message, enabled)
         } else {
-            super::controls::icon_action("photos-viewer-actions", id, icon, label, message, enabled)
+            super::controls::icon_action_on_canvas(
+                palette,
+                "photos-viewer-actions",
+                id,
+                icon,
+                label,
+                message,
+                enabled,
+            )
         }
     })
     .collect()
@@ -270,10 +306,44 @@ pub(crate) fn view<'a>(
                     .map_or("Photo", |photo| photo.name.as_str()),
             )
             .id(iced::advanced::widget::Id::new("photos-viewer"));
-        // Phone: at fit, a sideways swipe goes to the previous / next photo (zoomed in, one
-        // finger pans the photo instead)
-        if enzui_iced_widgets::phone::is_phone() && viewer.transform.scale() <= 1.001 {
-            enzui_iced_widgets::phone::enz_swipe_pages(viewer_el, Some(Message::Next(-1)), Some(Message::Next(1)))
+        // Phone: at fit, swipe 1:1 to reveal neighbouring photos, pull down to dismiss back to
+        // grid, and spring back smoothly on early release over the dark image canvas.
+        if enzui_iced_widgets::phone::is_phone()
+            && viewer.transform.scale() <= 1.001
+            && !viewer.editing
+            && viewer.video_editor.is_none()
+        {
+            let canvas = app.theme.theme().palette.image_canvas;
+            let (has_prev, has_next) = app.viewer_neighbours();
+            let (prev_handle, next_handle) = app.viewer_neighbour_handles();
+            let neighbour_page = |handle: Option<iced::widget::image::Handle>| {
+                handle.map(|h| {
+                    container(
+                        enzui_iced_widgets::image::enz_image_handle(h)
+                            .fit(enzui_iced_widgets::image::EnzImageFit::Contain)
+                            .width(Length::Fill)
+                            .height(Length::Fill),
+                    )
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(move |_| iced::widget::container::Style {
+                        background: Some(canvas.into()),
+                        ..Default::default()
+                    })
+                    .into()
+                })
+            };
+            super::phone_stage::view(
+                viewer_el.into(),
+                neighbour_page(prev_handle),
+                neighbour_page(next_handle),
+                canvas,
+                viewer.id.0.clone(),
+                has_prev.then_some(Message::Next(-1)),
+                has_next.then_some(Message::Next(1)),
+                Some(Message::Back),
+                enzui_iced_widgets::theme_lookup::reduced_motion(&app.theme()),
+            )
         } else {
             viewer_el.into()
         }
@@ -322,9 +392,11 @@ pub(crate) fn view<'a>(
             enz_media_controls("photos-preview", snapshot)
                 .time_display(TimeDisplay::Elapsed)
                 .into();
+        let palette = &app.theme.theme().palette;
         let extras = row![
             enz_toolbar_icon("step-forward", Message::VideoStep)
                 .id(iced::widget::Id::new("photos-preview-step"))
+                .tokens(super::controls::canvas_icon_tokens(palette))
                 .aria_label(text("photos-next-frame"))
                 .enabled(viewer.stream.is_some() && seekable),
             enz_button(text("photos-save-frame"), Message::SaveFrame)
@@ -332,6 +404,7 @@ pub(crate) fn view<'a>(
                 .icon("image-down")
                 .enabled(ready)
                 .kind(ButtonKind::Quiet)
+                .tokens(super::controls::canvas_button_tokens(palette))
                 .size(ButtonSize::Sm),
         ]
         .spacing(8.0)
@@ -384,6 +457,9 @@ pub(crate) fn view<'a>(
                     )
                 )
                 .id(iced::widget::Id::new("photos-motion-play"))
+                .tokens(super::controls::canvas_icon_tokens(
+                    &app.theme.theme().palette,
+                ))
                 .aria_label(text("photos-play-or-pause-motion"))
                 .tooltip(""),
                 enz_button(text("photos-save-frame"), Message::SaveFrame)
@@ -391,6 +467,9 @@ pub(crate) fn view<'a>(
                     .icon("image-down")
                     .enabled(!app.busy)
                     .kind(ButtonKind::Quiet)
+                    .tokens(super::controls::canvas_button_tokens(
+                        &app.theme.theme().palette,
+                    ))
                     .size(ButtonSize::Sm),
             ]
             .spacing(8.0)

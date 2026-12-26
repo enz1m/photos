@@ -278,6 +278,9 @@ pub(crate) struct Library {
     pub albums: Vec<AlbumTile>,
     pub recipes: BTreeMap<PhotoId, EditRecipe>,
     pub cache: RefCell<HandleCache<String>>,
+    /// Most recent decoded thumbnail per photo+recipe (any pixel size) so pinch-zooming
+    /// preserves existing textures until the new resolution arrives, bounded by byte budget.
+    pub fallback_thumbs: RefCell<HandleCache<String>>,
     pub inflight: BTreeMap<String, (Arc<std::sync::atomic::AtomicBool>, u64)>,
     pub thumbnail_limit: u32,
     pub failed: HashSet<String>,
@@ -312,6 +315,16 @@ impl Library {
             cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
+
+    /// Look up the exact-resolution thumbnail for `photo`, falling back to the most recent
+    /// decoded resolution in the bounded fallback cache so density changes keep existing tiles.
+    pub fn thumbnail_for(&self, photo: &Photo, recipe: Option<&EditRecipe>) -> Option<Handle> {
+        let key = crate::services::thumbnail_key(photo, recipe, self.thumbnail_limit);
+        self.cache.borrow_mut().get(&key).or_else(|| {
+            let base = crate::services::photo_key(photo, recipe);
+            self.fallback_thumbs.borrow_mut().get(&base)
+        })
+    }
 }
 
 impl Default for Library {
@@ -327,6 +340,7 @@ impl Default for Library {
             albums: Vec::new(),
             recipes: BTreeMap::new(),
             cache: RefCell::new(HandleCache::new(THUMBNAIL_BYTES)),
+            fallback_thumbs: RefCell::new(HandleCache::new(THUMBNAIL_BYTES)),
             inflight: BTreeMap::new(),
             thumbnail_limit: crate::services::THUMBNAIL_LIMIT,
             failed: HashSet::new(),
@@ -354,11 +368,7 @@ impl ItemProvider<Option<Handle>> for Library {
         let photo = self
             .photos
             .get(*self.visible.get(usize::try_from(index).ok()?)?)?;
-        Some(self.cache.borrow_mut().get(&crate::services::thumbnail_key(
-            photo,
-            self.recipes.get(&photo.id),
-            self.thumbnail_limit,
-        )))
+        Some(self.thumbnail_for(photo, self.recipes.get(&photo.id)))
     }
 }
 

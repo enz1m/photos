@@ -7,6 +7,7 @@ mod gallery;
 pub(crate) mod gallery_scroll;
 mod media_tile;
 mod phone;
+mod phone_stage;
 mod selection_surface;
 mod settings;
 mod shell;
@@ -49,7 +50,10 @@ fn ai_settings_hint(hint: &str) -> iced::Element<'_, Message> {
 pub(crate) fn view(app: &Photos) -> Element<'_, Message> {
     let shell = app
         .context
-        .host(phone::with_phone_nav(app, shell::view(app)), Message::Context)
+        .host(
+            phone::with_phone_nav(app, shell::view(app)),
+            Message::Context,
+        )
         .id_prefix("photos-menu")
         .into_element();
     let host = app.dialogs.view_with(

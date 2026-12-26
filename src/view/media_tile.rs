@@ -106,7 +106,11 @@ pub(super) fn view<'a>(
         tokens.active_color = iced::Color::WHITE;
         tokens.active_background = iced::Color {
             // phone: a solid check like a phone gallery's (a faint one reads as grey on a photo)
-            a: if enzui_iced_widgets::phone::is_phone() { 1.0 } else { 0.38 },
+            a: if enzui_iced_widgets::phone::is_phone() {
+                1.0
+            } else {
+                0.38
+            },
             ..app.theme.theme().palette.accent
         };
         tokens.hover_background = iced::Color::from_rgba(0.0, 0.0, 0.0, 0.22);
@@ -185,7 +189,14 @@ pub(super) fn view<'a>(
                     .align_left(Length::Fill),
             );
         }
-        if hovered || tile.selected {
+        let in_selection =
+            app.selection.mode() == enzui_iced_core::list_selection::SelectionMode::Selection;
+        let show_check = if enzui_iced_widgets::phone::is_phone() {
+            tile.selected || in_selection
+        } else {
+            hovered || tile.selected
+        };
+        if show_check {
             layers = layers.push(container(check).padding(4.0));
         }
         enzui_iced_widgets::file_drag::enz_file_drag_source(

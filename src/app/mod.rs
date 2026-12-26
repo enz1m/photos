@@ -307,6 +307,15 @@ impl Photos {
                     .map(|_| Message::Cloud(cloud::Event::Sync(cloud_sync::Event::Tick)))
             },
             crate::mount_watch::subscription(&self.catalog.sources).map(|_| Message::Refresh),
+            // Refresh library on window focus so newly moved/saved media shows up on re-entry.
+            if !self.scanning && self.viewer.is_none() && self.dialog.is_none() {
+                iced::event::listen_with(|event, _, _| match event {
+                    iced::Event::Window(iced::window::Event::Focused) => Some(Message::Refresh),
+                    _ => None,
+                })
+            } else {
+                Subscription::none()
+            },
             self.instance.subscription(|_| Message::InstanceWake),
             self.theme.subscription().map(Message::Theme),
             #[cfg(feature = "center")]

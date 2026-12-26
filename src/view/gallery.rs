@@ -88,7 +88,11 @@ fn gallery(
             top: 0.0,
             right: 0.0,
             bottom: 0.0,
-            left: if enzui_iced_widgets::phone::is_phone() { 4.0 } else { sp.sm() },
+            left: if enzui_iced_widgets::phone::is_phone() {
+                4.0
+            } else {
+                sp.sm()
+            },
         })
         .height(Length::Fill)
         .width(Length::Fill)
@@ -106,7 +110,11 @@ fn gallery(
     }
     // Phone: two fingers resize the thumbnails (as in Google / Apple Photos), no floating buttons
     let phone = enzui_iced_widgets::phone::is_phone();
-    let body = if phone { enzui_iced_widgets::pinch::enz_pinch_area(body, Message::Pinch) } else { body };
+    let body = if phone {
+        enzui_iced_widgets::pinch::enz_pinch_area(body, Message::Pinch)
+    } else {
+        body
+    };
     let controls: Element<'_, Message> = if count == 0 || deleted {
         Space::new().into()
     } else {
@@ -131,30 +139,46 @@ fn gallery(
     let selection: Element<'_, Message> = if !bar {
         Space::new().into()
     } else {
-        let actions = enzui_iced_widgets::glass::enz_glass(
-            container(
-                enzui_iced_widgets::view_that_fits::enz_view_that_fits(vec![
-                    Box::new(move || {
-                        container(bar_actions(app, false))
-                            .width(Length::Fill.min(440.0))
-                            .into()
-                    }),
-                    Box::new(move || bar_actions(app, true)),
-                ])
-                .id(iced::widget::Id::new("photos-selection-layout")),
-            )
-            .id("photos-selection-bar")
-            .width(Length::Fill)
-            .padding(8.0),
+        let bar_bg = app.theme.theme().palette.surface_elevated;
+        let bar_border = app.theme.theme().palette.border;
+        let bar_radius = app
+            .theme
+            .theme()
+            .radius
+            .step(app.theme.theme().shape.button_group)
+            .min(BAR_RADIUS);
+        let inner = container(
+            enzui_iced_widgets::view_that_fits::enz_view_that_fits(vec![
+                Box::new(move || {
+                    container(bar_actions(app, false))
+                        .width(Length::Fill.min(440.0))
+                        .into()
+                }),
+                Box::new(move || bar_actions(app, true)),
+            ])
+            .id(iced::widget::Id::new("photos-selection-layout")),
         )
-        .style(enzui_iced_theme::MaterialStyle::Regular)
-        .radius(
-            app.theme
-                .theme()
-                .radius
-                .step(app.theme.theme().shape.button_group)
-                .min(BAR_RADIUS),
-        );
+        .id("photos-selection-bar")
+        .width(Length::Fill)
+        .padding(8.0);
+        let actions: Element<'_, Message> = if phone {
+            container(inner)
+                .style(move |_| iced::widget::container::Style {
+                    background: Some(iced::Color { a: 0.96, ..bar_bg }.into()),
+                    border: iced::Border {
+                        color: bar_border,
+                        width: 1.0,
+                        radius: bar_radius.into(),
+                    },
+                    ..Default::default()
+                })
+                .into()
+        } else {
+            enzui_iced_widgets::glass::enz_glass(inner)
+                .style(enzui_iced_theme::MaterialStyle::Regular)
+                .radius(bar_radius)
+                .into()
+        };
         container(
             enzui_iced_widgets::clamp::enz_clamp(
                 actions,
@@ -357,12 +381,7 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
         let index = usize::try_from(index).ok()?;
         if self.shows_deleted() {
             let item = &self.trash.items[*self.trash.visible.get(index)?];
-            let key = crate::services::thumbnail_key(
-                &item.photo,
-                item.edit.as_ref(),
-                self.library.thumbnail_limit,
-            );
-            return Some(self.library.cache.borrow_mut().get(&key));
+            return Some(self.library.thumbnail_for(&item.photo, item.edit.as_ref()));
         }
         let cover = if self.destination == Destination::Albums {
             self.library.albums.get(index)?.cover
@@ -372,16 +391,8 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
         let Some(photo) = cover.and_then(|index| self.library.photos.get(index)) else {
             return Some(None);
         };
-        Some(
-            self.library
-                .cache
-                .borrow_mut()
-                .get(&crate::services::thumbnail_key(
-                    photo,
-                    self.library.recipes.get(&photo.id),
-                    self.library.thumbnail_limit,
-                )),
-        )
+        let recipe = self.library.recipes.get(&photo.id);
+        Some(self.library.thumbnail_for(photo, recipe))
     }
 }
 
@@ -667,14 +678,32 @@ fn empty(app: &Photos) -> Element<'_, Message> {
                 "Open any photo and use Add to album to collect it here.".into(),
             ),
             Destination::Deleted => (deleted_heading.as_str(), text("photos-deleted-note")),
-            Destination::Imports => (
-                "Bring your photos home",
-                "Import a folder to copy its photos into your home Photos folder.".into(),
-            ),
-            _ => (
-                "A home for your photos",
-                "Photos reads your home Photos folder. Import pictures or add a folder to get started.".into(),
-            ),
+            Destination::Imports => {
+                let watched = app
+                    .paths
+                    .photos
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("Photos");
+                (
+                    "Bring your photos home",
+                    format!("Import a folder to copy its photos into your {watched} folder."),
+                )
+            }
+            _ => {
+                let watched = app
+                    .paths
+                    .photos
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("Photos");
+                (
+                    "A home for your photos",
+                    format!(
+                        "Photos reads your {watched} folder. Import pictures or add a folder to get started."
+                    ),
+                )
+            }
         }
     };
     let mut page = enz_status_page(heading)
@@ -715,7 +744,9 @@ fn albums(
                 "Create an album to collect your favorite moments.",
             )
         };
-        let mut page = enz_status_page(title).icon("album").description(description);
+        let mut page = enz_status_page(title)
+            .icon("album")
+            .description(description);
         if !searching && enzui_iced_widgets::phone::is_phone() {
             // the desktop sidebar's "New album" (a phone has no sidebar)
             page = page.primary_action(

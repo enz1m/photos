@@ -48,6 +48,35 @@ impl Photos {
             )
         }
     }
+
+    /// Cached thumbnails for the previous and next visible photos, used to reveal
+    /// neighbours continuously during a phone sideways swipe.
+    pub(crate) fn viewer_neighbour_handles(
+        &self,
+    ) -> (
+        Option<iced::widget::image::Handle>,
+        Option<iced::widget::image::Handle>,
+    ) {
+        if self.cloud.open || self.cloud.playback_service || self.folder_position().is_some() {
+            return (None, None);
+        }
+        let Some(position) = self
+            .viewer
+            .as_ref()
+            .and_then(|v| self.library.index_of(&v.id))
+        else {
+            return (None, None);
+        };
+        let handle_at = |pos: usize| {
+            let photo_idx = *self.library.visible.get(pos)?;
+            let photo = self.library.photos.get(photo_idx)?;
+            self.library
+                .thumbnail_for(photo, self.library.recipes.get(&photo.id))
+        };
+        let prev = position.checked_sub(1).and_then(handle_at);
+        let next = handle_at(position + 1);
+        (prev, next)
+    }
     pub(crate) fn copy_image(&mut self) -> Task<Message> {
         if self.cloud.open {
             return self.cloud_event(super::cloud::Event::Copy);

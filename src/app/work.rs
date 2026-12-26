@@ -507,12 +507,9 @@ impl Photos {
         self.library.cancel_thumbnails();
         let path = photo.path.clone();
         let recipe = self.catalog.edits.get(&id).cloned().unwrap_or_default();
-        let thumbnail_key = crate::services::thumbnail_key(
-            photo,
-            self.catalog.edits.get(&id),
-            self.library.thumbnail_limit,
-        );
-        let cached = self.library.cache.borrow_mut().get(&thumbnail_key);
+        let cached = self
+            .library
+            .thumbnail_for(photo, self.catalog.edits.get(&id));
         let opening = cached.map(iced::widget::image::allocate);
         let transition_preview = self
             .viewer

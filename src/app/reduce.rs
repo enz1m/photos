@@ -800,6 +800,7 @@ impl Photos {
             Message::ClearThumbnailCache => {
                 self.thumbnail_store.invalidate();
                 self.library.cache.borrow_mut().clear();
+                self.library.fallback_thumbs.borrow_mut().clear();
                 self.library.cancel_thumbnails();
                 self.library.inflight.clear();
                 self.library.failed.clear();
@@ -824,7 +825,15 @@ impl Photos {
                     return self.schedule_thumbnails();
                 }
                 match result {
-                    Ok(handle) => self.library.cache.borrow_mut().insert(key, handle),
+                    Ok(handle) => {
+                        if let Some((base, _)) = key.rsplit_once(":p") {
+                            self.library
+                                .fallback_thumbs
+                                .borrow_mut()
+                                .insert(base.to_owned(), handle.clone());
+                        }
+                        self.library.cache.borrow_mut().insert(key, handle);
+                    }
                     Err(_) => {
                         self.library.failed.insert(key);
                     }
@@ -999,7 +1008,10 @@ impl Photos {
                     return Task::none();
                 };
                 let path = photo.path.to_string_lossy().into_owned();
-                return Task::perform(crate::services::share::share_files(vec![path]), Message::Shared);
+                return Task::perform(
+                    crate::services::share::share_files(vec![path]),
+                    Message::Shared,
+                );
             }
             Message::Shared(result) => {
                 if let Err(error) = result {
