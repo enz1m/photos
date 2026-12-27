@@ -241,7 +241,10 @@ pub(super) fn actions(
     .into_iter()
     .filter(|(id, ..)| *id != "photos-ai-tools" || app.photo_ai_available())
     .map(|(id, icon, label, message, enabled)| {
-        if id == "photos-ai-tools" && labeled_ai_tools(app) {
+        // a phone's bar: Favorite and Info beside the menu, the rest in it
+        if enzui_iced_widgets::phone::is_phone() && !matches!(id, "photos-favorite" | "photos-info") {
+            super::controls::menu_action(id, icon, label, message, enabled)
+        } else if id == "photos-ai-tools" && labeled_ai_tools(app) {
             super::controls::labeled_action(id, icon, label, message, enabled)
         } else {
             super::controls::icon_action_on_canvas(

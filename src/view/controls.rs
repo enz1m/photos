@@ -151,6 +151,25 @@ pub(crate) fn icon_action_on_canvas<'a>(
     )
 }
 
+/// An action that is always in the overflow menu, by name
+pub(crate) fn menu_action<'a>(
+    id: &'static str,
+    icon: &'static str,
+    label: impl Into<String>,
+    message: Message,
+    enabled: bool,
+) -> enzui_iced_widgets::action_bar::ActionItem<'a, Message> {
+    use enzui_iced_core::{Action, action_overflow::Descriptor};
+    enzui_iced_widgets::action_bar::ActionItem::with_inline(
+        Descriptor::new(id).always_overflow().with_enabled(enabled),
+        Action::new(id, message)
+            .with_label(label)
+            .with_icon(enzui_iced_core::Icon::named(icon))
+            .with_enabled(enabled),
+        |_, _| iced::widget::Space::new().into(),
+    )
+}
+
 pub(crate) fn icon_action<'a>(
     prefix: &'static str,
     id: &'static str,
