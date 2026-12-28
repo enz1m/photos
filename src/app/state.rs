@@ -216,6 +216,13 @@ pub(crate) struct PhotoIndex {
     pub by_id: std::collections::HashMap<PhotoId, usize>,
 }
 
+pub(super) fn filename_words(name: &str) -> String {
+    name.split(['-', '_', '.', ' '])
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 impl PhotoIndex {
     pub fn build(photos: &[Photo]) -> Self {
         let mut index = Self::default();
@@ -228,6 +235,16 @@ impl PhotoIndex {
     pub fn push(&mut self, photo: &Photo) {
         self.by_id.insert(photo.id.clone(), self.search.len());
         let mut text = photo.path.to_string_lossy().to_lowercase();
+        if let Some(name) = std::path::Path::new(&text)
+            .file_name()
+            .and_then(|name| name.to_str())
+        {
+            let words = filename_words(name);
+            if words != name {
+                text.push('\0');
+                text.push_str(&words);
+            }
+        }
         if let Some(camera) = &photo.camera {
             text.push('\0');
             text.push_str(&camera.to_lowercase());

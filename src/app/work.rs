@@ -104,6 +104,7 @@ impl Photos {
         *self.library.gallery_layout.get_mut() = None;
         self.library.recipes.clone_from(&self.catalog.edits);
         let query = self.query.trim().to_lowercase();
+        let words = super::state::filename_words(&query);
         self.trash.project(&query);
         self.library.visible = self
             .library
@@ -119,6 +120,9 @@ impl Photos {
                 } else {
                     query.is_empty()
                         || self.library.index.search[index].contains(&query)
+                        || (!words.is_empty()
+                            && words != query
+                            && self.library.index.search[index].contains(&words))
                         || self.catalog.labels_for(photo).is_some_and(|labels| {
                             labels
                                 .iter()
