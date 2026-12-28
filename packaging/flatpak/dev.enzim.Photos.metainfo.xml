@@ -26,6 +26,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.37" date="2026-12-28">
+      <description><p>Search for a photo using spaces in place of hyphens, dots or underscores.</p></description>
+    </release>
     <release version="0.1.36" date="2026-12-28">
       <description><p>Leaving a search clears it so you can browse all your photos again.</p></description>
     </release>

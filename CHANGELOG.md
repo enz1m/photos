@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.37 — 2026-12-28
+
+- Search for a photo using spaces in place of hyphens, dots or underscores.
+
 ## 0.1.36 — 2026-12-28
 
 - Leaving a search clears it so you can browse all your photos again.
