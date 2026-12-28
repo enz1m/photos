@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.36 — 2026-12-28
+
+- Leaving a search clears it so you can browse all your photos again.
+
 ## 0.1.35 — 2026-12-26
 
 - In full screen, the app reaches every edge of the screen.
