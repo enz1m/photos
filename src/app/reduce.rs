@@ -651,6 +651,8 @@ impl Photos {
                 return Task::batch([retire, self.schedule_thumbnails(), center_ready]);
             }
             Message::Navigate(destination) => {
+                self.search_open = false;
+                self.query.clear();
                 self.ai.matches = None;
                 self.cloud.retire();
                 self.cloud.open = false;
@@ -695,11 +697,12 @@ impl Photos {
                 } else {
                     crate::view::SEARCH_TRIGGER_ID
                 };
-                return iced::advanced::widget::operate(
+                let focus = iced::advanced::widget::operate(
                     iced::advanced::widget::operation::focusable::focus(iced::widget::Id::new(
                         target,
                     )),
                 );
+                return Task::batch([focus, self.update(Message::Search(String::new()))]);
             }
             Message::Sidebar(next) => self.nav = next,
             Message::Grouping(grouping) => {
