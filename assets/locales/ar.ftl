@@ -366,3 +366,4 @@ photos-imported = المستورَد: { $count }
 photos-import-known = موجود في مكتبتك: { $count }
 photos-import-skipped = تم التخطي: { $count }
 photos-import-disk-full = القرص ممتلئ، لذا تعذّر استيراد الباقي.
+photos-import-library-overlap = يتداخل هذا المجلد مع مكتبة الصور. لتصفحه دون نسخ، أضفه في الإعدادات ← المجلدات.

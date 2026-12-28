@@ -325,3 +325,4 @@ photos-imported = Импортировано: { $count }
 photos-import-known = Уже в библиотеке: { $count }
 photos-import-skipped = Пропущено: { $count }
 photos-import-disk-full = Диск заполнен, поэтому остальное не удалось импортировать.
+photos-import-library-overlap = Эта папка пересекается с библиотекой фотографий. Чтобы просматривать её без копирования, добавьте папку в разделе «Настройки → Папки».

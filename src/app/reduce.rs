@@ -2022,21 +2022,25 @@ impl Photos {
                     enzui_iced_core::worker_bridge::channel(std::num::NonZeroUsize::MIN);
                 let destination = self.import_destination().to_owned();
                 let layout = self.catalog.settings.import_layout;
+                let localizer = enzui_iced_core::localization::current();
                 let work = self.workers.submit(generation, move |context| {
-                    crate::services::import::from_folder_organized(
-                        &path,
-                        &destination,
-                        layout,
-                        || {
-                            context.is_cancelled()
-                                || cancel.load(std::sync::atomic::Ordering::Acquire)
-                        },
-                        |update| {
-                            let _ = progress.send_progress(update);
-                        },
-                    )
-                    .map(crate::services::import::ImportReport::for_catalog)
-                    .map_err(|e| e.to_string())
+                    localizer
+                        .scope(|| {
+                            crate::services::import::from_folder_organized(
+                                &path,
+                                &destination,
+                                layout,
+                                || {
+                                    context.is_cancelled()
+                                        || cancel.load(std::sync::atomic::Ordering::Acquire)
+                                },
+                                |update| {
+                                    let _ = progress.send_progress(update);
+                                },
+                            )
+                        })
+                        .map(crate::services::import::ImportReport::for_catalog)
+                        .map_err(|e| e.to_string())
                 });
                 Task::batch([
                     self.dismiss_dialog(),

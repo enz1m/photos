@@ -336,3 +336,4 @@ photos-imported = Importadas: { $count }
 photos-import-known = Já na sua biblioteca: { $count }
 photos-import-skipped = Ignoradas: { $count }
 photos-import-disk-full = O disco está cheio, então não foi possível importar o restante.
+photos-import-library-overlap = Esta pasta se sobrepõe à sua biblioteca de fotos. Para navegar sem copiar, adicione-a em Configurações → Pastas.

@@ -101,7 +101,8 @@ pub(crate) fn from_folder_organized(
     let destination = fs::canonicalize(destination)?;
     anyhow::ensure!(
         !destination.starts_with(&source) && !source.starts_with(&destination),
-        "choose a folder outside your Photos library"
+        "{}",
+        enzui_iced_core::localization::text("photos-import-library-overlap")
     );
     let found = scan::scan(&[source], scan::ScanLimits::default(), &cancelled);
     import_scanned(found, &destination, layout, folder, cancelled, progress)

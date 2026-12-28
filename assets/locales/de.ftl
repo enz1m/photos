@@ -334,3 +334,4 @@ photos-imported = { $count } importiert
 photos-import-known = { $count } schon in deiner Mediathek
 photos-import-skipped = { $count } übersprungen
 photos-import-disk-full = Der Datenträger ist voll. Der Rest konnte nicht importiert werden.
+photos-import-library-overlap = Dieser Ordner überschneidet sich mit deiner Fotomediathek. Füge ihn unter Einstellungen → Ordner hinzu, um ihn ohne Kopieren zu durchsuchen.

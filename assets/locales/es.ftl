@@ -336,3 +336,4 @@ photos-imported = Importadas: { $count }
 photos-import-known = Ya en tu biblioteca: { $count }
 photos-import-skipped = Omitidas: { $count }
 photos-import-disk-full = El disco está lleno, así que no se pudo importar el resto.
+photos-import-library-overlap = Esta carpeta se solapa con tu fototeca. Para explorarla sin copiar archivos, añádela en Ajustes → Carpetas.

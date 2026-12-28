@@ -336,3 +336,4 @@ photos-imported = Importées : { $count }
 photos-import-known = Déjà dans votre photothèque : { $count }
 photos-import-skipped = Ignorées : { $count }
 photos-import-disk-full = Le disque est plein : le reste n’a pas pu être importé.
+photos-import-library-overlap = Ce dossier chevauche votre photothèque. Pour le parcourir sans copie, ajoutez-le dans Réglages → Dossiers.

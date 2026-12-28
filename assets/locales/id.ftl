@@ -320,3 +320,4 @@ photos-imported = { $count } diimpor
 photos-import-known = { $count } sudah ada di pustaka Anda
 photos-import-skipped = { $count } dilewati
 photos-import-disk-full = Disk penuh, jadi sisanya tidak dapat diimpor.
+photos-import-library-overlap = Folder ini bertumpang tindih dengan pustaka foto. Untuk menjelajahinya tanpa menyalin, tambahkan di Pengaturan → Folder.

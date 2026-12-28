@@ -320,3 +320,4 @@ photos-imported = { $count }টি আমদানি হয়েছে
 photos-import-known = { $count }টি আগে থেকেই আপনার লাইব্রেরিতে আছে
 photos-import-skipped = { $count }টি বাদ দেওয়া হয়েছে
 photos-import-disk-full = ডিস্ক পূর্ণ, তাই বাকিগুলো আমদানি করা যায়নি।
+photos-import-library-overlap = এই ফোল্ডারের কিছু অংশ আপনার ফটো লাইব্রেরিতে আছে। কপি না করে দেখতে সেটিংসের ফোল্ডার বিভাগে এটি যোগ করুন।
