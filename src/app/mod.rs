@@ -356,6 +356,7 @@ impl Photos {
                         iced::window::Event::Opened { .. }
                             | iced::window::Event::Closed
                             | iced::window::Event::Resized(_)
+                            | iced::window::Event::Unfocused
                     )
                 ) || (status == iced::event::Status::Ignored
                     && matches!(

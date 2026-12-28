@@ -167,6 +167,12 @@ impl Photos {
                         self.viewport_width.set(size.width);
                         self.window_height.set(size.height);
                     }
+                    iced::Event::Window(iced::window::Event::Unfocused)
+                        if self.window == Some(window) =>
+                    {
+                        self.overflow_open = false;
+                        self.context.close();
+                    }
                     iced::Event::Window(iced::window::Event::Closed) => {
                         let _ = self.chooser.parent_closed(window);
                         if self.window == Some(window) {
