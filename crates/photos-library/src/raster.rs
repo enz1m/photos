@@ -81,6 +81,9 @@ fn open_regular(path: &Path) -> Result<File, RasterError> {
     );
     #[cfg(not(unix))]
     let file = File::open(path)?;
+    // The kernel's SMB client fills what a file gained since its folder was
+    // listed with zeros, unless its name is looked up after opening it.
+    let _ = std::fs::symlink_metadata(path);
     if !file.metadata()?.is_file() {
         return Err(RasterError::NotRegular);
     }
