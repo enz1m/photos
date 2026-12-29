@@ -26,6 +26,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.41" date="2026-12-29">
+      <description><p>Photos and videos you import from a server folder are complete, even when the file has just grown.</p></description>
+    </release>
     <release version="0.1.40" date="2026-12-29">
       <description><p>Photos tells you when a folder you import has no photos or videos.</p></description>
     </release>

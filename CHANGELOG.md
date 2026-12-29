@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.41 — 2026-12-29
+
+- Photos and videos you import from a server folder are complete, even when the file has just grown.
+
 ## 0.1.40 — 2026-12-29
 
 - Photos tells you when a folder you import has no photos or videos.
