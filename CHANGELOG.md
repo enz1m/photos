@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.39 — 2026-12-29
+
+- Month and year labels are centered below their cover photos.
+
 ## 0.1.38 — 2026-12-29
 
 - When you resize a photo, Photos explains that width and height must each be at least one pixel. It now distinguishes this from the maximum dimensions and the 64 megapixel limit.
