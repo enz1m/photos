@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.38 — 2026-12-29
+
+- When you resize a photo, Photos explains that width and height must each be at least one pixel. It now distinguishes this from the maximum dimensions and the 64 megapixel limit.
+
 ## 0.1.37 — 2026-12-28
 
 - Search for a photo using spaces in place of hyphens, dots or underscores.
