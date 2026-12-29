@@ -75,6 +75,10 @@ pub enum EditError {
     InvalidAdjustment,
     #[error("crop must be nonempty and inside the image")]
     InvalidCrop,
+    #[error("Width and height must each be at least 1 pixel")]
+    EmptyResize,
+    #[error("Width and height cannot exceed 32,768 pixels each")]
+    ResizeDimensionTooLarge,
     #[error("resize exceeds the 64 megapixel editing limit")]
     InvalidResize,
     #[error("image has no pixels")]
@@ -90,10 +94,16 @@ impl EditRecipe {
         if self.crop.is_some_and(|crop| !crop.is_valid()) {
             return Err(EditError::InvalidCrop);
         }
-        if self.resize.is_some_and(|(w, h)| {
-            w == 0 || h == 0 || w > 32_768 || h > 32_768 || u64::from(w) * u64::from(h) > 64_000_000
-        }) {
-            return Err(EditError::InvalidResize);
+        if let Some((w, h)) = self.resize {
+            if w == 0 || h == 0 {
+                return Err(EditError::EmptyResize);
+            }
+            if w > 32_768 || h > 32_768 {
+                return Err(EditError::ResizeDimensionTooLarge);
+            }
+            if u64::from(w) * u64::from(h) > 64_000_000 {
+                return Err(EditError::InvalidResize);
+            }
         }
         if !self.exposure.is_finite()
             || self.exposure.abs() > 3.0
@@ -274,4 +284,27 @@ impl EditRecipe {
             }
         }
     }
+}
+
+#[test]
+fn resize_distinguishes_empty_dimensions_from_size_limits() {
+    let validate = |w, h| {
+        EditRecipe {
+            resize: Some((w, h)),
+            ..EditRecipe::default()
+        }
+        .validate()
+    };
+    assert!(matches!(validate(0, 1), Err(EditError::EmptyResize)));
+    assert!(matches!(validate(1, 0), Err(EditError::EmptyResize)));
+    assert!(validate(1, 1).is_ok());
+    assert!(validate(8_000, 8_000).is_ok());
+    assert!(matches!(
+        validate(8_001, 8_000),
+        Err(EditError::InvalidResize)
+    ));
+    assert!(matches!(
+        validate(32_769, 1),
+        Err(EditError::ResizeDimensionTooLarge)
+    ));
 }
