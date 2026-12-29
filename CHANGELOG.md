@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.40 — 2026-12-29
+
+- Photos tells you when a folder you import has no photos or videos.
+
 ## 0.1.39 — 2026-12-29
 
 - Month and year labels are centered below their cover photos.
