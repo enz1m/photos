@@ -1668,7 +1668,18 @@ impl Photos {
                         if report.cancelled {
                             notice.push_str(" · Import cancelled");
                         }
-                        self.notice(notice, failed);
+                        if !failed
+                            && report.paths.is_empty()
+                            && report.known.is_empty()
+                            && report.skipped == 0
+                        {
+                            self.notice_with_tone(
+                                enzui_iced_core::localized!("photos-import-empty"),
+                                enzui_iced_widgets::toast::ToastTone::Info,
+                            );
+                        } else {
+                            self.notice(notice, failed);
+                        }
                         self.destination = Destination::Imports;
                         return Task::batch([
                             self.changed(),

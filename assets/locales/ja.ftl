@@ -321,3 +321,4 @@ photos-import-known = { $count } 件はすでにライブラリにあります
 photos-import-skipped = { $count } 件をスキップしました
 photos-import-disk-full = ディスクがいっぱいのため、残りを読み込めませんでした。
 photos-import-library-overlap = このフォルダーは写真ライブラリと重複しています。コピーせずに見るには、設定 → フォルダーで追加してください。
+photos-import-empty = このフォルダに写真や動画はありません。

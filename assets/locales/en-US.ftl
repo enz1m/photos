@@ -336,3 +336,4 @@ photos-import-known = { $count } already in your library
 photos-import-skipped = { $count } skipped
 photos-import-disk-full = The disk is full, so the rest couldn't be imported.
 photos-import-library-overlap = This folder overlaps your photo library. To browse it without copying, add it in Settings → Folders.
+photos-import-empty = No photos or videos found in this folder.

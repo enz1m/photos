@@ -334,3 +334,4 @@ photos-import-known = { $count } al in je bibliotheek
 photos-import-skipped = { $count } overgeslagen
 photos-import-disk-full = De schijf is vol, dus de rest kon niet worden geïmporteerd.
 photos-import-library-overlap = Deze map overlapt met je fotobibliotheek. Voeg de map toe via Instellingen → Mappen om die zonder te kopiëren te bekijken.
+photos-import-empty = Geen foto’s of video’s gevonden in deze map.

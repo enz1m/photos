@@ -131,3 +131,4 @@ photos-add-folder-choose = Add folder…
 photos-folder-added = Folder added
 photos-folder-removed = “{ $name }” removed. Its photos stay on disk.
 photos-undo = Undo
+photos-import-empty = No photos or videos found in this folder.

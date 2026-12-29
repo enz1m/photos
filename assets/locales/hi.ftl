@@ -333,3 +333,4 @@ photos-import-known = { $count } पहले से आपकी लाइब�
 photos-import-skipped = { $count } छोड़ी गईं
 photos-import-disk-full = डिस्क भर गई है, इसलिए बाकी आयात नहीं हो सकीं।
 photos-import-library-overlap = यह फ़ोल्डर आपकी फ़ोटो लाइब्रेरी से ओवरलैप करता है। बिना कॉपी किए इसे देखने के लिए सेटिंग → फ़ोल्डर में जोड़ें।
+photos-import-empty = इस फ़ोल्डर में कोई फ़ोटो या वीडियो नहीं मिला।

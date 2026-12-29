@@ -732,14 +732,26 @@ impl Photos {
     }
 
     pub(crate) fn notice(&mut self, text: impl Into<String>, error: bool) {
-        let text = text.into();
+        use enzui_iced_widgets::toast::ToastTone;
+        self.notice_with_tone(
+            text.into(),
+            if error {
+                ToastTone::Error
+            } else {
+                ToastTone::Success
+            },
+        );
+    }
+
+    pub(super) fn notice_with_tone(
+        &mut self,
+        text: String,
+        tone: enzui_iced_widgets::toast::ToastTone,
+    ) {
+        let error = matches!(tone, enzui_iced_widgets::toast::ToastTone::Error);
         self.toasts.push(
             enzui_iced_widgets::toast_host::ToastSpec::new(&text)
-                .tone(if error {
-                    enzui_iced_widgets::toast::ToastTone::Error
-                } else {
-                    enzui_iced_widgets::toast::ToastTone::Success
-                })
+                .tone(tone)
                 .duration(std::time::Duration::from_secs(if error { 6 } else { 4 }))
                 .coalesce_key("photos-status"),
         );

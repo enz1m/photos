@@ -321,3 +321,4 @@ photos-import-known = { $count } 项已在图库中
 photos-import-skipped = 已跳过 { $count } 项
 photos-import-disk-full = 磁盘已满，其余项目无法导入。
 photos-import-library-overlap = 此文件夹与照片图库重叠。要浏览它而不复制文件，请在“设置 → 文件夹”中添加它。
+photos-import-empty = 此文件夹中没有照片或视频。

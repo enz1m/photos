@@ -321,3 +321,4 @@ photos-import-known = { $count }টি আগে থেকেই আপনার
 photos-import-skipped = { $count }টি বাদ দেওয়া হয়েছে
 photos-import-disk-full = ডিস্ক পূর্ণ, তাই বাকিগুলো আমদানি করা যায়নি।
 photos-import-library-overlap = এই ফোল্ডারের কিছু অংশ আপনার ফটো লাইব্রেরিতে আছে। কপি না করে দেখতে সেটিংসের ফোল্ডার বিভাগে এটি যোগ করুন।
+photos-import-empty = এই ফোল্ডারে কোনো ছবি বা ভিডিও পাওয়া যায়নি।
