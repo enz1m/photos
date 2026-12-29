@@ -472,8 +472,8 @@ fn periods(
                         enz_text(enzui_iced_core::localized!("photos-photo-count", "count" => group.indices.len()))
                             .tone(TextTone::Muted)
                             .size(TextSize::Footnote)
-                    ].spacing(4.0).align_x(iced::Alignment::End))
-                        .align_x(iced::Alignment::End)
+                    ].spacing(4.0).align_x(iced::Alignment::Center))
+                        .align_x(iced::Alignment::Center)
                         .width(Length::Fill)
                         .padding([6.0, 12.0])
                 ]
