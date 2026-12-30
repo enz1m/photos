@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43 — 2026-12-30
+
+- Selection highlights follow the outline of the subject. Library thumbnails look sharper.
+
 ## 0.1.42 — 2026-12-30
 
 - The first window uses your chosen light or dark colors immediately. The app also redraws more reliably with software rendering.

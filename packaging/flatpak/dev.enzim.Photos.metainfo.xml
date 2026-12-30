@@ -26,6 +26,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.43" date="2026-12-30">
+      <description><p>Selection highlights follow the outline of the subject. Library thumbnails look sharper.</p></description>
+    </release>
     <release version="0.1.42" date="2026-12-30">
       <description><p>The first window uses your chosen light or dark colors immediately. The app also redraws more reliably with software rendering.</p></description>
     </release>
