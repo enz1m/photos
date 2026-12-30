@@ -282,7 +282,7 @@ impl From<photos_library::scan::ScanReport> for ScanSnapshot {
     }
 }
 
-pub(super) const THUMBNAIL_BYTES: usize = 12 * 1024 * 1024;
+pub(super) const THUMBNAIL_BYTES: usize = 48 * 1024 * 1024;
 
 pub(crate) struct Library {
     pub photos: Arc<Vec<Photo>>,
