@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.42 — 2026-12-30
+
+- The first window uses your chosen light or dark colors immediately. The app also redraws more reliably with software rendering.
+
 ## 0.1.41 — 2026-12-29
 
 - Photos and videos you import from a server folder are complete, even when the file has just grown.
