@@ -9,7 +9,7 @@ use enzui_iced_core::image_space::ImageProjection;
 use enzui_iced_core::zoom_pan::{ViewTransform, ViewportGeometry, ZoomRange, clamp_transform};
 use iced::advanced::image::Renderer as _;
 use iced::mouse;
-use iced::widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke, Text};
+use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke, Text};
 use iced::{Color, ContentFit, Element, Length, Point, Rectangle, Renderer, Size, Theme};
 
 use crate::app::ai::{Action, Focus, REVEAL, Session};
@@ -86,6 +86,46 @@ pub(super) fn view<'a>(
 
 fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
+}
+
+// The GPU dash walker joins sampled endpoints with chords, even across gaps.
+fn selection_highlight(outline: &Path, reveal: f32) -> Path {
+    const DASH: f32 = 24.0;
+    const PERIOD: f32 = DASH + 220.0;
+    let offset = (1.0 - ease_out(reveal)) * 3.0 * PERIOD % PERIOD;
+    Path::new(|builder| {
+        let mut phase = offset;
+        let mut drawing = false;
+        for edge in outline.raw().iter() {
+            if !edge.is_edge() {
+                phase = offset;
+                drawing = false;
+                continue;
+            }
+            let from = edge.from();
+            let to = edge.to();
+            let length = from.distance_to(to);
+            let at = |distance| {
+                let p = from.lerp(to, distance / length);
+                Point::new(p.x, p.y)
+            };
+            let mut cursor = 0.0;
+            while cursor < length {
+                let lit = phase < DASH;
+                let boundary = if lit { DASH } else { PERIOD };
+                let step = (boundary - phase).min(length - cursor);
+                if lit {
+                    if !drawing {
+                        builder.move_to(at(cursor));
+                    }
+                    builder.line_to(at(cursor + step));
+                }
+                drawing = lit;
+                cursor += step;
+                phase = (phase + step) % PERIOD;
+            }
+        }
+    })
 }
 
 impl Overlay<'_> {
@@ -178,22 +218,15 @@ impl Overlay<'_> {
         // While revealing, a bright highlight travels once around the outline.
         if self.reveal < 1.0 {
             let fade = 1.0 - ease_out(((self.reveal - 0.6) / 0.4).max(0.0));
-            let segments = [24.0, 220.0];
             frame.stroke(
-                &outline,
-                Stroke {
-                    line_dash: LineDash {
-                        segments: &segments,
-                        offset: (ease_out(self.reveal) * 244.0 * 3.0) as usize,
-                    },
-                    ..Stroke::default()
-                        .with_color(Color {
-                            a: 0.9 * fade,
-                            ..self.accent
-                        })
-                        .with_width(3.5)
-                        .with_line_cap(canvas::LineCap::Round)
-                },
+                &selection_highlight(&outline, self.reveal),
+                Stroke::default()
+                    .with_color(Color {
+                        a: 0.9 * fade,
+                        ..self.accent
+                    })
+                    .with_width(3.5)
+                    .with_line_cap(canvas::LineCap::Round),
             );
         }
     }
@@ -493,4 +526,30 @@ impl Marks {
                 .then_some(Action::Pick(normalized))
         })
     }
+}
+
+#[test]
+fn highlight_follows_corners_and_skips_gaps() {
+    let path = Path::new(|p| {
+        p.move_to(Point::ORIGIN);
+        p.line_to(Point::new(12.0, 0.0));
+        p.line_to(Point::new(12.0, 30.0));
+        p.move_to(Point::new(100.0, 0.0));
+        p.line_to(Point::new(140.0, 0.0));
+    });
+    let highlight = selection_highlight(&path, 0.0);
+    let edges: Vec<_> = highlight
+        .raw()
+        .iter()
+        .filter(|e| e.is_edge())
+        .map(|e| (e.from().to_tuple(), e.to().to_tuple()))
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ((0.0, 0.0), (12.0, 0.0)),
+            ((12.0, 0.0), (12.0, 12.0)),
+            ((100.0, 0.0), (124.0, 0.0)),
+        ]
+    );
 }
