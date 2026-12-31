@@ -10,7 +10,7 @@ use enzui_iced_agent::center::{
     FunctionSpec, object_schema,
 };
 use iced::{Subscription, Task};
-use photos_library::catalog::PhotoId;
+use photos_library::catalog::{Album, PhotoId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -354,48 +354,9 @@ impl Photos {
                         )),
                     );
                 }
-                let album_idx = if let Some(id) = album_id {
-                    self.catalog.albums.iter().position(|a| a.id == id)
-                } else if let Some(name) = album_name
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
-                    let matches: Vec<usize> = self
-                        .catalog
-                        .albums
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, a)| a.name.trim().eq_ignore_ascii_case(name))
-                        .map(|(idx, _)| idx)
-                        .collect();
-                    match matches.as_slice() {
-                        [idx] => Some(*idx),
-                        [] => None,
-                        _ => {
-                            return (
-                                Task::none(),
-                                Err(CenterFailure::new(
-                                    "ambiguous",
-                                    "multiple albums match album_name; pass album_id from list_albums",
-                                )),
-                            );
-                        }
-                    }
-                } else {
-                    return (
-                        Task::none(),
-                        Err(CenterFailure::new(
-                            "invalid_arguments",
-                            "provide album_id or album_name",
-                        )),
-                    );
-                };
-                let Some(idx) = album_idx else {
-                    return (
-                        Task::none(),
-                        Err(CenterFailure::new("not_found", "no matching album found")),
-                    );
+                let idx = match album_index(&self.catalog.albums, album_id, album_name.as_deref()) {
+                    Ok(idx) => idx,
+                    Err(failure) => return (Task::none(), Err(failure)),
                 };
                 let album = &mut self.catalog.albums[idx];
                 let resolved_id = album.id;
@@ -413,6 +374,49 @@ impl Photos {
                 )
             }
         }
+    }
+}
+
+/// The album a call names by id, by name, or by both when they agree.
+fn album_index(
+    albums: &[Album],
+    id: Option<u64>,
+    name: Option<&str>,
+) -> Result<usize, CenterFailure> {
+    let name = name.map(str::trim).filter(|name| !name.is_empty());
+    let called = |album: &Album, name: &str| album.name.trim().eq_ignore_ascii_case(name);
+    if let Some(id) = id {
+        let index = albums.iter().position(|album| album.id == id);
+        let index =
+            index.ok_or_else(|| CenterFailure::new("not_found", "no album has that album_id"))?;
+        return match name {
+            Some(name) if !called(&albums[index], name) => Err(CenterFailure::new(
+                "invalid_arguments",
+                format!(
+                    "album_id {id} is the album \"{}\", not \"{name}\". Nothing was added. New albums cannot be created here",
+                    albums[index].name
+                ),
+            )),
+            _ => Ok(index),
+        };
+    }
+    let Some(name) = name else {
+        return Err(CenterFailure::new(
+            "invalid_arguments",
+            "provide album_id or album_name",
+        ));
+    };
+    let mut matches = (0..albums.len()).filter(|index| called(&albums[*index], name));
+    match (matches.next(), matches.next()) {
+        (Some(index), None) => Ok(index),
+        (Some(_), Some(_)) => Err(CenterFailure::new(
+            "ambiguous",
+            "multiple albums match album_name; pass album_id from list_albums",
+        )),
+        _ => Err(CenterFailure::new(
+            "not_found",
+            format!("no album is called \"{name}\". New albums cannot be created here"),
+        )),
     }
 }
 
@@ -562,6 +566,7 @@ pub(crate) fn run_background(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
     use std::time::Duration;
 
     #[test]
@@ -749,6 +754,20 @@ mod tests {
             panic!("expected BackgroundExit::Idle");
         };
         bg.app
+    }
+
+    #[test]
+    fn an_album_id_and_a_different_name_are_refused() {
+        let album = |id, name: &str| Album {
+            id,
+            name: name.into(),
+            photos: BTreeSet::new(),
+        };
+        let albums = [album(1, "Holiday"), album(2, "Garden")];
+        assert_eq!(album_index(&albums, Some(1), Some("holiday")).ok(), Some(0));
+        assert_eq!(album_index(&albums, None, Some("Garden")).ok(), Some(1));
+        assert!(album_index(&albums, Some(1), Some("Garden")).is_err());
+        assert!(album_index(&albums, None, Some("Coast")).is_err());
     }
 
     #[test]
