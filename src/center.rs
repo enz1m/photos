@@ -1,5 +1,7 @@
 //! Photos' enzui-center functions, behind the `center` feature.
 
+use std::os::unix::fs::MetadataExt;
+
 use enzui_iced_agent::center::background::{
     BackgroundApp, BackgroundExit, DEFAULT_IDLE_EXIT, Disposition, run as run_background_loop,
 };
@@ -7,7 +9,7 @@ use enzui_iced_agent::center::task_host::{TaskHost, TaskHostError};
 use enzui_iced_agent::center::{
     AppFunction, AppFunctionRegistry, AppMetadata, CenterFailure, CenterHost, CenterOutcome,
     CenterProvision, CenterStatus, CenterTurn, ConnectorEvent, ConsentScope, FunctionRisk,
-    FunctionSpec, object_schema,
+    FunctionSpec, Subject, SubjectLabel, object_schema,
 };
 use iced::{Subscription, Task};
 use photos_library::catalog::{Album, PhotoId};
@@ -37,6 +39,7 @@ pub(crate) enum CenterCall {
         album_id: Option<u64>,
         album_name: Option<String>,
     },
+    Describe(Box<CenterCall>),
 }
 
 #[derive(Deserialize)]
@@ -170,7 +173,7 @@ pub(crate) fn registry() -> AppFunctionRegistry<CenterCall> {
         FunctionRisk::Mutating,
         scopes,
     );
-    AppFunctionRegistry::from_functions(vec![
+    let mut registry = AppFunctionRegistry::from_functions(vec![
         AppFunction::typed(search, |args: SearchArgs| CenterCall::SearchPhotos {
             query: args.query.filter(|q| !q.trim().is_empty()),
             limit: args.limit.unwrap_or(30).clamp(1, SEARCH_LIMIT_MAX),
@@ -188,7 +191,11 @@ pub(crate) fn registry() -> AppFunctionRegistry<CenterCall> {
         })
         .expect("add_to_album spec"),
     ])
-    .expect("the photos registry is valid")
+    .expect("the photos registry is valid");
+    registry
+        .describe_subjects(&["open_photo", "add_to_album"], CenterCall::Describe)
+        .expect("approval subjects");
+    registry
 }
 
 pub(crate) fn metadata() -> AppMetadata {
@@ -245,11 +252,77 @@ impl Photos {
             }
             return Task::none();
         }
-        let (task, outcome) = self.apply_center_call(request);
+        self.answer_center_call(call, request)
+    }
+
+    fn answer_center_call(
+        &mut self,
+        call: enzui_iced_agent::center::CenterCall,
+        request: CenterCall,
+    ) -> Task<Message> {
+        let (task, outcome) = match call.confirm(|| self.subject(&request)) {
+            Ok(()) => self.apply_center_call(request),
+            Err(failure) => (Task::none(), Err(failure)),
+        };
         if let Some(host) = self.center.as_mut() {
             host.answer(call, outcome);
         }
         task
+    }
+
+    fn subject(&self, request: &CenterCall) -> Result<Subject, CenterFailure> {
+        let (CenterCall::OpenPhoto { photo_id } | CenterCall::AddToAlbum { photo_id, .. }) =
+            request
+        else {
+            return Err(CenterFailure::new("not_found", "no such item"));
+        };
+        let photo = self
+            .library
+            .index
+            .by_id
+            .get(&PhotoId(photo_id.clone()))
+            .and_then(|index| self.library.photos.get(*index))
+            .ok_or_else(|| CenterFailure::new("not_found", "no photo has that photo_id"))?;
+        let meta = photo.path.symlink_metadata().map_err(|_| {
+            CenterFailure::new("unavailable", "the photo's file cannot be read now")
+        })?;
+        let file = (
+            photo_id,
+            (meta.dev(), meta.ino(), meta.len()),
+            (meta.mtime(), meta.mtime_nsec()),
+        );
+        let subject = |revision: String| {
+            let subject = Subject::new(revision)
+                .quote(SubjectLabel::Photo, &*photo.name)
+                .row(
+                    SubjectLabel::When,
+                    crate::view::gallery_scroll::section_label(
+                        photo.captured_at,
+                        photos_library::catalog::GallerySections::Day,
+                    ),
+                );
+            match photo.path.parent() {
+                Some(folder) => subject.quote(SubjectLabel::Folder, folder.to_string_lossy()),
+                None => subject,
+            }
+        };
+        let CenterCall::AddToAlbum {
+            album_id,
+            album_name,
+            ..
+        } = request
+        else {
+            return Ok(subject(format!("{file:?}")));
+        };
+        let index = album_index(&self.catalog.albums, *album_id, album_name.as_deref())?;
+        let album = &self.catalog.albums[index];
+        let count = match album.photos.len() {
+            1 => "1 photo".to_owned(),
+            count => format!("{count} photos"),
+        };
+        Ok(subject(format!("{:?}", (file, album.id)))
+            .quote(SubjectLabel::Album, &*album.name)
+            .row(SubjectLabel::Contents, count))
     }
 
     pub(crate) fn mark_center_loaded(&mut self) -> Task<Message> {
@@ -263,17 +336,17 @@ impl Photos {
             if !self.center.as_ref().is_some_and(|host| host.is_live(&call)) {
                 continue;
             }
-            let (task, outcome) = self.apply_center_call(request);
-            if let Some(host) = self.center.as_mut() {
-                host.answer(call, outcome);
-            }
-            tasks.push(task);
+            tasks.push(self.answer_center_call(call, request));
         }
         Task::batch(tasks)
     }
 
     fn apply_center_call(&mut self, request: CenterCall) -> (Task<Message>, CenterOutcome) {
         match request {
+            CenterCall::Describe(call) => (
+                Task::none(),
+                self.subject(&call).map(|subject| subject.answer()),
+            ),
             CenterCall::SearchPhotos { query, limit } => {
                 let needle = query.as_deref().map(|q| q.trim().to_lowercase());
                 let mut matched: Vec<Value> = self
@@ -799,5 +872,66 @@ mod tests {
             "$HOME and / must be rejected before the first scan"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_added_photo_and_its_album_are_named_and_go_stale_when_the_album_changes() {
+        let root = temp_root("subject");
+        let paths = crate::platform::Paths {
+            photos: root.clone(),
+            catalog: root.join("catalog.json"),
+            storage: crate::platform::Paths::discover().storage,
+        };
+        let (mut app, _boot) = Photos::new_launch(paths, crate::platform::Launch::default());
+        let id = PhotoId("photo".into());
+        std::fs::write(root.join("beach.jpg"), "old").expect("photo file");
+        app.library.photos = Arc::new(vec![photos_library::catalog::Photo {
+            id: id.clone(),
+            path: root.join("beach.jpg"),
+            name: "beach.jpg".into(),
+            width: 1,
+            height: 1,
+            bytes: 1,
+            modified_ns: 0,
+            live: None,
+            captured_at: 0,
+            camera: None,
+            has_location: false,
+            format: "JPEG".into(),
+        }]);
+        app.library.index.by_id.insert(id, 0);
+        app.catalog.albums.push(Album {
+            id: 7,
+            name: "Holiday".into(),
+            photos: BTreeSet::new(),
+        });
+        let add = CenterCall::AddToAlbum {
+            photo_id: "photo".into(),
+            album_id: Some(7),
+            album_name: None,
+        };
+        let asked = app.subject(&add).expect("described");
+        let rows = asked.answer()["rows"].to_string();
+        for part in [
+            "beach.jpg",
+            &root.to_string_lossy(),
+            "1 January 1970",
+            "Holiday",
+            "0 photos",
+        ] {
+            assert!(rows.contains(part), "{rows}");
+        }
+        std::fs::write(root.join("beach.jpg"), "another").expect("photo file");
+        let now = app.subject(&add).expect("described");
+        assert!(now.confirm(Some(&asked.version())).is_err());
+        let add = CenterCall::AddToAlbum {
+            photo_id: "photo".into(),
+            album_id: None,
+            album_name: Some("Holiday".into()),
+        };
+        let by_name = app.subject(&add).expect("described");
+        app.catalog.albums[0].id = 8;
+        let now = app.subject(&add).expect("described");
+        assert!(now.confirm(Some(&by_name.version())).is_err());
     }
 }

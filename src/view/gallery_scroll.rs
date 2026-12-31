@@ -123,7 +123,7 @@ impl<P: KeyedProvider<Tile>> KeyedProvider<RowItem> for Rows<'_, P> {
     }
 }
 
-fn section_label(timestamp: i64, sections: GallerySections) -> String {
+pub(crate) fn section_label(timestamp: i64, sections: GallerySections) -> String {
     chrono::DateTime::<chrono::Utc>::from_timestamp(timestamp, 0).map_or_else(
         || "Undated".into(),
         |date| {
