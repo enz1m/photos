@@ -333,15 +333,16 @@ fn results<'a>(app: &'a Photos) -> Option<Element<'a, Message>> {
                 enzui_iced_core::localized!("photos-ai-text-lines", "count" => lines.len()),
                 closable,
                 column![
+                    // Above the text, which can reach below a small window.
+                    enz_button(copy, Message::Ai(Action::CopyText))
+                        .id(iced::advanced::widget::Id::new("photos-ai-copy-text"))
+                        .icon("copy")
+                        .size(ButtonSize::Sm),
                     enzui_iced_widgets::text_area::enz_text_area(&session.text, Message::AiText)
                         .read_only(true)
                         .auto_grow(3, 12)
                         .aria_label(text("photos-ai-recognized-text"))
                         .id("photos-ai-text"),
-                    enz_button(copy, Message::Ai(Action::CopyText))
-                        .id(iced::advanced::widget::Id::new("photos-ai-copy-text"))
-                        .icon("copy")
-                        .size(ButtonSize::Sm),
                 ],
             )
         }
