@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.45 — 2026-12-31
+
+- The photos stay in place while the grid changes its number of columns. The Assistant says that it only opens a photo when nothing changes.
+
 ## 0.1.44 — 2026-12-31
 
 - The Assistant shows which photo it wants to use. The button that copies text found in a photo stays visible in small windows.
