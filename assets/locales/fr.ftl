@@ -338,3 +338,4 @@ photos-import-skipped = Ignorées : { $count }
 photos-import-disk-full = Le disque est plein : le reste n’a pas pu être importé.
 photos-import-library-overlap = Ce dossier chevauche votre photothèque. Pour le parcourir sans copie, ajoutez-le dans Réglages → Dossiers.
 photos-import-empty = Aucune photo ni vidéo dans ce dossier.
+photos-agent-shows-photo = Photos affichera cette photo.

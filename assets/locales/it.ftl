@@ -335,3 +335,4 @@ photos-import-skipped = Ignorate: { $count }
 photos-import-disk-full = Il disco è pieno, quindi non è stato possibile importare il resto.
 photos-import-library-overlap = Questa cartella si sovrappone alla libreria foto. Per sfogliarla senza copiare, aggiungila in Impostazioni → Cartelle.
 photos-import-empty = Nessuna foto o video in questa cartella.
+photos-agent-shows-photo = Foto mostrerà questa foto.

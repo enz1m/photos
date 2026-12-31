@@ -312,7 +312,10 @@ impl Photos {
             ..
         } = request
         else {
-            return Ok(subject(format!("{file:?}")));
+            return Ok(subject(format!("{file:?}")).row(
+                SubjectLabel::Opens,
+                enzui_iced_core::localization::text("photos-agent-shows-photo"),
+            ));
         };
         let index = album_index(&self.catalog.albums, *album_id, album_name.as_deref())?;
         let album = &self.catalog.albums[index];

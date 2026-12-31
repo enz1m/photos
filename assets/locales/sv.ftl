@@ -338,3 +338,4 @@ photos-import-skipped = { $count } överhoppade
 photos-import-disk-full = Disken är full, så resten kunde inte importeras.
 photos-import-library-overlap = Den här mappen överlappar ditt bildbibliotek. Lägg till den under Inställningar → Mappar för att bläddra utan att kopiera.
 photos-import-empty = Inga bilder eller videor hittades i den här mappen.
+photos-agent-shows-photo = Foton visar bilden.
