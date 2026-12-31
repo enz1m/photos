@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.44 — 2026-12-31
+
+- The Assistant shows which photo it wants to use. The button that copies text found in a photo stays visible in small windows.
+
 ## 0.1.43 — 2026-12-30
 
 - Selection highlights follow the outline of the subject. Library thumbnails look sharper.
