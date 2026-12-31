@@ -300,6 +300,8 @@ pub(crate) struct Library {
     pub failed: HashSet<String>,
     pub geometry: Cell<ResolvedTileGrid>,
     pub gallery_layout: RefCell<Option<Rc<crate::view::gallery_scroll::GalleryLayout>>>,
+    pub gallery_anchor: Cell<Option<crate::view::gallery_scroll::Anchor>>,
+    pub gallery_reflow: Cell<Option<f32>>,
     pub scroll: ScrollTranslation,
     pub scroll_top: f32,
     pub viewport_height: f32,
@@ -323,7 +325,18 @@ impl enzui_iced_core::list_selection::SelectionOrder<PhotoId> for Library {
     }
 }
 
+/// Sizes a grid thumbnail can be decoded at.
+pub(super) const THUMBNAIL_STEPS: [u32; 9] = [64, 96, 128, 176, 224, 288, 352, 448, 512];
+
 impl Library {
+    /// The loaded thumbnail, or another size of it until this one is ready.
+    pub fn thumbnail(&self, photo: &Photo, recipe: Option<&EditRecipe>) -> Option<Handle> {
+        let mut cache = self.cache.borrow_mut();
+        std::iter::once(self.thumbnail_limit)
+            .chain(THUMBNAIL_STEPS.into_iter().rev())
+            .find_map(|limit| cache.get(&crate::services::thumbnail_key(photo, recipe, limit)))
+    }
+
     pub fn cancel_thumbnails(&self) {
         for (cancelled, _) in self.inflight.values() {
             cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -349,6 +362,8 @@ impl Default for Library {
             failed: HashSet::new(),
             geometry: Cell::new(ResolvedTileGrid::default()),
             gallery_layout: RefCell::default(),
+            gallery_anchor: Cell::default(),
+            gallery_reflow: Cell::default(),
             scroll: ScrollTranslation::default(),
             scroll_top: 0.0,
             viewport_height: 800.0,
@@ -371,11 +386,7 @@ impl ItemProvider<Option<Handle>> for Library {
         let photo = self
             .photos
             .get(*self.visible.get(usize::try_from(index).ok()?)?)?;
-        Some(self.cache.borrow_mut().get(&crate::services::thumbnail_key(
-            photo,
-            self.recipes.get(&photo.id),
-            self.thumbnail_limit,
-        )))
+        Some(self.thumbnail(photo, self.recipes.get(&photo.id)))
     }
 }
 

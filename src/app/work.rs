@@ -32,7 +32,11 @@ pub(super) fn thumbnail_limit(density: u8, covers: bool, tiles: usize) -> u32 {
         [128, 176, 224, 288, 352, 448, 512, 512][usize::from(density.min(7))]
     };
     let fit = (super::state::THUMBNAIL_BYTES / 4 / tiles.max(1)).isqrt() as u32;
-    desired.min((fit / 16 * 16).max(1))
+    super::state::THUMBNAIL_STEPS
+        .into_iter()
+        .rev()
+        .find(|step| *step <= desired.min(fit))
+        .unwrap_or(super::state::THUMBNAIL_STEPS[0])
 }
 
 impl Photos {
@@ -328,13 +332,24 @@ impl Photos {
         let first = first_row.saturating_sub(1).saturating_mul(columns);
         let count = ((self.library.viewport_height / row_height).ceil() as usize + 4)
             .saturating_mul(columns);
+        let limit = thumbnail_limit(
+            self.density,
+            self.destination == Destination::Albums
+                || (self.grouping != super::Grouping::All
+                    && self.period_filter.is_none()
+                    && !self.shows_deleted()),
+            count,
+        );
+        // Also load the photos below, visible ones first, so a window that
+        // grows has them ready.
+        let ahead = (super::state::THUMBNAIL_BYTES / 8 / (limit * limit) as usize).max(count);
         let mut tasks = Vec::new();
         let requested: Vec<usize> = if self.destination == Destination::Albums {
             self.library
                 .albums
                 .iter()
                 .skip(first)
-                .take(count)
+                .take(ahead)
                 .filter_map(|album| album.cover)
                 .collect()
         } else if self.shows_deleted()
@@ -351,14 +366,13 @@ impl Photos {
                 .as_ref()
                 .map_or(&[][..], |layout| layout.tile_rows.as_slice());
             if rows.is_empty() {
-                visible.iter().skip(first).take(count).copied().collect()
+                visible.iter().skip(first).take(ahead).copied().collect()
             } else {
                 let top = (self.library.scroll_top - row_height).max(0.0);
-                let bottom = self.library.scroll_top + self.library.viewport_height + row_height;
                 rows[rows.partition_point(|(y, _, _)| *y + row_height < top)..]
                     .iter()
-                    .take_while(|(y, _, _)| *y <= bottom)
                     .flat_map(|(_, start, count)| visible[*start..*start + *count].iter().copied())
+                    .take(ahead)
                     .collect()
             }
         } else {
@@ -366,18 +380,10 @@ impl Photos {
                 .groups
                 .iter()
                 .skip(first)
-                .take(count)
+                .take(ahead)
                 .filter_map(|group| group.indices.first().copied())
                 .collect()
         };
-        let limit = thumbnail_limit(
-            self.density,
-            self.destination == Destination::Albums
-                || (self.grouping != super::Grouping::All
-                    && self.period_filter.is_none()
-                    && !self.shows_deleted()),
-            count,
-        );
         self.library.thumbnail_limit = limit;
         let requests: Vec<_> = requested
             .into_iter()
@@ -511,12 +517,7 @@ impl Photos {
         self.library.cancel_thumbnails();
         let path = photo.path.clone();
         let recipe = self.catalog.edits.get(&id).cloned().unwrap_or_default();
-        let thumbnail_key = crate::services::thumbnail_key(
-            photo,
-            self.catalog.edits.get(&id),
-            self.library.thumbnail_limit,
-        );
-        let cached = self.library.cache.borrow_mut().get(&thumbnail_key);
+        let cached = self.library.thumbnail(photo, self.catalog.edits.get(&id));
         let opening = cached.map(iced::widget::image::allocate);
         let transition_preview = self
             .viewer

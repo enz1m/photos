@@ -354,12 +354,7 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
         let index = usize::try_from(index).ok()?;
         if self.shows_deleted() {
             let item = &self.trash.items[*self.trash.visible.get(index)?];
-            let key = crate::services::thumbnail_key(
-                &item.photo,
-                item.edit.as_ref(),
-                self.library.thumbnail_limit,
-            );
-            return Some(self.library.cache.borrow_mut().get(&key));
+            return Some(self.library.thumbnail(&item.photo, item.edit.as_ref()));
         }
         let cover = if self.destination == Destination::Albums {
             self.library.albums.get(index)?.cover
@@ -371,13 +366,7 @@ impl enzui_iced_core::virtual_sequence::ItemProvider<Option<iced::widget::image:
         };
         Some(
             self.library
-                .cache
-                .borrow_mut()
-                .get(&crate::services::thumbnail_key(
-                    photo,
-                    self.library.recipes.get(&photo.id),
-                    self.library.thumbnail_limit,
-                )),
+                .thumbnail(photo, self.library.recipes.get(&photo.id)),
         )
     }
 }
