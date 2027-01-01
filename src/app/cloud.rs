@@ -811,7 +811,7 @@ impl Photos {
                     .library
                     .photos
                     .iter()
-                    .filter(|p| album.photos.contains(&p.id))
+                    .filter(|p| album.photos.contains(&p.id) && !self.hidden_photo(p))
                     .cloned()
                     .collect();
                 let missing = album.photos.len().saturating_sub(paths.len());
@@ -1470,7 +1470,13 @@ impl Photos {
                     })
                     .map(|(a, _)| a.clone())
                     .collect();
-                let paths = self.cloud.upload_paths.clone();
+                let paths: Vec<_> = self
+                    .cloud
+                    .upload_paths
+                    .iter()
+                    .filter(|p| !self.hidden_photo(p))
+                    .cloned()
+                    .collect();
                 let upload = matches!(event, Event::Upload);
                 let album = self.cloud.album.as_ref().map(|a| a.id.clone());
                 if (upload && paths.is_empty()) || (!upload && assets.is_empty()) {
@@ -2031,6 +2037,57 @@ mod tests {
         ) -> anyhow::Result<bool> {
             self.upload_into(photo, None, cancelled)
         }
+    }
+
+    #[test]
+    fn hidden_moves_survive_an_offline_source_and_ambiguous_names() {
+        use super::super::cloud_sync::Event as Transfer;
+        use super::super::tests::{dispatch, loaded, settle};
+        use photos_library::catalog::SyncDirection;
+        let (mut app, dir) = loaded();
+        let original = app.library.photos[0].clone();
+        app.catalog.hidden.insert(original.id.clone());
+        app.catalog.sources.push(dir.path().join("offline"));
+        let save = app.changed();
+        settle(&mut app, save);
+        let paths = app.paths.clone();
+        drop(app);
+        let new = paths.photos.join("moved.png");
+        let alias = paths.photos.join("alias.png");
+        std::fs::rename(original.path, &new).expect("move");
+        std::fs::hard_link(&new, &alias).expect("ambiguous");
+        let (mut app, start) = Photos::new_at(paths);
+        settle(&mut app, start);
+        assert_eq!(app.library.visible.len(), 1);
+        assert!(app.catalog.hidden.contains(&original.id));
+        let client = Arc::new(CountingService::default());
+        app.cloud.clients.insert(1, client.clone());
+        app.cloud.active = Some(1);
+        app.catalog.next_service = 2;
+        app.catalog.services.push(ServiceAccount {
+            id: 1,
+            name: "Library".into(),
+            url: "https://example.test".into(),
+            provider: ServiceProvider::Immich,
+        });
+        for event in [
+            Transfer::New(SyncDirection::Upload),
+            Transfer::Local(None),
+            Transfer::Add,
+            Transfer::Toggle(1, true),
+        ] {
+            dispatch(&mut app, Message::Cloud(Event::Sync(event)));
+        }
+        assert_eq!(client.uploads.lock().expect("uploads").len(), 1);
+        std::fs::remove_file(alias).expect("remove alias");
+        let task = app.scan();
+        settle(&mut app, task);
+        assert!(
+            app.catalog
+                .hidden
+                .contains(&photos_library::catalog::PhotoId::for_path(&new))
+        );
+        assert_eq!(app.library.visible.len(), 1);
     }
 
     #[test]

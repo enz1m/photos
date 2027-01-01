@@ -2,7 +2,59 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use photos_library::catalog::Catalog;
+use enzui_iced_core::state_authority::{CustodySnapshot, StateAuthority};
+use photos_library::catalog::{Catalog, PhotoId};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+fn evidence_path(path: &Path) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".originals");
+    name.into()
+}
+
+fn evidence_digest(catalog: &[u8], evidence: &[u8]) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(catalog)
+        .chain_update(evidence)
+        .finalize()
+        .into()
+}
+
+fn read_originals(path: &Path, catalog: &[u8]) -> Option<BTreeMap<PhotoId, String>> {
+    let file = StateAuthority::open_existing(&evidence_path(path)).ok()?;
+    let CustodySnapshot::Current {
+        bytes,
+        overflow: false,
+        ..
+    } = file.read_bounded(MAX_CATALOG_BYTES).ok()?
+    else {
+        return None;
+    };
+    let (digest, body) = bytes.split_at_checked(32)?;
+    if digest != evidence_digest(catalog, body) {
+        return None;
+    }
+    serde_json::from_slice(body).ok()
+}
+
+fn save_originals(
+    path: &Path,
+    catalog: &[u8],
+    originals: &BTreeMap<PhotoId, String>,
+) -> Result<()> {
+    let path = evidence_path(path);
+    if originals.is_empty() && !path.exists() {
+        return Ok(());
+    }
+    let mut bytes = vec![0; 32];
+    serde_json::to_writer(&mut bytes, originals)?;
+    anyhow::ensure!(bytes.len() <= MAX_CATALOG_BYTES, "move index too large");
+    let digest = evidence_digest(catalog, &bytes[32..]);
+    bytes[..32].copy_from_slice(&digest);
+    StateAuthority::open_or_create(&path)?.publish(&bytes)?;
+    Ok(())
+}
 
 const HEADER: &str = "enzui-iced photos-catalog v1\nbody\n";
 const MAX_CATALOG_BYTES: usize = 16 * 1024 * 1024;
@@ -30,7 +82,9 @@ pub(crate) fn open(path: &Path) -> Result<CatalogSession> {
             let body = framed
                 .strip_prefix(HEADER)
                 .context("catalog format is damaged or incompatible")?;
-            parse(body)?
+            let mut catalog = parse(body)?;
+            catalog.originals = read_originals(path, &bytes).unwrap_or_default();
+            catalog
         }
         _ => anyhow::bail!("catalog exceeds its size limit or has lost custody"),
     };
@@ -236,12 +290,42 @@ pub(crate) fn publish(
     authority
         .publish(framed.as_bytes())
         .context("catalog save could not be confirmed; retain this session and check the catalog before retrying")?;
+    let _ = save_originals(authority.path(), framed.as_bytes(), &catalog.originals);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_evidence_is_optional_even_for_a_full_library() {
+        let dir = tempfile::tempdir().expect("folder");
+        let path = dir.path().join("catalog");
+        let mut session = open(&path).expect("open");
+        let catalog = &mut session.catalog;
+        catalog.imported = (0..50_000).map(|n| PhotoId(format!("{n:064x}"))).collect();
+        for n in 0..3 {
+            catalog.create_album(&format!("Trip {n}")).expect("album");
+            catalog.albums[n].photos = catalog.imported.clone();
+        }
+        let size = serde_json::to_vec(catalog).expect("library").len();
+        catalog.originals = catalog
+            .imported
+            .iter()
+            .map(|id| (id.clone(), id.0.clone()))
+            .collect();
+        publish(&session.authority, catalog).expect("save");
+        assert_eq!(
+            path.metadata().expect("library").len() as usize,
+            HEADER.len() + size
+        );
+        assert_eq!(open(&path).expect("read").catalog.originals.len(), 50_000);
+        std::fs::write(evidence_path(&path), b"broken").expect("damage index");
+        let restored = open(&path).expect("reopen").catalog;
+        assert!(restored.originals.is_empty());
+        assert_eq!(restored.albums, catalog.albums);
+    }
 
     #[test]
     fn persistence_service_migration_preserves_library_data_and_refuses_invalid_publication() {

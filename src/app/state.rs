@@ -288,6 +288,7 @@ impl From<photos_library::scan::ScanReport> for ScanSnapshot {
 pub(super) const THUMBNAIL_BYTES: usize = 48 * 1024 * 1024;
 
 pub(crate) struct Library {
+    pub hidden_keys: std::collections::BTreeSet<String>,
     pub photos: Arc<Vec<Photo>>,
     pub index: PhotoIndex,
     pub imported_count: usize,
@@ -358,6 +359,7 @@ impl Default for Library {
             selection_order: OnceCell::new(),
             groups: Vec::new(),
             albums: Vec::new(),
+            hidden_keys: Default::default(),
             recipes: BTreeMap::new(),
             cache: RefCell::new(HandleCache::new(THUMBNAIL_BYTES)),
             inflight: BTreeMap::new(),

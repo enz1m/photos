@@ -89,6 +89,30 @@ impl Revision {
     }
 }
 
+impl Photo {
+    pub fn file_key(&self) -> Option<String> {
+        let revision = self.revision?;
+        if revision.filesystem == 0 || revision.inode == 0 {
+            return None;
+        }
+        let mut hash = Sha256::new();
+        // A rename changes ctime. Without birth time this key can only exclude hidden candidates.
+        hash.update(revision.filesystem.to_le_bytes());
+        hash.update(revision.inode.to_le_bytes());
+        hash.update(
+            revision
+                .birth
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |t| t.as_nanos())
+                .to_le_bytes(),
+        );
+        hash.update(revision.bytes.to_le_bytes());
+        hash.update(revision.modified.0.to_le_bytes());
+        hash.update(revision.modified.1.to_le_bytes());
+        Some(format!("{:x}", hash.finalize()))
+    }
+}
+
 /// Header and filesystem facts about a discovered photo; no pixels are retained.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Photo {
@@ -236,6 +260,8 @@ pub struct Catalog {
     /// Library folders whose photos are not shown. A photo belongs to the
     /// deepest library folder that holds it.
     pub hidden_folders: BTreeSet<PathBuf>,
+    #[serde(skip)]
+    pub originals: BTreeMap<PhotoId, String>,
     pub favorites: BTreeSet<PhotoId>,
     pub object_labels: BTreeMap<PhotoId, ObjectLabels>,
     pub albums: Vec<Album>,
@@ -260,6 +286,7 @@ impl Default for Catalog {
             settings: PhotoSettings::default(),
             sources: Vec::new(),
             hidden_folders: BTreeSet::new(),
+            originals: BTreeMap::new(),
             favorites: BTreeSet::new(),
             object_labels: BTreeMap::new(),
             albums: Vec::new(),

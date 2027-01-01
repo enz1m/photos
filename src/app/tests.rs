@@ -275,3 +275,39 @@ fn hidden_folders_stay_out_of_the_library() {
     names.sort_unstable();
     assert_eq!(names, ["beach.png", "first.png", "second.png"]);
 }
+
+#[test]
+fn a_moved_photo_keeps_its_edits_and_album_away_from_a_replacement() {
+    let (mut app, _dir) = loaded();
+    let original = app.library.photos[0].clone();
+    let old = original.id.clone();
+    app.catalog.toggle_favorite(old.clone());
+    app.catalog.create_album("Trip").expect("album");
+    app.catalog.albums[0].photos.insert(old.clone());
+    app.catalog.edits.insert(
+        old.clone(),
+        photos_library::edit::EditRecipe {
+            quarter_turns: 1,
+            ..Default::default()
+        },
+    );
+    let save = app.changed();
+    settle(&mut app, save);
+    let paths = app.paths.clone();
+    drop(app);
+    let moved = paths.photos.join("album");
+    std::fs::create_dir(&moved).expect("folder");
+    let new = moved.join("photo.png");
+    std::fs::rename(&original.path, &new).expect("move");
+    RgbaImage::new(4, 4)
+        .save(&original.path)
+        .expect("replacement");
+    let (mut app, start) = Photos::new_at(paths);
+    settle(&mut app, start);
+    let saved = crate::services::persistence::load(&app.paths.catalog).expect("catalog");
+    let id = photos_library::catalog::PhotoId::for_path(&new);
+    assert_eq!(saved.albums[0].photos, [id.clone()].into());
+    assert_eq!(saved.favorites, [id.clone()].into());
+    assert_eq!(saved.edits[&id].quarter_turns, 1);
+    assert!(!saved.edits.contains_key(&old));
+}

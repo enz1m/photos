@@ -7,6 +7,7 @@ mod folder_browse;
 mod folders;
 mod import_activity;
 mod message;
+mod moves;
 mod native_drop;
 mod reduce;
 #[cfg(test)]

@@ -231,6 +231,14 @@ fn preview_names_ignore_revision_evidence() {
     std::fs::write(&path, jpeg_with_private_metadata()).expect("photo");
     let mut photo = photos_library::scan::inspect_file(&path).expect("inspect");
     let key = thumbnail_key(&photo, None, 512);
+    let mut revision = photo.revision.expect("revision");
+    revision.filesystem = 0;
+    photo.revision = Some(revision);
+    assert!(photo.file_key().is_none());
+    let saved = revision.stored();
+    revision.inode += 1;
+    assert!(saved.reusable(revision));
+    assert!(!revision.matches_current(&path.metadata().expect("metadata")));
     photo.revision = None;
     assert_eq!(thumbnail_key(&photo, None, 512), key);
 }

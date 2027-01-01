@@ -650,13 +650,40 @@ impl Photos {
                 }
                 self.trash.items = std::mem::take(&mut snapshot.deleted);
                 self.trash.writable = std::mem::take(&mut snapshot.writable);
+                if let Some(viewer) = &self.viewer
+                    && viewer.editing
+                    && let Some(key) = viewer.opened.file_key()
+                {
+                    self.catalog
+                        .originals
+                        .entry(viewer.id.clone())
+                        .or_insert(key);
+                }
+                let moved = if snapshot.truncated {
+                    Default::default()
+                } else {
+                    super::moves::reconcile(&mut self.catalog, &snapshot.photos)
+                };
+                if !moved.is_empty() {
+                    self.selection.leave_selection_mode();
+                    if let Some(viewer) = &mut self.viewer
+                        && let Some(new) = moved.get(&viewer.id)
+                    {
+                        viewer.id.clone_from(new);
+                    }
+                }
                 let retire = self.replace_scan(snapshot);
+                let save = if self.remember_originals() || !moved.is_empty() {
+                    self.changed()
+                } else {
+                    Task::none()
+                };
                 self.refresh_projection();
                 #[cfg(feature = "center")]
                 let center_ready = self.mark_center_loaded();
                 #[cfg(not(feature = "center"))]
                 let center_ready = Task::none();
-                return Task::batch([retire, self.schedule_thumbnails(), center_ready]);
+                return Task::batch([retire, save, self.schedule_thumbnails(), center_ready]);
             }
             Message::Navigate(destination) => {
                 self.search_open = false;

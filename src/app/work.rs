@@ -76,7 +76,7 @@ impl Photos {
     }
 
     pub(super) fn photo_in_scope(&self, photo: &photos_library::catalog::Photo) -> bool {
-        if self.catalog.hidden.contains(&photo.id) || self.folder.transient.contains(&photo.id) {
+        if self.hidden_photo(photo) || self.folder.transient.contains(&photo.id) {
             return false;
         }
         let destination_matches = match &self.destination {
@@ -103,6 +103,7 @@ impl Photos {
     }
 
     pub(crate) fn refresh_projection(&mut self) {
+        self.library.hidden_keys = self.hidden_keys();
         self.gallery_generation = self.gallery_generation.wrapping_add(1);
         self.context.close();
         *self.library.gallery_layout.get_mut() = None;
@@ -185,12 +186,7 @@ impl Photos {
                     .photos
                     .iter()
                     .filter_map(|id| by_id.get(id).copied())
-                    .filter(|index| {
-                        !self
-                            .catalog
-                            .hidden
-                            .contains(&self.library.photos[*index].id)
-                    })
+                    .filter(|index| !self.hidden_photo(&self.library.photos[*index]))
                     .min(),
             })
             .collect();
@@ -218,6 +214,7 @@ impl Photos {
             .chain(self.catalog.sources.iter().cloned())
             .collect();
         let changes = self.catalog_authority.is_some();
+        let allow_sample = self.catalog.originals.is_empty();
         self.library.scan_count = 0;
         let (mut sender, progress) = iced::futures::channel::mpsc::channel(1);
         self.scan_cancel = Arc::default();
@@ -239,7 +236,7 @@ impl Photos {
                     let count = photos.len();
                     // Publish a small, usable grid once. Re-sorting under the
                     // pointer on every progress tick would move the user's target.
-                    let first = previous.is_empty() && count == 128;
+                    let first = allow_sample && previous.is_empty() && count == 128;
                     if first || (count.is_multiple_of(64) && last.elapsed().as_millis() >= 400) {
                         let sample = first.then(|| {
                             let mut sample = photos.to_vec();
@@ -711,6 +708,7 @@ impl Photos {
     }
 
     pub(crate) fn changed(&mut self) -> Task<Message> {
+        self.remember_originals();
         self.revision = self.revision.saturating_add(1);
         self.persist()
     }

@@ -525,7 +525,7 @@ impl Photos {
         self.continue_close()
     }
     fn transfer_upload_scope(&self, rule: &TransferRule) -> Result<Option<UploadScope>, String> {
-        if rule.plan.direction == SyncDirection::Download || rule.source == TransferSource::Folder {
+        if rule.plan.direction == SyncDirection::Download {
             return Ok(None);
         }
         let members = match rule.source {
@@ -543,7 +543,9 @@ impl Photos {
             _ => None,
         };
         // An album keeps its photos whether or not their folder is shown.
-        let roots = if members.is_none() {
+        let roots = if rule.source == TransferSource::Folder {
+            vec![rule.plan.folder.clone()]
+        } else if members.is_none() {
             crate::services::roots(&self.paths.photos, &self.catalog)
         } else {
             let home = std::iter::once(&self.paths.photos);
@@ -553,6 +555,7 @@ impl Photos {
             roots,
             skip: self.catalog.hidden_folders.iter().cloned().collect(),
             members,
+            hidden_keys: self.hidden_keys(),
             excluded: self.catalog.hidden.clone(),
         }))
     }

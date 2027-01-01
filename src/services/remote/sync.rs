@@ -49,6 +49,7 @@ pub(crate) struct UploadScope {
     pub skip: Vec<PathBuf>,
     pub roots: Vec<PathBuf>,
     pub members: Option<BTreeSet<PhotoId>>,
+    pub hidden_keys: BTreeSet<String>,
     pub excluded: BTreeSet<PhotoId>,
 }
 
@@ -260,6 +261,10 @@ fn execute(
         for photo in scan.photos {
             if scope.is_some_and(|scope| {
                 scope.excluded.contains(&photo.id)
+                    || (!scope.hidden_keys.is_empty()
+                        && photo
+                            .file_key()
+                            .is_some_and(|k| scope.hidden_keys.contains(&k)))
                     || scope
                         .members
                         .as_ref()
