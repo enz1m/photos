@@ -337,6 +337,43 @@ fn companion(photo: &Path) -> Option<PathBuf> {
     (!shared).then_some(movie)
 }
 
+fn verify_source(
+    from: &OwnedFd,
+    name: &OsStr,
+    expected: Option<photos_library::catalog::Revision>,
+) -> Outcome<std::fs::File> {
+    let file = std::fs::File::from(rustix::fs::openat(
+        from,
+        name,
+        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    let meta = file.metadata()?;
+    if !meta.is_file() || expected != Some(photos_library::catalog::Revision::of(&meta)) {
+        return Err(Refusal::Missing);
+    }
+    Ok(file)
+}
+
+fn move_verified(
+    from: &OwnedFd,
+    item: &OwnedFd,
+    name: &OsStr,
+    expected: Option<photos_library::catalog::Revision>,
+) -> Outcome<()> {
+    let source = verify_source(from, name, expected)?;
+    move_file(from, name, item, name)?;
+    // Rename takes a name, not a descriptor. Undo a last-moment swap without overwriting a new arrival.
+    let original = rustix::fs::fstat(&source)?;
+    if !rustix::fs::statat(item, name, AtFlags::SYMLINK_NOFOLLOW)
+        .is_ok_and(|m| m.st_dev == original.st_dev && m.st_ino == original.st_ino)
+    {
+        let _ = move_file(item, name, from, name);
+        return Err(Refusal::Missing);
+    }
+    Ok(())
+}
+
 /// Moves a photo out of the library folder `root`.
 pub(crate) fn delete(photo: &Photo, root: &Path, kept: Kept, now: i64) -> Outcome<Item> {
     let _guard = MOVES.lock().unwrap_or_else(|error| error.into_inner());
@@ -345,11 +382,15 @@ pub(crate) fn delete(photo: &Photo, root: &Path, kept: Kept, now: i64) -> Outcom
     let name = photo.path.file_name().ok_or(Refusal::Missing)?;
     let library = open_folder(&top)?;
     let from = open_folder(source)?;
-    if !is_file(&from, name) {
+    let mut files = vec![name.to_owned()];
+    let movie = companion(&photo.path);
+    let motion = movie
+        .as_ref()
+        .and_then(|path| photo.live.as_ref()?.revision(path));
+    if movie.is_some() && motion.is_none() {
         return Err(Refusal::Missing);
     }
-    let mut files = vec![name.to_owned()];
-    files.extend(companion(&photo.path).and_then(|movie| Some(movie.file_name()?.to_owned())));
+    files.extend(movie.and_then(|path| Some(path.file_name()?.to_owned())));
     let private = Mode::RWXU;
     match rustix::fs::mkdirat(&library, DELETED_FOLDER, private) {
         Ok(()) | Err(Errno::EXIST) => {}
@@ -390,10 +431,14 @@ pub(crate) fn delete(photo: &Photo, root: &Path, kept: Kept, now: i64) -> Outcom
         write_record(&item, &record)?;
         settle(&deleted);
         settle(&library);
-        move_file(&from, name, &item, name)?;
+        let _movie = files
+            .get(1)
+            .map(|file| verify_source(&from, file, motion))
+            .transpose()?;
+        move_verified(&from, &item, name, photo.revision)?;
         for movie in &files[1..] {
             // Left behind, the movie shows up as a video of its own.
-            let _ = move_file(&from, movie, &item, movie);
+            let _ = move_verified(&from, &item, movie, motion);
         }
         settle(&item);
         settle(&from);
@@ -709,6 +754,27 @@ mod tests {
     }
 
     #[test]
+    fn deletion_refuses_a_replacement_with_the_same_size_and_time() {
+        let library = Library::new();
+        let photo = library.photo(1);
+        let stamp = photo
+            .path
+            .metadata()
+            .expect("metadata")
+            .modified()
+            .expect("time");
+        std::fs::rename(&photo.path, library.path("original.png")).expect("rename");
+        library.photo(1);
+        std::fs::File::open(&photo.path)
+            .expect("replacement")
+            .set_modified(stamp)
+            .expect("time");
+        assert!(delete(&photo, &library.path(""), Kept::default(), NOW).is_err());
+        assert!(photo.path.exists());
+        assert!(library.items(NOW).is_empty());
+    }
+
+    #[test]
     fn recovering_never_replaces_a_photo() {
         let library = Library::new();
         let old = library.delete(&library.photo(10), NOW);
@@ -734,6 +800,7 @@ mod tests {
         assert!(photo.path.exists() && !item.place.exists());
 
         // The photo has moved, but its record is damaged.
+        let photo = scan::inspect_file(&photo.path).expect("refreshed original");
         let item = library.delete(&photo, NOW);
         std::fs::write(item.place.join(RECORD), "{").expect("damage");
         assert_eq!(library.items(NOW + 400 * DAY)[0].days_left, None);

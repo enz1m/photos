@@ -896,6 +896,7 @@ mod tests {
             height: 1,
             bytes: 1,
             modified_ns: 0,
+            revision: None,
             live: None,
             captured_at: 0,
             camera: None,

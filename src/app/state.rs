@@ -162,6 +162,7 @@ pub(crate) struct VideoEditor {
 }
 
 pub(crate) struct Viewer {
+    pub opened: photos_library::catalog::Photo,
     pub video_editor: Option<VideoEditor>,
     pub video_revision: u64,
     pub stream: Option<Streaming>,

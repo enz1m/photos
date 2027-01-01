@@ -9,8 +9,17 @@ use crate::raster::open_media;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pairing {
     id: Option<Vec<u8>>,
-    candidates: Vec<(PathBuf, u64, std::time::SystemTime)>,
-    pub(crate) movie: Option<PathBuf>,
+    candidates: Vec<(PathBuf, crate::catalog::Revision)>,
+    pub movie: Option<PathBuf>,
+}
+
+impl Pairing {
+    pub fn revision(&self, movie: &Path) -> Option<crate::catalog::Revision> {
+        self.candidates
+            .iter()
+            .find(|(path, _)| path == movie)
+            .map(|(_, revision)| *revision)
+    }
 }
 
 pub(crate) fn pairing(still: &Path, cached: Option<&Pairing>) -> Pairing {
@@ -20,7 +29,7 @@ pub(crate) fn pairing(still: &Path, cached: Option<&Pairing>) -> Pairing {
             let path = still.with_extension(ext);
             let meta = path.symlink_metadata().ok()?;
             meta.is_file()
-                .then_some((path, meta.len(), meta.modified().ok()?))
+                .then_some((path, crate::catalog::Revision::of(&meta)))
         })
         .collect();
     if let Some(old) = cached
@@ -40,7 +49,7 @@ pub(crate) fn pairing(still: &Path, cached: Option<&Pairing>) -> Pairing {
         None => still_id(still),
     };
     let movie = id.as_ref().and_then(|id| {
-        candidates.iter().find_map(|(path, _, _)| {
+        candidates.iter().find_map(|(path, _)| {
             movie_id(path)
                 .filter(|other| other.eq_ignore_ascii_case(id))
                 .map(|_| path.clone())

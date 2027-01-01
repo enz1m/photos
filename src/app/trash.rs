@@ -238,7 +238,12 @@ impl Photos {
         let mut done = Done::<(PhotoId, Item)>::default();
         let mut photos = Vec::new();
         for id in ids {
-            let Some(photo) = self.library_photo(&id) else {
+            let Some(photo) = self
+                .viewer
+                .as_ref()
+                .map(|viewer| &viewer.opened)
+                .or_else(|| self.library_photo(&id))
+            else {
                 continue;
             };
             match self.trash.root(&photo.path) {
@@ -302,6 +307,7 @@ impl Photos {
         let viewer = match next {
             Some(Some(id)) => self.open_photo(id),
             Some(None) => self.update(Message::Back),
+            None if done.refused.is_some() && self.viewer.is_some() => self.update(Message::Back),
             None => Task::none(),
         };
         let save = if count > 0 {
@@ -309,7 +315,14 @@ impl Photos {
         } else {
             Task::none()
         };
-        Task::batch([viewer, save, self.after_trash(), self.schedule_thumbnails()])
+        let already_scanning = self.scanning;
+        let after = self.after_trash();
+        let refresh = if done.refused.is_some() && !already_scanning {
+            self.scan()
+        } else {
+            Task::none()
+        };
+        Task::batch([viewer, save, after, refresh, self.schedule_thumbnails()])
     }
 
     /// The photo to show once this one is gone: the next one, or the previous at the end.

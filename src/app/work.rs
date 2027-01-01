@@ -515,6 +515,7 @@ impl Photos {
             .photos
             .get(*self.library.index.by_id.get(&id)?)?;
         self.library.cancel_thumbnails();
+        let opened = photo.clone();
         let path = photo.path.clone();
         let recipe = self.catalog.edits.get(&id).cloned().unwrap_or_default();
         let cached = self.library.thumbnail(photo, self.catalog.edits.get(&id));
@@ -532,6 +533,7 @@ impl Photos {
         let generation = self.load_generation;
         self.video_edit = Default::default();
         self.viewer = Some(Viewer {
+            opened,
             video_editor: None,
             video_revision: 0,
             stream: None,

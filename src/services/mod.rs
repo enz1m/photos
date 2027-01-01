@@ -667,6 +667,7 @@ pub(crate) fn thumbnail_key(photo: &Photo, recipe: Option<&EditRecipe>, limit: u
 pub(crate) fn photo_key(photo: &Photo, recipe: Option<&EditRecipe>) -> String {
     use std::hash::{Hash, Hasher};
     let mut edit = std::collections::hash_map::DefaultHasher::new();
+    photo.revision.hash(&mut edit);
     if let Some(recipe) = recipe {
         recipe.quarter_turns.hash(&mut edit);
         recipe.flip_horizontal.hash(&mut edit);

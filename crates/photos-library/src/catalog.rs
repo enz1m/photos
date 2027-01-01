@@ -21,6 +21,30 @@ impl PhotoId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Revision {
+    pub device: u64,
+    pub inode: u64,
+    pub birth: Option<std::time::SystemTime>,
+    pub bytes: u64,
+    pub modified: (i64, i64),
+    pub changed: (i64, i64),
+}
+
+impl Revision {
+    pub fn of(meta: &std::fs::Metadata) -> Self {
+        use std::os::unix::fs::MetadataExt;
+        Self {
+            device: meta.dev(),
+            inode: meta.ino(),
+            birth: meta.created().ok(),
+            bytes: meta.len(),
+            modified: (meta.mtime(), meta.mtime_nsec()),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+        }
+    }
+}
+
 /// Header and filesystem facts about a discovered photo; no pixels are retained.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Photo {
@@ -31,6 +55,8 @@ pub struct Photo {
     pub height: u32,
     pub bytes: u64,
     pub modified_ns: u128,
+    #[serde(skip)]
+    pub revision: Option<Revision>,
     #[serde(skip)]
     pub live: Option<Box<crate::live::Pairing>>,
     pub captured_at: i64,

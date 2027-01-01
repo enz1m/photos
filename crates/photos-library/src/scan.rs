@@ -191,9 +191,7 @@ fn scan_tree<'a>(
         flush(&mut pending, &mut report, &mut progress);
     }
     for photo in &mut report.photos {
-        if let Some(pairing) = pairings.remove(&photo.path) {
-            photo.live = Some(Box::new(pairing));
-        }
+        photo.live = pairings.remove(&photo.path).map(Box::new);
     }
     report.photos.sort_by(|a, b| {
         b.captured_at
@@ -415,12 +413,7 @@ pub fn motion_companion(path: &Path) -> Option<PathBuf> {
 }
 
 fn unchanged(photo: &Photo, meta: &fs::Metadata) -> bool {
-    photo.bytes == meta.len()
-        && meta
-            .modified()
-            .ok()
-            .map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
-            == Some(photo.modified_ns)
+    photo.revision == Some(crate::catalog::Revision::of(meta))
 }
 
 fn paired_movie(
@@ -467,7 +460,11 @@ pub fn inspect_file(path: &Path) -> Result<Photo, Box<dyn std::error::Error>> {
         return Err("unsupported media file".into());
     }
     let metadata = crate::raster::open_media(&path)?.metadata()?;
-    photo(&path, &metadata)
+    let mut entry = photo(&path, &metadata)?;
+    if matches!(entry.format.as_str(), "jpg" | "jpeg" | "heif" | "heic") {
+        entry.live = Some(Box::new(crate::live::pairing(&path, None)));
+    }
+    Ok(entry)
 }
 
 const DISCOVERY_PREFIX: u64 = 4 * 1024 * 1024;
@@ -575,6 +572,7 @@ fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::
         height,
         bytes: meta.len(),
         modified_ns: modified.as_nanos(),
+        revision: Some(crate::catalog::Revision::of(meta)),
         live: None,
         captured_at: exif
             .captured_at
