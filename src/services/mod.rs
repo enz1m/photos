@@ -534,7 +534,7 @@ pub(crate) fn save_copy(
     use enzui_iced_core::user_file::{self, SavePolicy};
     use std::os::unix::fs::PermissionsExt as _;
     ensure_not_original(path, existing)?;
-    let replace = matches!(existing, Existing::Replace { .. });
+    let replace = matches!(existing, Existing::Replace { seen: Some(_), .. });
     let write = |output: &mut dyn std::io::Write| {
         write(output)?;
         match existing {
@@ -547,7 +547,7 @@ pub(crate) fn save_copy(
         }
     };
     if crate::platform::document_id(path).is_none() {
-        let policy = if matches!(existing, Existing::Replace { seen: Some(_), .. }) {
+        let policy = if replace {
             SavePolicy::ReplaceOrCreate
         } else {
             SavePolicy::CreateNew
