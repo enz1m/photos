@@ -452,7 +452,7 @@ impl Immich {
                 .map(|duration| duration.as_nanos())
         };
         ensure!(
-            before.len() == photo.bytes && stamp(&before) == Some(photo.modified_ns),
+            photo.revision == Some(photos_library::catalog::Revision::of(&before)),
             "The local original changed; rescan before uploading"
         );
         ensure!(

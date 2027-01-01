@@ -35,14 +35,16 @@ fn upload_files(
 ) -> Outcome {
     let (mut created, mut duplicates) = (0, 0);
     let mut skipped = Vec::new();
-    for photo in paths {
-        if cancelled() {
-            break;
-        }
-        match client.upload_into(&photo, album, cancelled) {
-            Ok(true) => created += 1,
-            Ok(false) => duplicates += 1,
-            Err(_) => skipped.push(photo.name),
+    'files: for entry in paths {
+        for photo in remote::originals(entry, &mut skipped) {
+            if cancelled() {
+                break 'files;
+            }
+            match client.upload_into(&photo, album, cancelled) {
+                Ok(true) => created += 1,
+                Ok(false) => duplicates += 1,
+                Err(_) => skipped.push(photo.name),
+            }
         }
     }
     Outcome::Uploaded(created, duplicates, skipped, missing)

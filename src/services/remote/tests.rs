@@ -699,3 +699,26 @@ fn an_oversized_movie_does_not_block_the_next_picture() {
     assert_eq!(report.skipped, ["a.mp4"]);
     assert_eq!(report.uploaded, 1);
 }
+
+#[test]
+fn a_still_receipt_needs_only_the_live_movie_on_retry() {
+    use photos_library::catalog::{ServiceSync, SyncDirection};
+    let dir = tempfile::tempdir().expect("library");
+    let folder = dir.path().join("media");
+    std::fs::create_dir(&folder).expect("folder");
+    let movie = crate::services::import::tests::live_pair(&folder);
+    let path = folder.join("Live.MOV");
+    std::fs::remove_file(&path).expect("still only");
+    let plan = ServiceSync {
+        folder,
+        direction: SyncDirection::Upload,
+        album: None,
+    };
+    let state = dir.path().join("state");
+    let run = || sync::run(&Fixture(vec![]), &plan, &state, &|| false);
+    assert_eq!(run().uploaded, 1);
+    std::fs::write(&path, movie).expect("motion");
+    let retry = run();
+    assert_eq!((retry.uploaded, retry.unchanged), (1, 1));
+    assert_eq!(run().unchanged, 2);
+}

@@ -242,43 +242,45 @@ fn execute(
             }) {
                 continue;
             }
-            ensure!(!cancelled(), "Sync cancelled");
-            let transfer = (|| -> Result<Option<Uploaded>> {
-                ensure!(
-                    photo.bytes <= super::MAX_TRANSFER_BYTES,
-                    "Original too large"
-                );
-                let hash = digest(&photo.path, cancelled)?;
-                if downloaded.get(&photo.path) == Some(&hash)
-                    || ledger
-                        .uploaded
-                        .get(&photo.path)
-                        .is_some_and(|entry| entry.digest == hash)
-                {
-                    return Ok(None);
+            for photo in super::originals(photo, &mut report.skipped) {
+                ensure!(!cancelled(), "Sync cancelled");
+                let transfer = (|| -> Result<Option<Uploaded>> {
+                    ensure!(
+                        photo.bytes <= super::MAX_TRANSFER_BYTES,
+                        "Original too large"
+                    );
+                    let hash = digest(&photo.path, cancelled)?;
+                    if downloaded.get(&photo.path) == Some(&hash)
+                        || ledger
+                            .uploaded
+                            .get(&photo.path)
+                            .is_some_and(|entry| entry.digest == hash)
+                    {
+                        return Ok(None);
+                    }
+                    let result = provider.send(&photo, plan.album.as_deref(), cancelled)?;
+                    Ok(Some(Uploaded {
+                        digest: hash,
+                        id: result.id,
+                    }))
+                })();
+                match transfer {
+                    Ok(Some(receipt)) => {
+                        ledger.uploaded.insert(photo.path, receipt);
+                    }
+                    Ok(None) => {
+                        report.unchanged += 1;
+                        continue;
+                    }
+                    Err(_) => {
+                        ensure!(!cancelled(), "Sync cancelled");
+                        report.skipped.push(photo.name);
+                        continue;
+                    }
                 }
-                let result = provider.send(&photo, plan.album.as_deref(), cancelled)?;
-                Ok(Some(Uploaded {
-                    digest: hash,
-                    id: result.id,
-                }))
-            })();
-            match transfer {
-                Ok(Some(receipt)) => {
-                    ledger.uploaded.insert(photo.path, receipt);
-                }
-                Ok(None) => {
-                    report.unchanged += 1;
-                    continue;
-                }
-                Err(_) => {
-                    ensure!(!cancelled(), "Sync cancelled");
-                    report.skipped.push(photo.name);
-                    continue;
-                }
+                checkpoint(&mut authority, &ledger)?;
+                report.uploaded += 1;
             }
-            checkpoint(&mut authority, &ledger)?;
-            report.uploaded += 1;
         }
     }
     if matches!(

@@ -497,18 +497,12 @@ fn copy_photo(path: &Path, destination: &Path, cancelled: impl Fn() -> bool) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use image::{Rgba, RgbaImage};
     use photos_library::catalog::ImportLayout;
 
-    #[test]
-    fn formats_import_preserves_live_pair_stems_and_never_overwrites_existing_movies() {
-        let sandbox = tempfile::tempdir().expect("sandbox");
-        let source = sandbox.path().join("source");
-        let destination = sandbox.path().join("destination");
-        fs::create_dir(&source).expect("source");
-        fs::create_dir(&destination).expect("destination");
+    pub(crate) fn live_pair(source: &Path) -> Vec<u8> {
         image::RgbImage::from_pixel(4, 3, image::Rgb([20, 40, 80]))
             .save(source.join("Live.jpg"))
             .expect("photo");
@@ -537,8 +531,20 @@ mod tests {
         let keys = atom(b"keys", &[&b"\0\0\0\0\0\0\0\x01"[..], &key].concat());
         let data = atom(b"data", &[&b"\0\0\0\x01\0\0\0\0"[..], id].concat());
         let list = atom(b"ilst", &atom(b"\0\0\0\x01", &data));
-        let mut clip = atom(b"moov", &atom(b"meta", &[keys, list].concat()));
+        let clip = atom(b"moov", &atom(b"meta", &[keys, list].concat()));
         fs::write(&movie, &clip).expect("movie");
+        clip
+    }
+
+    #[test]
+    fn formats_import_preserves_live_pair_stems_and_never_overwrites_existing_movies() {
+        let sandbox = tempfile::tempdir().expect("sandbox");
+        let source = sandbox.path().join("source");
+        let destination = sandbox.path().join("destination");
+        fs::create_dir(&source).expect("source");
+        fs::create_dir(&destination).expect("destination");
+        let mut clip = live_pair(&source);
+        let movie = source.join("Live.MOV");
         fs::write(destination.join("Live.MOV"), b"existing movie").expect("existing");
         let report = from_folder(&source, &destination, || false).expect("import");
         assert_eq!(report.paths, vec![destination.join("Live (1).jpg")]);
@@ -553,7 +559,7 @@ mod tests {
         let again = from_folder(&source, &destination, || false).expect("repeat import");
         assert!(again.paths.is_empty());
         assert_eq!(again.known, vec![destination.join("Live (1).jpg")]);
-        clip.extend_from_slice(&atom(b"free", b"edit"));
+        clip.extend_from_slice(b"\0\0\0\x0cfreeedit");
         fs::write(&movie, &clip).expect("other movie");
         let changed = from_folder(&source, &destination, || false).expect("other movie import");
         assert_eq!(changed.paths, vec![destination.join("Live (2).jpg")]);

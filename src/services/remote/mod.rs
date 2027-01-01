@@ -12,6 +12,28 @@ pub(crate) mod sync;
 
 pub(crate) const MAX_TRANSFER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
+pub(crate) fn originals(
+    photo: Photo,
+    skipped: &mut Vec<String>,
+) -> impl Iterator<Item = Photo> + use<> {
+    let motion = photo.live.as_ref().and_then(|pair| {
+        let path = pair.movie.as_ref()?;
+        match photos_library::scan::inspect_file(path) {
+            Ok(movie) if movie.revision == pair.revision(path) => Some(movie),
+            _ => {
+                skipped.push(
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+                None
+            }
+        }
+    });
+    std::iter::once(photo).chain(motion)
+}
+
 pub(crate) fn reserve(path: &Path, bytes: u64) -> Result<()> {
     let space = rustix::fs::statvfs(path)?;
     ensure!(
