@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.46 — 2027-01-01
+
+- Edits and albums follow photos when you move them. Large JPEG previews load faster.
+
 ## 0.1.45 — 2026-12-31
 
 - The photos stay in place while the grid changes its number of columns. The Assistant says that it only opens a photo when nothing changes.

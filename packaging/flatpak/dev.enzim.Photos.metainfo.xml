@@ -26,6 +26,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.46" date="2027-01-01">
+      <description><p>Edits and albums follow photos when you move them. Large JPEG previews load faster.</p></description>
+    </release>
     <release version="0.1.45" date="2026-12-31">
       <description><p>The photos stay in place while the grid changes its number of columns. The Assistant says that it only opens a photo when nothing changes.</p></description>
     </release>
