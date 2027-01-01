@@ -39,6 +39,8 @@ pub(crate) struct Report {
     pub uploaded: usize,
     pub unchanged: usize,
     pub conflicts: usize,
+    pub skipped: Vec<String>,
+    pub missing: usize,
     pub error: Option<String>,
 }
 
@@ -198,16 +200,32 @@ fn execute(
             cancelled,
             |_| {},
         );
-        ensure!(
-            !scan.cancelled && !scan.truncated && scan.warnings.is_empty(),
-            "Sync folder scan incomplete; upload stopped"
-        );
+        ensure!(!scan.cancelled, "Sync cancelled");
+        report.skipped.extend(scan.warnings);
+        if scan.truncated {
+            report.missing += 1;
+        }
         if let Some(members) = scope.and_then(|scope| scope.members.as_ref()) {
-            let found: BTreeSet<_> = scan.photos.iter().map(|photo| &photo.id).collect();
-            ensure!(
-                members.iter().all(|id| found.contains(id)),
-                "An album original is unavailable; upload stopped"
-            );
+            let found: BTreeSet<_> = scan
+                .photos
+                .iter()
+                .map(|photo| photo.id.clone())
+                .chain(scan.unreadable.iter().map(|p| PhotoId::for_path(p)))
+                .collect();
+            report.missing += members.difference(&found).count();
+        }
+        for path in scan.unreadable {
+            if scope
+                .and_then(|scope| scope.members.as_ref())
+                .is_none_or(|members| members.contains(&PhotoId::for_path(&path)))
+            {
+                report.skipped.push(
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+            }
         }
         let downloaded: BTreeMap<_, _> = ledger
             .downloaded
@@ -225,24 +243,40 @@ fn execute(
                 continue;
             }
             ensure!(!cancelled(), "Sync cancelled");
-            let hash = digest(&photo.path, cancelled)?;
-            if downloaded.get(&photo.path) == Some(&hash)
-                || ledger
-                    .uploaded
-                    .get(&photo.path)
-                    .is_some_and(|entry| entry.digest == hash)
-            {
-                report.unchanged += 1;
-                continue;
-            }
-            let result = provider.send(&photo, plan.album.as_deref(), cancelled)?;
-            ledger.uploaded.insert(
-                photo.path,
-                Uploaded {
+            let transfer = (|| -> Result<Option<Uploaded>> {
+                ensure!(
+                    photo.bytes <= super::MAX_TRANSFER_BYTES,
+                    "Original too large"
+                );
+                let hash = digest(&photo.path, cancelled)?;
+                if downloaded.get(&photo.path) == Some(&hash)
+                    || ledger
+                        .uploaded
+                        .get(&photo.path)
+                        .is_some_and(|entry| entry.digest == hash)
+                {
+                    return Ok(None);
+                }
+                let result = provider.send(&photo, plan.album.as_deref(), cancelled)?;
+                Ok(Some(Uploaded {
                     digest: hash,
                     id: result.id,
-                },
-            );
+                }))
+            })();
+            match transfer {
+                Ok(Some(receipt)) => {
+                    ledger.uploaded.insert(photo.path, receipt);
+                }
+                Ok(None) => {
+                    report.unchanged += 1;
+                    continue;
+                }
+                Err(_) => {
+                    ensure!(!cancelled(), "Sync cancelled");
+                    report.skipped.push(photo.name);
+                    continue;
+                }
+            }
             checkpoint(&mut authority, &ledger)?;
             report.uploaded += 1;
         }

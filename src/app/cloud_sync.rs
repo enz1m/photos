@@ -475,12 +475,13 @@ impl Photos {
                 self.cloud.sync.status.insert(
                     id,
                     format!(
-                        "{} downloaded · {} uploaded · {} unchanged · {} conflicts. {}",
+                        "{} downloaded · {} uploaded · {} unchanged · {} conflicts. {} {}",
                         report.downloaded,
                         report.uploaded,
                         report.unchanged,
                         report.conflicts,
-                        report.error.unwrap_or_default()
+                        report.error.unwrap_or_default(),
+                        cloud::skipped_files(&report.skipped, report.missing)
                     ),
                 );
                 let mut jobs = vec![self.next_transfer()];

@@ -13,6 +13,41 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::{Message, Photos};
 use crate::services::remote::{self, ApiKey, Asset, PhotoService, RemoteAlbum, SearchKind};
 
+pub(super) fn skipped_files(names: &[String], missing: usize) -> String {
+    if names.is_empty() && missing == 0 {
+        return String::new();
+    }
+    let mut summary =
+        enzui_iced_core::localized!("photos-import-skipped", "count" => names.len()+missing);
+    if !names.is_empty() {
+        summary.push_str(" · ");
+        summary.push_str(&names.join(", "));
+    }
+    summary
+}
+
+fn upload_files(
+    client: &dyn PhotoService,
+    paths: Vec<Photo>,
+    album: Option<&str>,
+    missing: usize,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Outcome {
+    let (mut created, mut duplicates) = (0, 0);
+    let mut skipped = Vec::new();
+    for photo in paths {
+        if cancelled() {
+            break;
+        }
+        match client.upload_into(&photo, album, cancelled) {
+            Ok(true) => created += 1,
+            Ok(false) => duplicates += 1,
+            Err(_) => skipped.push(photo.name),
+        }
+    }
+    Outcome::Uploaded(created, duplicates, skipped, missing)
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Event {
     Owned(u64, Box<Event>),
@@ -84,7 +119,7 @@ pub(crate) enum Outcome {
     Video(Arc<tempfile::TempDir>, PathBuf),
     Page(RenderedPage),
     Imported(Vec<PathBuf>, Option<String>),
-    Uploaded(usize, usize, Option<String>),
+    Uploaded(usize, usize, Vec<String>, usize),
     Copied(iced::clipboard::Image),
     Saved(PathBuf),
     Forgotten(u64, bool),
@@ -777,7 +812,8 @@ impl Photos {
                     .filter(|p| album.photos.contains(&p.id))
                     .cloned()
                     .collect();
-                if paths.len() != album.photos.len() || paths.is_empty() {
+                let missing = album.photos.len().saturating_sub(paths.len());
+                if paths.is_empty() {
                     self.cloud.status =
                         "Some album originals are unavailable; rescan before exporting.".into();
                     return Task::none();
@@ -802,21 +838,13 @@ impl Photos {
                     let album = client
                         .create_album(&name, &cancelled)
                         .map_err(|e| e.to_string())?;
-                    let (mut created, mut duplicates, mut error) = (0, 0, None);
-                    for path in paths {
-                        match client.upload_into(&path, Some(&album.id), &cancelled) {
-                            Ok(true) => created += 1,
-                            Ok(false) => duplicates += 1,
-                            Err(e) => {
-                                error = Some(format!(
-                                    "Album {} retains completed media. {e}",
-                                    album.name
-                                ));
-                                break;
-                            }
-                        }
-                    }
-                    Ok(Outcome::Uploaded(created, duplicates, error))
+                    Ok(upload_files(
+                        client.as_ref(),
+                        paths,
+                        Some(&album.id),
+                        missing,
+                        &cancelled,
+                    ))
                 });
                 return watch(work, generation);
             }
@@ -1463,20 +1491,14 @@ impl Photos {
                 let work = self.cloud.owner.submit(generation, move |context| {
                     let cancelled =
                         || context.is_cancelled() || cancelled_flag.load(Ordering::Acquire);
-                    let mut error = None;
                     if upload {
-                        let (mut created, mut duplicates) = (0, 0);
-                        for path in paths {
-                            match client.upload_into(&path, album.as_deref(), &cancelled) {
-                                Ok(true) => created += 1,
-                                Ok(false) => duplicates += 1,
-                                Err(e) => {
-                                    error = Some(e.to_string());
-                                    break;
-                                }
-                            }
-                        }
-                        Ok(Outcome::Uploaded(created, duplicates, error))
+                        Ok(upload_files(
+                            client.as_ref(),
+                            paths,
+                            album.as_deref(),
+                            0,
+                            &cancelled,
+                        ))
                     } else {
                         let report = remote::import_batch(
                             client.as_ref(),
@@ -1742,12 +1764,15 @@ impl Photos {
                         }
                         return Task::batch([self.changed(), self.scan(), self.continue_close()]);
                     }
-                    Ok(Outcome::Uploaded(created, duplicates, error)) => {
+                    Ok(Outcome::Uploaded(created, duplicates, skipped, missing)) => {
                         self.cloud.status = format!(
                             "Uploaded {created}; {duplicates} already on the server. {}",
-                            error.unwrap_or_default()
+                            skipped_files(&skipped, missing)
                         );
-                        self.notice(self.cloud.status.clone(), false);
+                        self.notice(
+                            self.cloud.status.clone(),
+                            !skipped.is_empty() || missing > 0,
+                        );
                     }
                     Ok(Outcome::Forgotten(id, deleted)) => {
                         if !deleted {

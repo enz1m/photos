@@ -21,7 +21,7 @@ impl PhotoService for Fixture {
         Ok(self.0.clone())
     }
     fn upload(&self, _: &Photo, _: &(dyn Fn() -> bool + Sync)) -> Result<bool> {
-        anyhow::bail!("unused")
+        Ok(true)
     }
 }
 
@@ -675,4 +675,27 @@ fn sync_interruption_folder_replacement_and_competing_owner_stop_without_partial
             .count(),
         0
     );
+}
+
+#[test]
+fn an_oversized_movie_does_not_block_the_next_picture() {
+    use photos_library::catalog::{ServiceSync, SyncDirection};
+    let dir = tempfile::tempdir().expect("library");
+    let folder = dir.path().join("media");
+    std::fs::create_dir(&folder).expect("folder");
+    std::fs::File::create(folder.join("a.mp4"))
+        .expect("movie")
+        .set_len(MAX_TRANSFER_BYTES + 1)
+        .expect("sparse movie");
+    std::fs::write(folder.join("b.png"), png()).expect("picture");
+    let plan = ServiceSync {
+        folder,
+        direction: SyncDirection::Upload,
+        album: None,
+    };
+    let report = sync::run(&Fixture(vec![]), &plan, &dir.path().join("state"), &|| {
+        false
+    });
+    assert_eq!(report.skipped, ["a.mp4"]);
+    assert_eq!(report.uploaded, 1);
 }

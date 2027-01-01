@@ -34,6 +34,7 @@ pub struct ScanReport {
     pub photos: Vec<Photo>,
     pub warnings: Vec<String>,
     pub skipped: usize,
+    pub unreadable: Vec<PathBuf>,
     pub truncated: bool,
     pub cancelled: bool,
     /// Folders of deleted photos found on the way; their contents are never listed.
@@ -205,7 +206,7 @@ fn scan_tree<'a>(
 // in the same few allocator arenas across all batches of a scan.
 struct HeaderReader {
     jobs: std::sync::mpsc::SyncSender<Pending>,
-    results: std::sync::mpsc::Receiver<Vec<Option<Photo>>>,
+    results: std::sync::mpsc::Receiver<Vec<Result<Photo, PathBuf>>>,
 }
 
 impl HeaderReader {
@@ -216,7 +217,7 @@ impl HeaderReader {
             for batch in input {
                 let photos = batch
                     .into_iter()
-                    .map(|(path, meta)| photo(&path, &meta).ok())
+                    .map(|(path, meta)| photo(&path, &meta).map_err(|_| path))
                     .collect();
                 if output.send(photos).is_err() {
                     break;
@@ -233,17 +234,19 @@ fn read_headers(
     progress: &mut dyn FnMut(&[Photo]),
     readers: &[HeaderReader],
 ) {
-    let mut accept = |result: Option<Photo>| {
-        if let Some(photo) = result {
+    let mut accept = |result: Result<Photo, PathBuf>| match result {
+        Ok(photo) => {
             report.photos.push(photo);
             progress(&report.photos);
-        } else {
+        }
+        Err(path) => {
+            report.unreadable.push(path);
             report.skipped += 1;
         }
     };
     if pending.len() < 16 {
         for (path, meta) in pending.drain(..) {
-            accept(photo(&path, &meta).ok());
+            accept(photo(&path, &meta).map_err(|_| path));
         }
         return;
     }
