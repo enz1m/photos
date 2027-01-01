@@ -2097,11 +2097,13 @@ impl Photos {
                 let chosen = path;
                 let path = options.format.name_copy(chosen.clone());
                 self.busy = true;
+                let seen = crate::services::seen(&path);
                 let work = self.workers.submit(0, move |context| {
                     // The chooser asked about the chosen name, not about one with an added ending.
                     let existing = if path == chosen {
                         crate::services::Existing::Replace {
                             original: &original,
+                            seen,
                         }
                     } else {
                         crate::services::Existing::Keep

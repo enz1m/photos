@@ -76,6 +76,7 @@ fn a_confirmed_copy_replaces_a_file_but_never_the_original() {
     let save = |name: &str| {
         let existing = Existing::Replace {
             original: &original,
+            seen: seen(&at(name)),
         };
         save_copy(&at(name), existing, |output| output.write_all(b"new"))
     };
@@ -85,6 +86,29 @@ fn a_confirmed_copy_replaces_a_file_but_never_the_original() {
         save(name).expect_err(name);
     }
     assert_eq!(std::fs::read(original).expect("original"), b"original");
+}
+
+#[test]
+fn a_copy_never_replaces_a_file_that_came_or_changed_after_the_question() {
+    let sandbox = tempfile::tempdir().expect("sandbox");
+    let original = sandbox.path().join("original.mp4");
+    let path = sandbox.path().join("copy.mp4");
+    for before in [None, Some("old")] {
+        if let Some(before) = before {
+            std::fs::write(&path, before).expect("old copy");
+        }
+        let existing = Existing::Replace {
+            original: &original,
+            seen: seen(&path),
+        };
+        save_copy(&path, existing, |output| {
+            std::fs::write(&path, b"from another app")?;
+            output.write_all(b"new")
+        })
+        .expect_err("another file");
+        assert_eq!(std::fs::read(&path).expect("kept"), b"from another app");
+        std::fs::remove_file(&path).expect("next round");
+    }
 }
 
 #[test]

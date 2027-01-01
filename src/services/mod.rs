@@ -510,7 +510,17 @@ pub(crate) enum Existing<'a> {
     /// The file chooser asked and the answer was yes. The original of the copy is still kept.
     Replace {
         original: &'a Path,
+        /// What the chooser asked about; nothing that came or changed since is replaced.
+        seen: Option<Seen>,
     },
+}
+
+/// The size and the time of the last change of a file.
+pub(crate) type Seen = (u64, std::time::SystemTime);
+
+pub(crate) fn seen(path: &Path) -> Option<Seen> {
+    let file = std::fs::metadata(path).ok()?;
+    Some((file.len(), file.modified().ok()?))
 }
 
 /// Writes a complete file before it gets its name, so a failure leaves an existing file as it
@@ -525,8 +535,19 @@ pub(crate) fn save_copy(
     use std::os::unix::fs::PermissionsExt as _;
     ensure_not_original(path, existing)?;
     let replace = matches!(existing, Existing::Replace { .. });
+    let write = |output: &mut dyn std::io::Write| {
+        write(output)?;
+        match existing {
+            Existing::Replace { seen: asked, .. }
+                if seen(path).is_some_and(|now| Some(now) != asked) =>
+            {
+                Err(std::io::ErrorKind::AlreadyExists.into())
+            }
+            _ => Ok(()),
+        }
+    };
     if crate::platform::document_id(path).is_none() {
-        let policy = if replace {
+        let policy = if matches!(existing, Existing::Replace { seen: Some(_), .. }) {
             SavePolicy::ReplaceOrCreate
         } else {
             SavePolicy::CreateNew
@@ -552,7 +573,7 @@ pub(crate) fn save_copy(
 
 /// Refuses to replace the file a copy is made from, also when it is reached through a link.
 pub(crate) fn ensure_not_original(path: &Path, existing: Existing<'_>) -> Result<()> {
-    let Existing::Replace { original } = existing else {
+    let Existing::Replace { original, .. } = existing else {
         return Ok(());
     };
     anyhow::ensure!(

@@ -353,8 +353,12 @@ impl Photos {
         }
         self.notice("Exporting video…", false);
         let generation = self.load_generation;
+        let seen = crate::services::seen(&destination);
         let task = self.workers.submit(generation, move |context| {
-            let existing = crate::services::Existing::Replace { original: &path };
+            let existing = crate::services::Existing::Replace {
+                original: &path,
+                seen,
+            };
             crate::services::video::export(&path, &destination, edit, existing, &|| {
                 context.is_cancelled()
             })
