@@ -680,20 +680,31 @@ pub(crate) fn discovery(
     report
 }
 
+pub(crate) fn index_changed(previous: &[Photo], current: &[Photo]) -> bool {
+    previous.len() != current.len()
+        || previous.iter().zip(current).any(|(a, b)| {
+            a.path != b.path || a.revision.map(|r| r.stored()) != b.revision.map(|r| r.stored())
+        })
+}
+
 pub(crate) fn read_index(path: &Path) -> Vec<Photo> {
+    let mut entries: Vec<Photo> = read_cache(path);
+    entries.retain(|p| p.id == photos_library::catalog::PhotoId::for_path(&p.path));
+    entries
+}
+
+pub(crate) fn read_cache<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
     use std::io::Read;
-    let read = || -> Option<Vec<Photo>> {
+    let read = || -> Option<T> {
         let file = std::fs::File::open(path).ok()?;
         let mut bytes = Vec::new();
         file.take(64 * 1024 * 1024).read_to_end(&mut bytes).ok()?;
-        let mut entries: Vec<Photo> = serde_json::from_slice(&bytes).ok()?;
-        entries.retain(|p| p.id == photos_library::catalog::PhotoId::for_path(&p.path));
-        Some(entries)
+        serde_json::from_slice(&bytes).ok()
     };
     read().unwrap_or_default()
 }
 
-pub(crate) fn save_index(path: &Path, entries: &[Photo]) -> Result<()> {
+pub(crate) fn save_index<T: serde::Serialize>(path: &Path, entries: &[T]) -> Result<()> {
     let dir = path.parent().context("missing index directory")?;
     std::fs::create_dir_all(dir)?;
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
@@ -716,7 +727,6 @@ pub(crate) fn thumbnail_key(photo: &Photo, recipe: Option<&EditRecipe>, limit: u
 pub(crate) fn photo_key(photo: &Photo, recipe: Option<&EditRecipe>) -> String {
     use std::hash::{Hash, Hasher};
     let mut edit = std::collections::hash_map::DefaultHasher::new();
-    photo.revision.hash(&mut edit);
     if let Some(recipe) = recipe {
         recipe.quarter_turns.hash(&mut edit);
         recipe.flip_horizontal.hash(&mut edit);

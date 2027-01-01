@@ -28,8 +28,10 @@ pub(crate) fn pairing(still: &Path, cached: Option<&Pairing>) -> Pairing {
         .filter_map(|ext| {
             let path = still.with_extension(ext);
             let meta = path.symlink_metadata().ok()?;
-            meta.is_file()
-                .then_some((path, crate::catalog::Revision::of(&meta)))
+            meta.is_file().then(|| {
+                let revision = crate::catalog::Revision::at(&path, &meta);
+                (path, revision)
+            })
         })
         .collect();
     if let Some(old) = cached

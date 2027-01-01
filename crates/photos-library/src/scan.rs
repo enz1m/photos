@@ -4,9 +4,10 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::catalog::{Photo, PhotoId};
+use crate::catalog::{Photo, PhotoId, Revision, filesystem_id};
 use crate::metadata;
 use crate::raster::MAX_ENCODED_BYTES;
+use std::os::unix::fs::MetadataExt;
 
 /// The hidden folder at the top of a library folder that keeps its deleted photos.
 pub const DELETED_FOLDER: &str = ".recently-deleted";
@@ -64,7 +65,7 @@ pub fn rescan(
     std::thread::scope(|scope| scan_tree(roots, skip, limits, previous, cancelled, scope, progress))
 }
 
-type Pending = Vec<(PathBuf, fs::Metadata)>;
+type Pending = Vec<(PathBuf, fs::Metadata, Revision)>;
 fn scan_tree<'a>(
     roots: &[PathBuf],
     skip: &[PathBuf],
@@ -88,6 +89,7 @@ fn scan_tree<'a>(
     let mut report = ScanReport::default();
     let mut pending = Vec::with_capacity(128);
     let mut visited = HashSet::new();
+    let mut filesystems = std::collections::HashMap::new();
     let mut stack: Vec<(PathBuf, usize)> = roots.iter().rev().cloned().map(|p| (p, 0)).collect();
     let mut entries = 0usize;
     while let Some((path, depth)) = stack.pop() {
@@ -180,14 +182,20 @@ fn scan_tree<'a>(
             if is_video_path(&path) && paired_movie(&path, &mut pairings, &known) {
                 continue;
             }
+            let filesystem = *filesystems
+                .entry(meta.dev())
+                .or_insert_with(|| filesystem_id(&path));
+            let revision = Revision::of(&meta, filesystem);
             let cached = known
                 .get(path.as_path())
-                .filter(|old| unchanged(old, &meta));
+                .filter(|old| old.revision.is_some_and(|r| r.reusable(revision)));
             if let Some(old) = cached {
-                report.photos.push((*old).clone());
+                let mut cached = (*old).clone();
+                cached.revision = Some(revision);
+                report.photos.push(cached);
                 progress(&report.photos);
             } else {
-                pending.push((path, meta));
+                pending.push((path, meta, revision));
             }
             if pending.len() == 128 || pending.len() + report.photos.len() == limits.max_photos {
                 flush(&mut pending, &mut report, &mut progress);
@@ -223,7 +231,7 @@ impl HeaderReader {
             for batch in input {
                 let photos = batch
                     .into_iter()
-                    .map(|(path, meta)| photo(&path, &meta).map_err(|_| path))
+                    .map(|(path, meta, revision)| photo(&path, &meta, revision).map_err(|_| path))
                     .collect();
                 if output.send(photos).is_err() {
                     break;
@@ -251,8 +259,8 @@ fn read_headers(
         }
     };
     if pending.len() < 16 {
-        for (path, meta) in pending.drain(..) {
-            accept(photo(&path, &meta).map_err(|_| path));
+        for (path, meta, revision) in pending.drain(..) {
+            accept(photo(&path, &meta, revision).map_err(|_| path));
         }
         return;
     }
@@ -422,7 +430,9 @@ pub fn motion_companion(path: &Path) -> Option<PathBuf> {
 }
 
 fn unchanged(photo: &Photo, meta: &fs::Metadata) -> bool {
-    photo.revision == Some(crate::catalog::Revision::of(meta))
+    photo
+        .revision
+        .is_some_and(|r| r.reusable(Revision::at(&photo.path, meta)))
 }
 
 fn paired_movie(
@@ -469,7 +479,7 @@ pub fn inspect_file(path: &Path) -> Result<Photo, Box<dyn std::error::Error>> {
         return Err("unsupported media file".into());
     }
     let metadata = crate::raster::open_media(&path)?.metadata()?;
-    let mut entry = photo(&path, &metadata)?;
+    let mut entry = photo(&path, &metadata, Revision::at(&path, &metadata))?;
     if matches!(entry.format.as_str(), "jpg" | "jpeg" | "heif" | "heic") {
         entry.live = Some(Box::new(crate::live::pairing(&path, None)));
     }
@@ -539,7 +549,11 @@ fn still_properties(
     Ok((dimensions, metadata::summary(&prefix)))
 }
 
-fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::Error>> {
+fn photo(
+    path: &Path,
+    meta: &fs::Metadata,
+    revision: Revision,
+) -> Result<Photo, Box<dyn std::error::Error>> {
     if meta.len()
         > if is_video_path(path) {
             crate::raster::MAX_MEDIA_BYTES
@@ -581,7 +595,7 @@ fn photo(path: &Path, meta: &fs::Metadata) -> Result<Photo, Box<dyn std::error::
         height,
         bytes: meta.len(),
         modified_ns: modified.as_nanos(),
-        revision: Some(crate::catalog::Revision::of(meta)),
+        revision: Some(revision),
         live: None,
         captured_at: exif
             .captured_at

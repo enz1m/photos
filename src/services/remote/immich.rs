@@ -1,7 +1,6 @@
 use photos_library::catalog::Photo;
 use std::io::{Read, Seek, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
@@ -444,15 +443,8 @@ impl Immich {
 
         let mut file = photos_library::raster::open_media(&photo.path)?;
         let before = file.metadata()?;
-        let stamp = |metadata: &std::fs::Metadata| {
-            metadata
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|duration| duration.as_nanos())
-        };
         ensure!(
-            photo.revision == Some(photos_library::catalog::Revision::of(&before)),
+            photo.revision.is_some_and(|r| r.matches_current(&before)),
             "The local original changed; rescan before uploading"
         );
         ensure!(
@@ -475,10 +467,7 @@ impl Immich {
         }
         let after = file.metadata()?;
         ensure!(
-            after.len() == before.len()
-                && stamp(&after) == stamp(&before)
-                && after.ctime() == before.ctime()
-                && after.ctime_nsec() == before.ctime_nsec(),
+            photo.revision.is_some_and(|r| r.matches_current(&after)),
             "The local original changed during upload preparation"
         );
         snapshot.rewind()?;

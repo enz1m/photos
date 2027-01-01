@@ -722,3 +722,42 @@ fn a_still_receipt_needs_only_the_live_movie_on_retry() {
     assert_eq!((retry.uploaded, retry.unchanged), (1, 1));
     assert_eq!(run().unchanged, 2);
 }
+
+#[test]
+fn unchanged_backup_skips_content_reads_but_detects_a_replacement() {
+    use photos_library::catalog::{ServiceSync, SyncDirection};
+    let dir = tempfile::tempdir().expect("library");
+    let folder = dir.path().join("media");
+    std::fs::create_dir(&folder).expect("folder");
+    let movie = folder.join("movie.mp4");
+    std::fs::write(&movie, vec![1; 1024 * 1024]).expect("movie");
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_nanos(123456789);
+    let stamp = || {
+        std::fs::File::open(&movie)
+            .expect("movie")
+            .set_modified(time)
+            .expect("time")
+    };
+    stamp();
+    let plan = ServiceSync {
+        folder,
+        direction: SyncDirection::Upload,
+        album: None,
+    };
+    let state = dir.path().join("state");
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let run = || {
+        sync::run(&Fixture(vec![]), &plan, &state, &|| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            false
+        })
+    };
+    assert_eq!(run().uploaded, 1);
+    let full = calls.swap(0, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(run().unchanged, 1);
+    assert!(calls.load(std::sync::atomic::Ordering::Relaxed) + 15 < full);
+    std::fs::rename(&movie, dir.path().join("old")).expect("move");
+    std::fs::write(&movie, vec![2; 1024 * 1024]).expect("replacement");
+    stamp();
+    assert_eq!(run().uploaded, 1);
+}

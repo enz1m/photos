@@ -23,7 +23,9 @@ impl PhotoId {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Revision {
-    pub device: u64,
+    #[serde(skip)]
+    device: Option<u64>,
+    pub filesystem: u64,
     pub inode: u64,
     pub birth: Option<std::time::SystemTime>,
     pub bytes: u64,
@@ -31,11 +33,53 @@ pub struct Revision {
     pub changed: (i64, i64),
 }
 
+pub fn filesystem_id(path: &Path) -> u64 {
+    use rustix::fs::{Mode, OFlags, fstatvfs, open};
+    // Linux fstatvfs returns both words of fstatfs's f_fsid.
+    open(
+        path,
+        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .and_then(fstatvfs)
+    .map_or(0, |stats| stats.f_fsid)
+}
+
 impl Revision {
-    pub fn of(meta: &std::fs::Metadata) -> Self {
+    pub fn matches_current(self, meta: &std::fs::Metadata) -> bool {
+        self == Self::of(meta, self.filesystem)
+    }
+
+    pub fn stored(self) -> Self {
+        Self {
+            device: None,
+            ..self
+        }
+    }
+
+    pub fn reusable(self, current: Self) -> bool {
+        if self.device.is_some() {
+            return self
+                == Self {
+                    filesystem: self.filesystem,
+                    ..current
+                };
+        }
+        if self.filesystem == 0 || current.filesystem == 0 {
+            return self.bytes == current.bytes && self.modified == current.modified;
+        }
+        self == current.stored()
+    }
+
+    pub fn at(path: &Path, meta: &std::fs::Metadata) -> Self {
+        Self::of(meta, filesystem_id(path))
+    }
+
+    pub fn of(meta: &std::fs::Metadata, filesystem: u64) -> Self {
         use std::os::unix::fs::MetadataExt;
         Self {
-            device: meta.dev(),
+            device: Some(meta.dev()),
+            filesystem,
             inode: meta.ino(),
             birth: meta.created().ok(),
             bytes: meta.len(),

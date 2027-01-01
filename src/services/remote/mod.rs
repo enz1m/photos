@@ -19,7 +19,14 @@ pub(crate) fn originals(
     let motion = photo.live.as_ref().and_then(|pair| {
         let path = pair.movie.as_ref()?;
         match photos_library::scan::inspect_file(path) {
-            Ok(movie) if movie.revision == pair.revision(path) => Some(movie),
+            Ok(movie)
+                if pair
+                    .revision(path)
+                    .zip(movie.revision)
+                    .is_some_and(|(old, now)| old.reusable(now)) =>
+            {
+                Some(movie)
+            }
             _ => {
                 skipped.push(
                     path.file_name()

@@ -349,7 +349,7 @@ fn verify_source(
         Mode::empty(),
     )?);
     let meta = file.metadata()?;
-    if !meta.is_file() || expected != Some(photos_library::catalog::Revision::of(&meta)) {
+    if !meta.is_file() || expected.is_none_or(|r| !r.matches_current(&meta)) {
         return Err(Refusal::Missing);
     }
     Ok(file)

@@ -223,3 +223,14 @@ fn unavailable_home_keeps_its_index_and_other_roots_refresh() {
     assert_eq!(report.unavailable, [home]);
     assert_eq!(report.photos.len(), 2);
 }
+
+#[test]
+fn preview_names_ignore_revision_evidence() {
+    let dir = tempfile::tempdir().expect("folder");
+    let path = dir.path().join("photo.jpg");
+    std::fs::write(&path, jpeg_with_private_metadata()).expect("photo");
+    let mut photo = photos_library::scan::inspect_file(&path).expect("inspect");
+    let key = thumbnail_key(&photo, None, 512);
+    photo.revision = None;
+    assert_eq!(thumbnail_key(&photo, None, 512), key);
+}

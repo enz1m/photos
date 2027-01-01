@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use enzui_iced_core::state_authority::{CustodySnapshot, StateAuthority};
-use photos_library::catalog::{PhotoId, ServiceSync, SyncDirection};
+use photos_library::catalog::{Photo, PhotoId, ServiceSync, SyncDirection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -14,7 +14,8 @@ use super::{Asset, PhotoService};
 #[derive(Default, Serialize, Deserialize)]
 struct Ledger {
     version: u32,
-    folder_device: u64,
+    #[serde(default)]
+    folder_fsid: Option<u64>,
     folder_inode: u64,
     downloaded: BTreeMap<String, Receipt>,
     uploaded: BTreeMap<PathBuf, Uploaded>,
@@ -152,10 +153,16 @@ fn execute(
         .context("Another Photos process is syncing this folder")?;
     let _lease = Lease(lease);
     let mut authority = StateAuthority::open_or_create(state)?;
+    // FAT derives f_fsid from the transient device number.
+    let fsid = rustix::fs::statfs(&folder)
+        .ok()
+        .filter(|s| !matches!(s.f_type, 0x4d44 | 0x2011bab0))
+        .map(|_| photos_library::catalog::filesystem_id(&folder))
+        .filter(|&id| id != 0);
     let mut ledger: Ledger = match authority.read_bounded(16 * 1024 * 1024)? {
         CustodySnapshot::Absent => Ledger {
             version: 1,
-            folder_device: metadata.dev(),
+            folder_fsid: fsid,
             folder_inode: metadata.ino(),
             ..Default::default()
         },
@@ -168,9 +175,13 @@ fn execute(
         }
         _ => anyhow::bail!("Sync history is unavailable; transfers stopped"),
     };
+    ledger.folder_fsid = ledger.folder_fsid.filter(|&id| id != 0);
     ensure!(
         ledger.version == 1
-            && ledger.folder_device == metadata.dev()
+            && ledger
+                .folder_fsid
+                .zip(fsid)
+                .is_none_or(|(old, new)| old == new)
             && ledger.folder_inode == metadata.ino(),
         "Sync folder identity changed; transfers stopped"
     );
@@ -181,6 +192,7 @@ fn execute(
             .all(|entry| entry.path.parent() == Some(folder.as_path())),
         "Sync history contains an unexpected destination"
     );
+    ledger.folder_fsid = fsid.or(ledger.folder_fsid);
     checkpoint(&mut authority, &ledger)?;
     for receipt in ledger.downloaded.values() {
         if std::fs::symlink_metadata(&receipt.path)
@@ -190,13 +202,26 @@ fn execute(
         }
     }
     if matches!(plan.direction, SyncDirection::Upload | SyncDirection::Both) {
+        let cache = state.with_extension("headers");
+        let previous: Vec<(Photo, String)> = crate::services::read_cache(&cache);
+        let mut known = BTreeMap::new();
+        let mut headers = Vec::new();
+        for (photo, hash) in previous {
+            if let Some(revision) = photo.revision
+                && photo.id == PhotoId::for_path(&photo.path)
+            {
+                known.insert(photo.path.clone(), (revision, hash));
+                headers.push(photo);
+            }
+        }
+        let mut refreshed = Vec::new();
         let scan = photos_library::scan::rescan(
             scope.map_or(std::slice::from_ref(&folder), |scope| {
                 scope.roots.as_slice()
             }),
             scope.map_or(&[], |scope| scope.skip.as_slice()),
             Default::default(),
-            &[],
+            &headers,
             cancelled,
             |_| {},
         );
@@ -249,7 +274,19 @@ fn execute(
                         photo.bytes <= super::MAX_TRANSFER_BYTES,
                         "Original too large"
                     );
-                    let hash = digest(&photo.path, cancelled)?;
+                    let revision = photo.revision.context("Missing original revision")?;
+                    let hash = match known.get(&photo.path) {
+                        Some((old, hash)) if old.reusable(revision) => hash.clone(),
+                        _ => {
+                            let hash = digest(&photo.path, cancelled)?;
+                            ensure!(
+                                revision.matches_current(&photo.path.symlink_metadata()?),
+                                "Original changed during backup"
+                            );
+                            hash
+                        }
+                    };
+                    refreshed.push((photo.clone(), hash.clone()));
                     if downloaded.get(&photo.path) == Some(&hash)
                         || ledger
                             .uploaded
@@ -281,6 +318,15 @@ fn execute(
                 checkpoint(&mut authority, &ledger)?;
                 report.uploaded += 1;
             }
+        }
+        if known.len() != refreshed.len()
+            || refreshed.iter().any(|(photo, hash)| {
+                known.get(&photo.path).is_none_or(|(old, digest)| {
+                    photo.revision.map(|r| r.stored()) != Some(*old) || digest != hash
+                })
+            })
+        {
+            let _ = crate::services::save_index(&cache, &refreshed);
         }
     }
     if matches!(

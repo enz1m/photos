@@ -259,7 +259,10 @@ impl Photos {
             if report.cancelled {
                 return (super::state::ScanSnapshot::default(), None);
             }
-            if changes && !report.truncated {
+            if changes
+                && !report.truncated
+                && crate::services::index_changed(&previous, &report.photos)
+            {
                 let _ = crate::services::save_index(&index, &report.photos);
             }
             let mut deleted = std::mem::take(&mut report.deleted);
