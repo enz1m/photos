@@ -639,14 +639,14 @@ pub(crate) fn discovery(
     cancelled: impl Fn() -> bool,
     progress: impl FnMut(&[Photo]),
 ) -> scan::ScanReport {
-    if let Err(error) = std::fs::create_dir_all(home) {
-        return scan::ScanReport {
-            warnings: vec![format!("Cannot create Photos folder: {error}")],
-            ..Default::default()
-        };
-    }
-    scan::rescan(
-        roots,
+    let failed = roots.iter().any(|root| root == home) && std::fs::create_dir_all(home).is_err();
+    let available: Vec<_> = roots
+        .iter()
+        .filter(|root| !failed || *root != home)
+        .cloned()
+        .collect();
+    let mut report = scan::rescan(
+        &available,
         &hidden
             .iter()
             .filter_map(|folder| std::fs::canonicalize(folder).ok())
@@ -655,7 +655,56 @@ pub(crate) fn discovery(
         previous,
         cancelled,
         progress,
-    )
+    );
+    if failed {
+        report.unavailable.push(home.to_owned());
+    }
+    if !report.unavailable.is_empty() {
+        let mut known: std::collections::BTreeSet<_> =
+            report.photos.iter().map(|p| p.id.clone()).collect();
+        for old in previous {
+            if report
+                .unavailable
+                .iter()
+                .any(|folder| old.path.starts_with(folder))
+                && !hidden.iter().any(|folder| old.path.starts_with(folder))
+                && known.insert(old.id.clone())
+            {
+                report.photos.push(old.clone());
+            }
+        }
+        report
+            .photos
+            .sort_by_key(|p| std::cmp::Reverse(p.captured_at));
+    }
+    report
+}
+
+pub(crate) fn read_index(path: &Path) -> Vec<Photo> {
+    use std::io::Read;
+    let read = || -> Option<Vec<Photo>> {
+        let file = std::fs::File::open(path).ok()?;
+        let mut bytes = Vec::new();
+        file.take(64 * 1024 * 1024).read_to_end(&mut bytes).ok()?;
+        let mut entries: Vec<Photo> = serde_json::from_slice(&bytes).ok()?;
+        entries.retain(|p| p.id == photos_library::catalog::PhotoId::for_path(&p.path));
+        Some(entries)
+    };
+    read().unwrap_or_default()
+}
+
+pub(crate) fn save_index(path: &Path, entries: &[Photo]) -> Result<()> {
+    let dir = path.parent().context("missing index directory")?;
+    std::fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    {
+        use std::io::Write;
+        let mut writer = std::io::BufWriter::new(file.as_file_mut());
+        serde_json::to_writer(&mut writer, entries)?;
+        writer.flush()?;
+    }
+    file.persist(path)?;
+    Ok(())
 }
 
 pub(crate) const THUMBNAIL_LIMIT: u32 = 512;

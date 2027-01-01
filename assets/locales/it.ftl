@@ -335,3 +335,5 @@ photos-import-disk-full = Il disco è pieno, quindi non è stato possibile impor
 photos-import-library-overlap = Questa cartella si sovrappone alla libreria foto. Per sfogliarla senza copiare, aggiungila in Impostazioni → Cartelle.
 photos-import-empty = Nessuna foto o video in questa cartella.
 photos-agent-shows-photo = Foto mostrerà questa foto.
+
+photos-folders-offline = Cartelle non disponibili · { $folders }

@@ -334,3 +334,5 @@ photos-import-disk-full = डिस्क भर गई है, इसलिए 
 photos-import-library-overlap = यह फ़ोल्डर आपकी फ़ोटो लाइब्रेरी से ओवरलैप करता है। बिना कॉपी किए इसे देखने के लिए सेटिंग → फ़ोल्डर में जोड़ें।
 photos-import-empty = इस फ़ोल्डर में कोई फ़ोटो या वीडियो नहीं मिला।
 photos-agent-shows-photo = फ़ोटो ऐप यह फ़ोटो दिखाएगा।
+
+photos-folders-offline = फ़ोल्डर उपलब्ध नहीं हैं · { $folders }

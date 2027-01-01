@@ -338,3 +338,5 @@ photos-import-disk-full = O disco está cheio, então não foi possível importa
 photos-import-library-overlap = Esta pasta se sobrepõe à sua biblioteca de fotos. Para navegar sem copiar, adicione-a em Configurações → Pastas.
 photos-import-empty = Nenhuma foto ou vídeo encontrado nesta pasta.
 photos-agent-shows-photo = O aplicativo Fotos mostrará esta foto.
+
+photos-folders-offline = Pastas indisponíveis · { $folders }

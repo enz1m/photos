@@ -616,7 +616,15 @@ impl Photos {
                     return self.scan();
                 }
                 self.canonical_home = canonical_home;
-                if !report.warnings.is_empty() {
+                if !report.unavailable.is_empty() {
+                    let folders = report
+                        .unavailable
+                        .iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    self.notice(enzui_iced_core::localized!("photos-folders-offline", "folders" => folders.as_str()), true);
+                } else if !report.warnings.is_empty() {
                     self.notice(report.warnings.join(" · "), true);
                 }
                 if report.truncated {

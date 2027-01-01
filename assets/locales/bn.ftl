@@ -322,3 +322,5 @@ photos-import-disk-full = ডিস্ক পূর্ণ, তাই বাক�
 photos-import-library-overlap = এই ফোল্ডারের কিছু অংশ আপনার ফটো লাইব্রেরিতে আছে। কপি না করে দেখতে সেটিংসের ফোল্ডার বিভাগে এটি যোগ করুন।
 photos-import-empty = এই ফোল্ডারে কোনো ছবি বা ভিডিও পাওয়া যায়নি।
 photos-agent-shows-photo = ছবি অ্যাপ এই ছবিটি দেখাবে।
+
+photos-folders-offline = ফোল্ডারগুলি উপলব্ধ নেই · { $folders }

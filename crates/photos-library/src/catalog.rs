@@ -55,7 +55,7 @@ pub struct Photo {
     pub height: u32,
     pub bytes: u64,
     pub modified_ns: u128,
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<Revision>,
     #[serde(skip)]
     pub live: Option<Box<crate::live::Pairing>>,

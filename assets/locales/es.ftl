@@ -338,3 +338,5 @@ photos-import-disk-full = El disco está lleno, así que no se pudo importar el 
 photos-import-library-overlap = Esta carpeta se solapa con tu fototeca. Para explorarla sin copiar archivos, añádela en Ajustes → Carpetas.
 photos-import-empty = No se encontraron fotos ni vídeos en esta carpeta.
 photos-agent-shows-photo = Fotos mostrará esta foto.
+
+photos-folders-offline = Carpetas no disponibles · { $folders }

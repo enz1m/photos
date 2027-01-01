@@ -35,6 +35,7 @@ pub struct ScanReport {
     pub warnings: Vec<String>,
     pub skipped: usize,
     pub unreadable: Vec<PathBuf>,
+    pub unavailable: Vec<PathBuf>,
     pub truncated: bool,
     pub cancelled: bool,
     /// Folders of deleted photos found on the way; their contents are never listed.
@@ -103,6 +104,7 @@ fn scan_tree<'a>(
         // Resolve selected roots once and reject child symlinks at visit time.
         let path = if depth == 0 {
             let Ok(root) = fs::canonicalize(&path) else {
+                report.unavailable.push(path.clone());
                 warn(&mut report, format!("Cannot access {}", path.display()));
                 continue;
             };
@@ -118,6 +120,9 @@ fn scan_tree<'a>(
             continue;
         }
         let Ok(meta) = fs::symlink_metadata(&path) else {
+            if depth == 0 {
+                report.unavailable.push(path.clone());
+            }
             report.skipped += 1;
             continue;
         };
@@ -135,6 +140,7 @@ fn scan_tree<'a>(
             let children = match fs::read_dir(&path) {
                 Ok(children) => children,
                 Err(error) => {
+                    report.unavailable.push(path.clone());
                     warn(
                         &mut report,
                         format!("Cannot read {}: {error}", path.display()),

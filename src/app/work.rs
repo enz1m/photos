@@ -210,6 +210,10 @@ impl Photos {
         let roots = crate::services::roots(&home, &self.catalog);
         let hidden: Vec<_> = self.catalog.hidden_folders.iter().cloned().collect();
         let previous = Arc::clone(&self.library.photos);
+        let index = self
+            .paths
+            .thumbnail_cache()
+            .with_file_name("library-index.json");
         let folders: Vec<_> = std::iter::once(home.clone())
             .chain(self.catalog.sources.iter().cloned())
             .collect();
@@ -220,6 +224,11 @@ impl Photos {
         let cancelled = Arc::clone(&self.scan_cancel);
         let task = self.scanner.submit(generation, move |context| {
             let mut last = std::time::Instant::now();
+            let previous = if previous.is_empty() {
+                Arc::new(crate::services::read_index(&index))
+            } else {
+                previous
+            };
             let mut report = crate::services::discovery(
                 &home,
                 &roots,
@@ -249,6 +258,9 @@ impl Photos {
             );
             if report.cancelled {
                 return (super::state::ScanSnapshot::default(), None);
+            }
+            if changes && !report.truncated {
+                let _ = crate::services::save_index(&index, &report.photos);
             }
             let mut deleted = std::mem::take(&mut report.deleted);
             let mut snapshot = super::state::ScanSnapshot::from(report);

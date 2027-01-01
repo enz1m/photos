@@ -336,3 +336,5 @@ photos-import-disk-full = Der Datenträger ist voll. Der Rest konnte nicht impor
 photos-import-library-overlap = Dieser Ordner überschneidet sich mit deiner Fotomediathek. Füge ihn unter Einstellungen → Ordner hinzu, um ihn ohne Kopieren zu durchsuchen.
 photos-import-empty = In diesem Ordner wurden keine Fotos oder Videos gefunden.
 photos-agent-shows-photo = „Fotos“ zeigt dieses Foto an.
+
+photos-folders-offline = Ordner nicht verfügbar · { $folders }

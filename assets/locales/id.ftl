@@ -322,3 +322,5 @@ photos-import-disk-full = Disk penuh, jadi sisanya tidak dapat diimpor.
 photos-import-library-overlap = Folder ini bertumpang tindih dengan pustaka foto. Untuk menjelajahinya tanpa menyalin, tambahkan di Pengaturan → Folder.
 photos-import-empty = Tidak ada foto atau video di folder ini.
 photos-agent-shows-photo = Foto akan menampilkan foto ini.
+
+photos-folders-offline = Folder tidak tersedia · { $folders }

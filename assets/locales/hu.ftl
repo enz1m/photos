@@ -319,3 +319,5 @@ photos-import-disk-full = A lemez megtelt, ezért a többi nem importálható.
 photos-import-library-overlap = Ez a mappa átfedésben van a fotókönyvtáraddal. Másolás nélküli megtekintéshez add hozzá a Beállítások → Mappák részen.
 photos-import-empty = Ebben a mappában nincs fénykép vagy videó.
 photos-agent-shows-photo = A Fényképek megjeleníti ezt a fényképet.
+
+photos-folders-offline = Nem elérhető mappák · { $folders }

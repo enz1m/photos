@@ -266,6 +266,7 @@ pub(crate) struct ScanSnapshot {
     pub photos: Arc<Vec<Photo>>,
     pub index: PhotoIndex,
     pub warnings: Vec<String>,
+    pub unavailable: Vec<std::path::PathBuf>,
     pub truncated: bool,
     pub deleted: Vec<crate::services::deleted::Item>,
     pub writable: Vec<PathBuf>,
@@ -277,6 +278,7 @@ impl From<photos_library::scan::ScanReport> for ScanSnapshot {
             index: PhotoIndex::build(&report.photos),
             photos: Arc::new(report.photos),
             warnings: report.warnings,
+            unavailable: report.unavailable,
             truncated: report.truncated,
             ..Default::default()
         }

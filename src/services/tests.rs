@@ -203,3 +203,23 @@ fn saving_onto_an_existing_file_keeps_it_and_says_so() {
     );
     assert_eq!(std::fs::read(output).expect("existing file"), b"kept");
 }
+
+#[test]
+fn unavailable_home_keeps_its_index_and_other_roots_refresh() {
+    let dir = tempfile::tempdir().expect("library");
+    let home = dir.path().join("home");
+    let other = dir.path().join("other");
+    let index = dir.path().join("index");
+    std::fs::create_dir(&home).expect("home");
+    std::fs::create_dir(&other).expect("other");
+    std::fs::write(home.join("one.jpg"), jpeg_with_private_metadata()).expect("still");
+    let roots = [home.clone(), other.clone()];
+    let scan = || discovery(&home, &roots, &[], &read_index(&index), || false, |_| {});
+    save_index(&index, &scan().photos).expect("index");
+    std::fs::rename(&home, dir.path().join("away")).expect("disconnect");
+    std::fs::write(&home, []).expect("block");
+    std::fs::write(other.join("two.jpg"), jpeg_with_private_metadata()).expect("still");
+    let report = scan();
+    assert_eq!(report.unavailable, [home]);
+    assert_eq!(report.photos.len(), 2);
+}

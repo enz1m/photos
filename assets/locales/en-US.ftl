@@ -337,3 +337,5 @@ photos-import-disk-full = The disk is full, so the rest couldn't be imported.
 photos-import-library-overlap = This folder overlaps your photo library. To browse it without copying, add it in Settings → Folders.
 photos-import-empty = No photos or videos found in this folder.
 photos-agent-shows-photo = Photos will show this photo.
+
+photos-folders-offline = Folders unavailable · { $folders }
