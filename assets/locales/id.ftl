@@ -301,7 +301,6 @@ photos-delete = Hapus
 photos-recover = Pulihkan
 photos-delete-now = Hapus sekarang
 photos-delete-all = Hapus semua
-photos-deleted-stays = Tetap ada di { $name }
 photos-deleted-kept = Disimpan
 photos-delete-for-good-note = Tindakan ini tidak dapat diurungkan.
 photos-deleted-note = Foto yang dihapus tetap di sini selama 30 hari, lalu dihapus permanen.

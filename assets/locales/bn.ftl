@@ -301,7 +301,6 @@ photos-delete = মুছুন
 photos-recover = ফিরিয়ে আনুন
 photos-delete-now = এখনই মুছুন
 photos-delete-all = সব মুছুন
-photos-deleted-stays = { $name }-এ থাকবে
 photos-deleted-kept = রাখা হয়েছে
 photos-delete-for-good-note = এটি পূর্বাবস্থায় ফেরানো যাবে না।
 photos-deleted-note = মুছে ফেলা ছবি এখানে ৩০ দিন থাকে, তারপর স্থায়ীভাবে মুছে যায়।

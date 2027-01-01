@@ -301,7 +301,6 @@ photos-delete = Delete
 photos-recover = Recover
 photos-delete-now = Delete now
 photos-delete-all = Delete all
-photos-deleted-stays = Stays on { $name }
 photos-deleted-kept = Kept
 photos-delete-for-good-note = This can't be undone.
 photos-deleted-note = Deleted photos stay here for 30 days, then they're removed for good.

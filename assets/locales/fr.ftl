@@ -299,7 +299,6 @@ photos-delete = Supprimer
 photos-recover = Récupérer
 photos-delete-now = Supprimer maintenant
 photos-delete-all = Tout supprimer
-photos-deleted-stays = Reste sur { $name }
 photos-deleted-kept = Conservée
 photos-delete-for-good-note = Cette action est irréversible.
 photos-deleted-note = Les photos supprimées restent ici 30 jours, puis sont effacées définitivement.

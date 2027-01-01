@@ -299,7 +299,6 @@ photos-delete = Apagar
 photos-recover = Recuperar
 photos-delete-now = Apagar agora
 photos-delete-all = Apagar tudo
-photos-deleted-stays = Continua em { $name }
 photos-deleted-kept = Mantida
 photos-delete-for-good-note = Isso não pode ser desfeito.
 photos-deleted-note = As fotos apagadas ficam aqui por 30 dias e depois são removidas de vez.

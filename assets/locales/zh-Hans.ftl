@@ -301,7 +301,6 @@ photos-delete = 删除
 photos-recover = 恢复
 photos-delete-now = 立即删除
 photos-delete-all = 全部删除
-photos-deleted-stays = 仍保留在 { $name } 上
 photos-deleted-kept = 已保留
 photos-delete-for-good-note = 此操作无法撤销。
 photos-deleted-note = 删除的照片会在此保留 30 天，然后永久移除。

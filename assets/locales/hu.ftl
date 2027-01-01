@@ -298,7 +298,6 @@ photos-delete = Törlés
 photos-recover = Visszaállítás
 photos-delete-now = Törlés most
 photos-delete-all = Összes törlése
-photos-deleted-stays = Megmarad itt: { $name }
 photos-deleted-kept = Megtartva
 photos-delete-for-good-note = Ez nem vonható vissza.
 photos-deleted-note = A törölt fotók 30 napig itt maradnak, utána véglegesen törlődnek.

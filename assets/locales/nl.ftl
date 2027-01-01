@@ -299,7 +299,6 @@ photos-delete = Verwijderen
 photos-recover = Herstellen
 photos-delete-now = Nu verwijderen
 photos-delete-all = Alles verwijderen
-photos-deleted-stays = Blijft op { $name }
 photos-deleted-kept = Bewaard
 photos-delete-for-good-note = Dit kan niet ongedaan worden gemaakt.
 photos-deleted-note = Verwijderde foto’s blijven hier 30 dagen en worden daarna definitief gewist.

@@ -301,7 +301,6 @@ photos-delete = Удалить
 photos-recover = Восстановить
 photos-delete-now = Удалить сейчас
 photos-delete-all = Удалить все
-photos-deleted-stays = Остаётся на { $name }
 photos-deleted-kept = Сохранено
 photos-delete-for-good-note = Это действие нельзя отменить.
 photos-deleted-note = Удалённые фото хранятся здесь 30 дней, затем удаляются навсегда.

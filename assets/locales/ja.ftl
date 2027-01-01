@@ -301,7 +301,6 @@ photos-delete = 削除
 photos-recover = 復元
 photos-delete-now = 今すぐ削除
 photos-delete-all = すべて削除
-photos-deleted-stays = { $name }には残ります
 photos-deleted-kept = 保持
 photos-delete-for-good-note = この操作は元に戻せません。
 photos-deleted-note = 削除した写真は30日間ここに残り、その後完全に削除されます。

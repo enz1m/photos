@@ -20,7 +20,7 @@ use crate::services::deleted::{self, Item, Kept, Recovered, Refusal};
 pub(crate) enum Event {
     /// Deletes the viewed or the selected photos.
     Delete,
-    Deleted(Arc<Done<(PhotoId, Item)>>, Vec<String>),
+    Deleted(Arc<Done<(PhotoId, Item)>>),
     Clicked(PhotoId, ClickModifiers),
     Recover,
     Recovered(Arc<Done<(PathBuf, Recovered)>>),
@@ -150,7 +150,7 @@ impl Photos {
         match event {
             Event::Delete if self.shows_deleted() => self.trash_event(Event::AskRemove),
             Event::Delete => self.delete_photos(),
-            Event::Deleted(done, stays) => self.photos_deleted(&done, &stays),
+            Event::Deleted(done) => self.photos_deleted(&done),
             Event::Clicked(id, mut modifiers) => {
                 modifiers.toggle |= !modifiers.range;
                 self.selection.enter_selection_mode();
@@ -248,38 +248,24 @@ impl Photos {
                 None => done.add(Err(Refusal::ReadOnly)),
             }
         }
-        let synced = self.sync_histories();
         self.trash_job(
             move || {
                 let now = deleted::now();
-                let synced: Vec<_> = synced
-                    .into_iter()
-                    .map(|(name, state)| (name, crate::services::remote::sync::synced(&state)))
-                    .collect();
-                let mut stays = BTreeSet::new();
                 for (photo, root, kept) in photos {
                     let result = deleted::delete(&photo, &root, kept, now);
                     let full = matches!(result, Err(Refusal::Full));
-                    if result.is_ok() {
-                        stays.extend(
-                            synced
-                                .iter()
-                                .filter(|(_, paths)| paths.contains(&photo.path))
-                                .map(|(name, _)| name.clone()),
-                        );
-                    }
                     done.add(result.map(|item| (photo.id, item)));
                     if full {
                         break;
                     }
                 }
-                (done, stays.into_iter().collect())
+                done
             },
-            |(done, stays)| Event::Deleted(Arc::new(done), stays),
+            |done| Event::Deleted(Arc::new(done)),
         )
     }
 
-    fn photos_deleted(&mut self, done: &Done<(PhotoId, Item)>, stays: &[String]) -> Task<Message> {
+    fn photos_deleted(&mut self, done: &Done<(PhotoId, Item)>) -> Task<Message> {
         let gone: BTreeSet<_> = done.items.iter().map(|(id, _)| id.clone()).collect();
         let next = self
             .viewer
@@ -297,11 +283,7 @@ impl Photos {
         self.refresh_projection();
         let count = gone.len();
         if count > 0 {
-            let mut message = localized!("photos-deleted", "count" => count);
-            for name in stays {
-                message.push_str(" · ");
-                message.push_str(&localized!("photos-deleted-stays", "name" => name.as_str()));
-            }
+            let message = localized!("photos-deleted", "count" => count);
             self.toast_action = Some(ToastAction::RecoverPhotos(
                 done.items
                     .iter()

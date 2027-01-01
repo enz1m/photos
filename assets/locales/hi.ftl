@@ -301,7 +301,6 @@ photos-delete = हटाएँ
 photos-recover = वापस लाएँ
 photos-delete-now = अभी हटाएँ
 photos-delete-all = सभी हटाएँ
-photos-deleted-stays = { $name } पर बनी रहेगी
 photos-deleted-kept = सहेजी गई
 photos-delete-for-good-note = इसे पूर्ववत नहीं किया जा सकता।
 photos-deleted-note = हटाई गई फ़ोटो यहाँ 30 दिन रहती हैं, फिर हमेशा के लिए हट जाती हैं।

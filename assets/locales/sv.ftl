@@ -299,7 +299,6 @@ photos-delete = Radera
 photos-recover = Återställ
 photos-delete-now = Radera nu
 photos-delete-all = Radera alla
-photos-deleted-stays = Finns kvar på { $name }
 photos-deleted-kept = Behålls
 photos-delete-for-good-note = Det går inte att ångra.
 photos-deleted-note = Raderade foton finns kvar här i 30 dagar och tas sedan bort för gott.
