@@ -464,8 +464,7 @@ fn export_encoded(
     }
     anyhow::ensure!(!cancelled(), "export cancelled");
     save_copy(path, existing, |output| output.write_all(&bytes))
-        .map_err(|error| explain_save_failure(error, path))?;
-    Ok(path.to_owned())
+        .map_err(|error| explain_save_failure(error, path))
 }
 
 fn io_error_kind(error: &anyhow::Error) -> Option<std::io::ErrorKind> {
@@ -515,12 +514,11 @@ pub(crate) enum Existing<'a> {
     },
 }
 
-/// The size and the time of the last change of a file.
-pub(crate) type Seen = (u64, std::time::SystemTime);
+pub(crate) type Seen = photos_library::catalog::Revision;
 
 pub(crate) fn seen(path: &Path) -> Option<Seen> {
-    let file = std::fs::metadata(path).ok()?;
-    Some((file.len(), file.modified().ok()?))
+    let file = std::fs::symlink_metadata(path).ok()?;
+    file.is_file().then(|| Seen::of(&file, 0))
 }
 
 /// Writes a complete file before it gets its name, so a failure leaves an existing file as it
@@ -530,45 +528,75 @@ pub(crate) fn save_copy(
     path: &Path,
     existing: Existing<'_>,
     write: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>,
-) -> Result<()> {
+) -> Result<PathBuf> {
     use enzui_iced_core::user_file::{self, SavePolicy};
     use std::os::unix::fs::PermissionsExt as _;
     ensure_not_original(path, existing)?;
-    let replace = matches!(existing, Existing::Replace { seen: Some(_), .. });
-    let write = |output: &mut dyn std::io::Write| {
-        write(output)?;
-        match existing {
-            Existing::Replace { seen: asked, .. }
-                if seen(path).is_some_and(|now| Some(now) != asked) =>
-            {
-                Err(std::io::ErrorKind::AlreadyExists.into())
-            }
-            _ => Ok(()),
-        }
-    };
-    if crate::platform::document_id(path).is_none() {
-        let policy = if replace {
-            SavePolicy::ReplaceOrCreate
-        } else {
-            SavePolicy::CreateNew
-        };
-        user_file::save_with(path, policy, write)?;
-        return Ok(());
+    if matches!(existing, Existing::Keep) && crate::platform::document_id(path).is_none() {
+        user_file::save_with(path, SavePolicy::CreateNew, write)?;
+        return Ok(path.to_owned());
     }
     let mut staged = tempfile::Builder::new()
         .prefix(".photos-")
-        .permissions(std::fs::Permissions::from_mode(0o666))
+        .permissions(std::fs::Permissions::from_mode(0o600))
         .tempfile_in(path.parent().context("the copy has no folder")?)?;
     write(staged.as_file_mut())?;
-    staged.as_file().sync_all()?;
-    if replace {
-        staged.persist(path).map_err(|error| error.error)?;
-    } else {
+    if let Existing::Replace {
+        seen: Some(approved),
+        ..
+    } = existing
+        && let Ok(meta) = path.symlink_metadata()
+        && approved.matches_current(&meta)
+    {
         staged
-            .persist_noclobber(path)
-            .map_err(|error| error.error)?;
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(
+                meta.permissions().mode() & 0o777,
+            ))?;
     }
-    Ok(())
+    staged.as_file().sync_all()?;
+    if let Existing::Replace {
+        seen: Some(approved),
+        ..
+    } = existing
+    {
+        if seen(path) == Some(approved) {
+            staged.persist(path).map_err(|error| error.error)?;
+            return Ok(path.to_owned());
+        }
+    } else {
+        match staged.persist_noclobber(path) {
+            Ok(_) => return Ok(path.to_owned()),
+            Err(error)
+                if matches!(existing, Existing::Replace { .. })
+                    && error.error.kind() == std::io::ErrorKind::AlreadyExists =>
+            {
+                staged = error.file
+            }
+            Err(error) => return Err(error.error.into()),
+        }
+    }
+    staged
+        .as_file()
+        .set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    let stem = path.file_stem().context("missing file name")?;
+    for number in 1..=10_000 {
+        let mut name = stem.to_owned();
+        name.push(format!(" ({number})"));
+        if let Some(ext) = path.extension() {
+            name.push(".");
+            name.push(ext);
+        }
+        let free = path.with_file_name(name);
+        match staged.persist_noclobber(&free) {
+            Ok(_) => return Ok(free),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                staged = error.file
+            }
+            Err(error) => return Err(error.error.into()),
+        }
+    }
+    Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into())
 }
 
 /// Refuses to replace the file a copy is made from, also when it is reached through a link.

@@ -101,12 +101,19 @@ fn a_copy_never_replaces_a_file_that_came_or_changed_after_the_question() {
             original: &original,
             seen: seen(&path),
         };
-        save_copy(&path, existing, |output| {
-            std::fs::write(&path, b"from another app")?;
-            output.write_all(b"new")
+        let saved = save_copy(&path, existing, |output| {
+            let other = sandbox.path().join("other");
+            std::fs::write(&other, b"new")?;
+            if let Ok(meta) = path.metadata() {
+                std::fs::File::open(&other)?.set_modified(meta.modified()?)?;
+            }
+            std::fs::rename(other, &path)?;
+            output.write_all(b"export")
         })
-        .expect_err("another file");
-        assert_eq!(std::fs::read(&path).expect("kept"), b"from another app");
+        .expect("separate copy");
+        assert_ne!(saved, path);
+        assert_eq!(std::fs::read(saved).expect("export"), b"export");
+        assert_eq!(std::fs::read(&path).expect("kept"), b"new");
         std::fs::remove_file(&path).expect("next round");
     }
 }

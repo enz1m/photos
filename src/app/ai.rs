@@ -1014,7 +1014,7 @@ impl Photos {
                         Ok(())
                     })
                     .map_err(|error| crate::services::explain_save_failure(error, &path))
-                    .map(|()| Output::Saved(path))
+                    .map(Output::Saved)
                 });
                 let (task, handle) = Task::perform(work, move |settled| {
                     Message::AiDone(

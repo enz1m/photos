@@ -485,13 +485,13 @@ fn copy_atomic_over(
     destination: &Path,
     existing: super::Existing<'_>,
     cancelled: &impl Fn() -> bool,
-) -> Result<()> {
+) -> Result<PathBuf> {
     let input = raster::open_media(source)?;
     let result = super::save_copy(destination, existing, |output| {
         stream_copy(input, output, cancelled)
     });
     match result {
-        Ok(()) => Ok(()),
+        Ok(saved) => Ok(saved),
         Err(error)
             if error
                 .downcast_ref::<SaveError>()
@@ -616,8 +616,7 @@ pub(crate) fn export(
         existing,
         cancelled,
     )
-    .map_err(|error| super::explain_save_failure(error, destination))?;
-    Ok(destination.to_owned())
+    .map_err(|error| super::explain_save_failure(error, destination))
 }
 
 pub(crate) fn filmstrip(
