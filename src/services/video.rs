@@ -440,7 +440,44 @@ pub(crate) fn copy_atomic(
     destination: &Path,
     cancelled: &impl Fn() -> bool,
 ) -> Result<()> {
-    copy_atomic_over(source, destination, super::Existing::Keep, cancelled)
+    use std::os::unix::fs::PermissionsExt;
+    let input = raster::open_media(source)?;
+    let modified = input.metadata()?.modified()?;
+    let mut staged = tempfile::Builder::new()
+        .prefix(".photos-")
+        .permissions(std::fs::Permissions::from_mode(0o666))
+        .tempfile_in(destination.parent().context("missing copy directory")?)?;
+    stream_copy(input, staged.as_file_mut(), cancelled)?;
+    staged.as_file().set_modified(modified)?;
+    staged.as_file().sync_all()?;
+    staged
+        .persist_noclobber(destination)
+        .map_err(|error| error.error)?;
+    Ok(())
+}
+
+fn stream_copy(
+    input: std::fs::File,
+    output: &mut dyn std::io::Write,
+    cancelled: &impl Fn() -> bool,
+) -> std::io::Result<()> {
+    let mut input = input.take(raster::MAX_MEDIA_BYTES + 1);
+    let mut buffer = [0u8; 64 * 1024];
+    let mut total = 0u64;
+    loop {
+        if cancelled() {
+            return Err(std::io::Error::other("media copy cancelled"));
+        }
+        let length = input.read(&mut buffer)?;
+        if length == 0 {
+            return Ok(());
+        }
+        total += length as u64;
+        if total > raster::MAX_MEDIA_BYTES {
+            return Err(std::io::Error::other("media exceeds 64 GiB"));
+        }
+        output.write_all(&buffer[..length])?;
+    }
 }
 
 fn copy_atomic_over(
@@ -450,24 +487,8 @@ fn copy_atomic_over(
     cancelled: &impl Fn() -> bool,
 ) -> Result<()> {
     let input = raster::open_media(source)?;
-    let mut input = input.take(raster::MAX_MEDIA_BYTES + 1);
     let result = super::save_copy(destination, existing, |output| {
-        let mut buffer = [0u8; 64 * 1024];
-        let mut total = 0u64;
-        loop {
-            if cancelled() {
-                return Err(std::io::Error::other("media copy cancelled"));
-            }
-            let length = input.read(&mut buffer)?;
-            if length == 0 {
-                return Ok(());
-            }
-            total += length as u64;
-            if total > raster::MAX_MEDIA_BYTES {
-                return Err(std::io::Error::other("media exceeds 64 GiB"));
-            }
-            output.write_all(&buffer[..length])?;
-        }
+        stream_copy(input, output, cancelled)
     });
     match result {
         Ok(()) => Ok(()),
@@ -662,7 +683,20 @@ mod tests {
             .is_err()
         );
         assert!(!destination.exists());
+        let time = std::time::UNIX_EPOCH + Duration::from_secs(123456);
+        std::fs::File::open(&source)
+            .expect("source")
+            .set_modified(time)
+            .expect("time");
         copy_atomic(&source, &destination, &|| false).expect("streamed copy");
+        assert_eq!(
+            destination
+                .metadata()
+                .expect("copy")
+                .modified()
+                .expect("time"),
+            time
+        );
         assert_eq!(
             std::fs::metadata(&destination).expect("copy length").len(),
             raster::MAX_ENCODED_BYTES + 100

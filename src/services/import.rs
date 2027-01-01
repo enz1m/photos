@@ -479,8 +479,8 @@ fn copy_photo(path: &Path, destination: &Path, cancelled: impl Fn() -> bool) -> 
             Ok(()) => return Ok(output),
             Err(error)
                 if error
-                    .downcast_ref::<enzui_iced_core::user_file::SaveError>()
-                    .is_some_and(|e| e.io_error().kind() == std::io::ErrorKind::AlreadyExists) =>
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::AlreadyExists) =>
             {
                 withdraw_movie();
                 continue;
