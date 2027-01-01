@@ -117,3 +117,7 @@ ignored until configured; the normal suite does not contact a real photo account
 Keep personal libraries and local review data outside version control.
 
 Licensed under [MIT](LICENSE).
+
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
